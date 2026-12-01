@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Stock Screener">
+    <title>Stock Screener</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="icon" href="favicon.png" type="image/png">
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
+        defer></script>
+    <script src="script.js" defer></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap"
+        rel="stylesheet">
+</head>
+
+<body>
+    <div class="app-shell">
+        <!-- Left: Full-Height Chart Workspace -->
+        <section class="chart-pane">
+            <div class="chart-stage">
+                <div class="chart-overlay-left">
+                    <span id="hdr-symbol" class="hdr-symbol">—</span>
+                </div>
+
+                <div class="chart-overlay-right sync-controls">
+                    <span id="sync-status-text" class="sync-status-text">Idle</span>
+                    <button id="btn-sync-tickers" class="btn-secondary" title="Fetch US stock list (exchange &amp; type)">Sync Data</button>
+                    <button id="btn-sync-daily" class="btn-secondary" title="Fetch daily bars for screener">Sync Daily</button>
+                    <button id="btn-sync-hourly" class="btn-primary" title="Fetch 300 hourly bars for screened stocks">Sync Hourly</button>
+                    <button id="btn-sync-stop" class="btn-danger hidden">Stop</button>
+                </div>
+
+                <div id="chart-container" class="chart-container"></div>
+                <div id="hover-time-pill" class="hover-time-pill hidden"></div>
+            </div>
+        </section>
+
+        <!-- Right: 50/50 Watchlist (Left) & Screener (Right) Side Panel -->
+        <aside class="side-panel">
+            <div class="panel-tabs">
+                <button id="tab-watchlist" class="tab-btn active" data-tab="watchlist">
+                    Watchlist <span id="watchlist-count" class="count-pill">0</span>
+                </button>
+                <button id="tab-screener" class="tab-btn" data-tab="screener">
+                    Screener <span id="screener-count" class="count-pill">0</span>
+                </button>
+                <button id="tab-logs" class="tab-btn" data-tab="logs">
+                    Sync Log
+                </button>
+            </div>
+
+            <!-- Compact Read-Only Screener Filters -->
+            <div id="screener-filters" class="filters-box hidden">
+                <div class="filter-spec"><span>Exchanges</span><strong>NASDAQ · NYSE · Arca</strong></div>
+                <div class="filter-spec"><span>Type</span><strong>Common Stock · ADR</strong></div>
+                <div class="filter-spec"><span>20d $Vol</span><strong>≥ $1M</strong></div>
+                <div class="filter-spec"><span>20d ADR%</span><strong>≥ 4%</strong></div>
+                <div class="filter-spec"><span>MA Rule</span><strong>Above 10 or 20 SMA</strong></div>
+                <div class="filter-meta">
+                    <button id="btn-unmark-all" class="btn-unmark-all">Unmark All</button>
+                    <span id="nav-position">0 / 0</span>
+                </div>
+            </div>
+
+            <div id="watchlist-toolbar" class="watchlist-toolbar">
+                <button id="btn-sort-color" class="btn-secondary btn-xs">Sort by Color</button>
+            </div>
+
+            <div id="ticker-list" class="ticker-list" tabindex="0"></div>
+
+            <div id="sync-log-pane" class="sync-log-pane hidden">
+                <div class="sync-log-toolbar">
+                    <span>Sync Log</span>
+                    <button id="btn-clear-logs" class="btn-secondary btn-xs">Clear</button>
+                </div>
+                <div id="sync-log-view" class="sync-log-view"></div>
+            </div>
+
+            <footer class="panel-footer">
+                <span><kbd>Space</kbd> Mark</span>
+                <span><kbd>↑</kbd> <kbd>↓</kbd> Flip</span>
+            </footer>
+        </aside>
+    </div>
+</body>
+
+</html>

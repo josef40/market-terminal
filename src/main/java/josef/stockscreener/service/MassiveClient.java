@@ -1,0 +1,190 @@
+package josef.stockscreener.service;
+
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClient;
+
+import java.time.LocalDate;
+import java.util.List;
+
+@Service
+@Slf4j
+public class MassiveClient {
+
+    private final RestClient restClient;
+    private final String apiKey;
+    private final String baseUrl;
+    private final long minIntervalMs;
+
+    private long lastCallMs = 0L;
+    private volatile long nextAllowedCallEpochMs = 0L;
+
+    public long getNextAllowedCallEpochMs() {
+        return nextAllowedCallEpochMs;
+    }
+
+    public MassiveClient(
+        @Value("${massive.api.key:}") String apiKey,
+        @Value("${massive.api.base-url:https://api.massive.com}") String baseUrl,
+        @Value("${massive.api.min-interval-ms:12500}") long minIntervalMs
+    ) {
+        this.apiKey = apiKey == null ? "" : apiKey.trim();
+        this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+        this.minIntervalMs = minIntervalMs;
+        this.restClient = RestClient.builder().build();
+    }
+
+    public boolean isConfigured() {
+        return !apiKey.isBlank();
+    }
+
+    public TickersPageResponse fetchTickersPage(String nextUrl) {
+        String url = (nextUrl != null && !nextUrl.isBlank())
+            ? appendApiKey(nextUrl)
+            : baseUrl + "/v3/reference/tickers?market=stocks&active=true&limit=1000&apiKey=" + apiKey;
+        return getWithRateLimit(url, TickersPageResponse.class);
+    }
+
+    public GroupedDailyResponse fetchGroupedDaily(LocalDate date) {
+        String url = String.format(
+            "%s/v2/aggs/grouped/locale/us/market/stocks/%s?adjusted=true&apiKey=%s",
+            baseUrl, date, apiKey
+        );
+        return getWithRateLimit(url, GroupedDailyResponse.class);
+    }
+
+    public HourlyAggsResponse fetch30MinBars(String symbol, LocalDate from, LocalDate to) {
+        String url = String.format(
+            "%s/v2/aggs/ticker/%s/range/30/minute/%s/%s?adjusted=true&sort=asc&limit=50000&apiKey=%s",
+            baseUrl, symbol, from, to, apiKey
+        );
+        return getWithRateLimit(url, HourlyAggsResponse.class);
+    }
+
+    public TickerDetailsResponse fetchTickerDetails(String symbol) {
+        String url = String.format(
+            "%s/v3/reference/tickers/%s?apiKey=%s",
+            baseUrl, symbol, apiKey
+        );
+        return getWithRateLimit(url, TickerDetailsResponse.class);
+    }
+
+    private String appendApiKey(String url) {
+        if (url.contains("apiKey=")) {
+            return url;
+        }
+        return url + (url.contains("?") ? "&" : "?") + "apiKey=" + apiKey;
+    }
+
+    private <T> T getWithRateLimit(String url, Class<T> responseType) {
+        if (!isConfigured()) {
+            throw new IllegalStateException("MASSIVE_API_KEY is not configured in .env or environment.");
+        }
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            waitForSlot();
+            try {
+                return restClient.get()
+                    .uri(url)
+                    .retrieve()
+                    .body(responseType);
+            } catch (HttpClientErrorException e) {
+                if (e.getStatusCode() == HttpStatus.TOO_MANY_REQUESTS && attempt < 3) {
+                    log.warn("Massive 429 rate limit hit (attempt {}), backing off 62s...", attempt);
+                    nextAllowedCallEpochMs = System.currentTimeMillis() + 62_000L;
+                    sleepQuietly(62_000L);
+                    nextAllowedCallEpochMs = 0L;
+                    continue;
+                }
+                throw e;
+            }
+        }
+        throw new IllegalStateException("Failed Massive API call after retries");
+    }
+
+    private synchronized void waitForSlot() {
+        long now = System.currentTimeMillis();
+        long elapsed = now - lastCallMs;
+        if (lastCallMs > 0 && elapsed < minIntervalMs) {
+            long waitMs = minIntervalMs - elapsed;
+            nextAllowedCallEpochMs = now + waitMs;
+            try {
+                sleepQuietly(waitMs);
+            } finally {
+                nextAllowedCallEpochMs = 0L;
+            }
+        }
+        lastCallMs = System.currentTimeMillis();
+    }
+
+    private void sleepQuietly(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Sync interrupted", e);
+        }
+    }
+
+    public record TickersPageResponse(
+        List<TickerItem> results,
+        String next_url
+    ) {
+    }
+
+    public record TickerItem(
+        String ticker,
+        String name,
+        String primary_exchange,
+        String type,
+        Boolean active
+    ) {
+    }
+
+    public record GroupedDailyResponse(
+        List<GroupedBar> results
+    ) {
+    }
+
+    public record GroupedBar(
+        String T,
+        double o,
+        double h,
+        double l,
+        double c,
+        double v
+    ) {
+    }
+
+    public record HourlyAggsResponse(
+        List<HourlyAggBar> results
+    ) {
+    }
+
+    public record HourlyAggBar(
+        long t,
+        double o,
+        double h,
+        double l,
+        double c,
+        double v
+    ) {
+    }
+
+    public record TickerDetailsResponse(
+        TickerDetails results
+    ) {
+    }
+
+    public record TickerDetails(
+        String ticker,
+        String name,
+        String primary_exchange,
+        String type,
+        String sic_code,
+        String sic_description
+    ) {
+    }
+}

@@ -1,0 +1,179 @@
+package josef.stockscreener.controller;
+
+import josef.stockscreener.dto.ChartDtos.ChartResponse;
+import josef.stockscreener.dto.ChartDtos.HourlyBarDto;
+import josef.stockscreener.dto.ChartDtos.ScreenerRow;
+import josef.stockscreener.dto.ChartDtos.SyncLogEntry;
+import josef.stockscreener.dto.ChartDtos.SyncStatusDto;
+import josef.stockscreener.dto.ChartDtos.WatchlistToggleResponse;
+import josef.stockscreener.model.CrHourlyBar;
+import josef.stockscreener.model.CrTicker;
+import josef.stockscreener.model.CrWatchlistItem;
+import josef.stockscreener.repository.CrHourlyBarRepository;
+import josef.stockscreener.repository.CrTickerRepository;
+import josef.stockscreener.repository.CrWatchlistRepository;
+import josef.stockscreener.service.ScreenerService;
+import josef.stockscreener.service.SyncService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.Instant;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api")
+@RequiredArgsConstructor
+public class AppController {
+
+    private final ScreenerService screenerService;
+    private final SyncService syncService;
+    private final CrHourlyBarRepository hourlyBarRepository;
+    private final CrTickerRepository tickerRepository;
+    private final CrWatchlistRepository watchlistRepository;
+
+    @GetMapping("/screener")
+    public List<ScreenerRow> getScreener(
+        @RequestParam(defaultValue = "1000000") double minDollarVol,
+        @RequestParam(defaultValue = "4.0") double minAdrPct,
+        @RequestParam(defaultValue = "ABOVE_10_OR_20") String maFilter,
+        @RequestParam(required = false) List<String> exchanges,
+        @RequestParam(required = false) List<String> types
+    ) {
+        return screenerService.screen(minDollarVol, minAdrPct, maFilter, exchanges, types);
+    }
+
+    @GetMapping("/charts/{symbol}")
+    public ChartResponse getChart(@PathVariable String symbol) {
+        String sym = symbol.trim().toUpperCase(Locale.ROOT);
+        CrTicker ticker = tickerRepository.findById(sym).orElse(null);
+        boolean inWatchlist = watchlistRepository.existsById(sym);
+
+        List<CrHourlyBar> descBars = hourlyBarRepository.findBySymbolOrderByBarTimeDesc(sym, PageRequest.of(0, 300));
+        Collections.reverse(descBars);
+
+        List<HourlyBarDto> bars = descBars.stream()
+            .map(b -> new HourlyBarDto(b.getBarTime(), b.getOpen(), b.getHigh(), b.getLow(), b.getClose(), b.getVolume()))
+            .toList();
+
+        return new ChartResponse(
+            sym,
+            ticker != null ? ticker.getName() : sym,
+            ticker != null ? ticker.getPrimaryExchange() : "",
+            ticker != null ? ticker.getSector() : null,
+            ticker != null ? ticker.getIndustry() : null,
+            inWatchlist,
+            bars
+        );
+    }
+
+    @PostMapping("/charts/{symbol}/fetch")
+    public ChartResponse fetchChartOnDemand(@PathVariable String symbol) {
+        String sym = symbol.trim().toUpperCase(Locale.ROOT);
+        syncService.fetchHourlyForSymbolNow(sym);
+        return getChart(sym);
+    }
+
+    @GetMapping("/watchlist")
+    public List<ScreenerRow> getWatchlist() {
+        return screenerService.getWatchlistRows();
+    }
+
+    @PostMapping("/watchlist/{symbol}/toggle")
+    public WatchlistToggleResponse toggleWatchlist(@PathVariable String symbol) {
+        String sym = symbol.trim().toUpperCase(Locale.ROOT);
+        if (watchlistRepository.existsById(sym)) {
+            watchlistRepository.deleteById(sym);
+            return new WatchlistToggleResponse(sym, false);
+        }
+        int nextOrder = watchlistRepository.findMaxSortOrder() + 1;
+        watchlistRepository.save(new CrWatchlistItem(sym, Instant.now(), nextOrder, null));
+        return new WatchlistToggleResponse(sym, true);
+    }
+
+    @DeleteMapping("/watchlist")
+    public ResponseEntity<Map<String, Object>> clearWatchlist() {
+        watchlistRepository.deleteAllInBatch();
+        return ResponseEntity.ok(Map.of("cleared", true));
+    }
+
+    @PatchMapping("/watchlist/{symbol}/color")
+    public ResponseEntity<Map<String, Object>> setWatchlistColor(
+        @PathVariable String symbol,
+        @RequestBody Map<String, String> body
+    ) {
+        String sym = symbol.trim().toUpperCase(Locale.ROOT);
+        String color = body.get("color");
+        watchlistRepository.findById(sym).ifPresent(item -> {
+            item.setColor(color == null || color.isBlank() ? null : color.trim());
+            watchlistRepository.save(item);
+        });
+        return ResponseEntity.ok(Map.of("symbol", sym, "color", color == null ? "" : color));
+    }
+
+    @PutMapping("/watchlist/reorder")
+    public ResponseEntity<Map<String, Object>> reorderWatchlist(@RequestBody List<String> symbols) {
+        for (int i = 0; i < symbols.size(); i++) {
+            String sym = symbols.get(i).trim().toUpperCase(Locale.ROOT);
+            final int order = i;
+            watchlistRepository.findById(sym).ifPresent(item -> {
+                item.setSortOrder(order);
+                watchlistRepository.save(item);
+            });
+        }
+        return ResponseEntity.ok(Map.of("reordered", symbols.size()));
+    }
+
+    @GetMapping("/sync/status")
+    public SyncStatusDto getSyncStatus() {
+        return syncService.getStatus();
+    }
+
+    @GetMapping("/sync/logs")
+    public List<SyncLogEntry> getSyncLogs() {
+        return syncService.getLogs();
+    }
+
+    @DeleteMapping("/sync/logs")
+    public ResponseEntity<Map<String, Object>> clearSyncLogs() {
+        syncService.clearLogs();
+        return ResponseEntity.ok(Map.of("cleared", true));
+    }
+
+    @PostMapping("/sync/tickers")
+    public ResponseEntity<Map<String, Object>> triggerTickersSync() {
+        boolean started = syncService.startTickersSyncAsync();
+        return ResponseEntity.ok(Map.of("started", started));
+    }
+
+    @PostMapping("/sync/daily")
+    public ResponseEntity<Map<String, Object>> triggerDailySync() {
+        boolean started = syncService.startDailySyncAsync();
+        return ResponseEntity.ok(Map.of("started", started));
+    }
+
+    @PostMapping("/sync/hourly")
+    public ResponseEntity<Map<String, Object>> triggerHourlySync() {
+        boolean started = syncService.startFullOvernightSyncAsync();
+        return ResponseEntity.ok(Map.of("started", started));
+    }
+
+    @PostMapping("/sync/stop")
+    public ResponseEntity<Map<String, Object>> stopSync() {
+        syncService.requestStop();
+        return ResponseEntity.ok(Map.of("stopping", true));
+    }
+}
