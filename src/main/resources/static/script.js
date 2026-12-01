@@ -594,9 +594,19 @@ function renderSyncStatusText() {
             etaPart = ` (~${formatDuration(etaSec)} left)`;
         }
 
-        const runningText = nextWaitSec > 0
-            ? `${s.message}${etaPart} - Fetching in ${nextWaitSec}s`
-            : `${s.message}${etaPart}`;
+        const hourlyMatch = s.message ? s.message.match(/^(\d+\/\d+)\s+\(([^)]+)\)\s+fetched$/) : null;
+        let runningText;
+        if (hourlyMatch) {
+            const [, progress, sym] = hourlyMatch;
+            const fetchPart = nextWaitSec > 0
+                ? `Fetching ${sym} in ${nextWaitSec}s`
+                : `Fetching ${sym}`;
+            runningText = `${progress} fetched${etaPart} · ${fetchPart}`;
+        } else {
+            runningText = nextWaitSec > 0
+                ? `${s.message}${etaPart} · Fetching in ${nextWaitSec}s`
+                : `${s.message}${etaPart}`;
+        }
         statusNote = `<span class="running">${runningText}</span><span class="sep">·</span>`;
     } else if (s.phase === 'ERROR') {
         statusNote = `<span class="error">Error: ${s.message}</span><span class="sep">·</span>`;
@@ -616,12 +626,9 @@ function renderSyncStatusText() {
 
     let dateInfo = '';
     if (s.lastDailySyncDate) {
-        const syncedLabel = s.phase === 'UP_TO_DATE'
+        dateInfo = s.phase === 'UP_TO_DATE'
             ? `Latest date ${s.lastDailySyncDate} synced`
-            : `Synced for ${s.lastDailySyncDate}`;
-        dateInfo = (!s.dailyUpToDate && s.nextTradeDate)
-            ? `${syncedLabel} · ${s.nextTradeDate} pending`
-            : syncedLabel;
+            : `Synced date: ${s.lastDailySyncDate}`;
     }
     const datePart = dateInfo
         ? `<span class="date-tag">${dateInfo}</span><span class="sep">·</span>`
