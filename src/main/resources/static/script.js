@@ -477,9 +477,8 @@ async function toggleWatchlist(symbol) {
 }
 
 // --- Tabs & Filters ---
-function switchTab(tab) {
+function applyTabUi(tab) {
     state.activeTab = tab;
-    localStorage.setItem('cr_active_tab', tab);
     el.tabWatchlist.classList.toggle('active', tab === 'watchlist');
     el.tabScreener.classList.toggle('active', tab === 'screener');
     el.tabLogs.classList.toggle('active', tab === 'logs');
@@ -489,8 +488,13 @@ function switchTab(tab) {
     el.watchlistToolbar.classList.toggle('hidden', tab !== 'watchlist');
     el.tickerList.classList.toggle('hidden', isLogs);
     el.syncLogPane.classList.toggle('hidden', !isLogs);
+}
 
-    if (isLogs) {
+function switchTab(tab) {
+    localStorage.setItem('cr_active_tab', tab);
+    applyTabUi(tab);
+
+    if (tab === 'logs') {
         loadSyncLogs();
         return;
     }
@@ -753,10 +757,18 @@ el.btnClearLogs.addEventListener('click', async () => {
 
 // --- Init ---
 (async function init() {
-    await Promise.all([loadWatchlist(), loadScreener()]);
     const savedTab = localStorage.getItem('cr_active_tab');
-    if (savedTab === 'watchlist' || savedTab === 'screener' || savedTab === 'logs') {
-        switchTab(savedTab);
+    const initialTab = (savedTab === 'watchlist' || savedTab === 'screener' || savedTab === 'logs')
+        ? savedTab
+        : 'watchlist';
+    applyTabUi(initialTab);
+    if (initialTab === 'logs') {
+        loadSyncLogs();
+    }
+
+    await Promise.all([loadWatchlist(), loadScreener()]);
+    if (initialTab !== 'logs') {
+        switchTab(initialTab);
     }
     pollSyncStatus();
     setInterval(pollSyncStatus, 2000);
