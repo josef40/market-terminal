@@ -24,6 +24,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.sql.Date;
@@ -296,6 +297,11 @@ public class SyncService {
     public void catchUpAutoSyncOnStartup() {
         syncStateRepository.save(new CrSyncState(STATE_AUTO_SYNC_ENABLED, "true", Instant.now()));
         triggerAutoSyncIfNeeded("Startup sync");
+    }
+
+    @Scheduled(cron = "0 0 0 * * *", zone = "America/New_York")
+    public void scheduledMidnightEtSync() {
+        triggerAutoSyncIfNeeded("Scheduled 00:00 ET sync");
     }
 
     private void triggerAutoSyncIfNeeded(String reason) {
