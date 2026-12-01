@@ -33,7 +33,6 @@ const el = {
 
     syncStatusText: document.getElementById('sync-status-text'),
     toggleAutoSync: document.getElementById('toggle-auto-sync'),
-    autoSyncSchedule: document.getElementById('auto-sync-schedule'),
     btnSyncTickers: document.getElementById('btn-sync-tickers'),
     btnSyncDaily: document.getElementById('btn-sync-daily'),
     btnSyncHourly: document.getElementById('btn-sync-hourly'),
@@ -691,18 +690,6 @@ async function pollSyncStatus() {
         const hourlyFull = s.hourlyTickersTotal > 0 && s.hourlyTickersFetched >= s.hourlyTickersTotal;
         const autoOn = Boolean(s.autoSyncEnabled);
         el.toggleAutoSync.checked = autoOn;
-        if (autoOn && s.nextAutoSyncEpochMs) {
-            const nextAuto = new Date(s.nextAutoSyncEpochMs);
-            const yyyy = nextAuto.getFullYear();
-            const mo = String(nextAuto.getMonth() + 1).padStart(2, '0');
-            const dd = String(nextAuto.getDate()).padStart(2, '0');
-            const hh = String(nextAuto.getHours()).padStart(2, '0');
-            const mm = String(nextAuto.getMinutes()).padStart(2, '0');
-            el.autoSyncSchedule.textContent = `Scheduled sync: ${hh}:${mm} · ${yyyy}-${mo}-${dd}`;
-            el.autoSyncSchedule.classList.remove('hidden');
-        } else {
-            el.autoSyncSchedule.classList.add('hidden');
-        }
         el.btnSyncStop.classList.toggle('hidden', !s.running);
         el.btnSyncTickers.disabled = autoOn || s.running || Boolean(s.universeSyncedToday);
         el.btnSyncDaily.disabled = autoOn || s.running || !s.universeSyncedToday || Boolean(s.dailyUpToDate);

@@ -24,7 +24,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.sql.Date;
@@ -150,7 +149,6 @@ public class SyncService {
             ? nextDate.plusDays(1).atStartOfDay(ET_ZONE).toInstant().toEpochMilli()
             : 0L;
         boolean autoSync = isAutoSyncEnabled();
-        long nextAutoSyncMs = autoSync ? computeNextAutoSyncEpochMs() : 0L;
 
         return new SyncStatusDto(
             running.get(),
@@ -170,8 +168,7 @@ public class SyncService {
             dailyUpToDate,
             nextDate,
             nextUnlockMs,
-            autoSync,
-            nextAutoSyncMs
+            autoSync
         );
     }
 
@@ -287,33 +284,26 @@ public class SyncService {
 
     public void setAutoSyncEnabled(boolean enabled) {
         syncStateRepository.save(new CrSyncState(STATE_AUTO_SYNC_ENABLED, String.valueOf(enabled), Instant.now()));
-        addLog("INFO", "Auto-sync " + (enabled ? "enabled (06:00 schedule)" : "disabled"));
-    }
-
-    @Scheduled(cron = "0 0 0 * * TUE-SAT", zone = "America/New_York")
-    public void scheduledAutoSync() {
-        if (!isAutoSyncEnabled() || !massiveClient.isConfigured()) {
-            return;
+        addLog("INFO", "Auto-sync " + (enabled ? "enabled (syncs on startup)" : "disabled"));
+        if (enabled) {
+            triggerAutoSyncIfNeeded("Auto-sync enabled");
         }
-        startAutoSyncPipelineAsync("Scheduled 6 AM sync");
     }
 
     @EventListener(ApplicationReadyEvent.class)
     public void catchUpAutoSyncOnStartup() {
+        triggerAutoSyncIfNeeded("Startup sync");
+    }
+
+    private void triggerAutoSyncIfNeeded(String reason) {
         if (!isAutoSyncEnabled() || !massiveClient.isConfigured()) {
             return;
         }
-        ZonedDateTime nowEt = ZonedDateTime.now(ET_ZONE);
-        DayOfWeek dow = nowEt.getDayOfWeek();
-        boolean isSyncDay = dow != DayOfWeek.SUNDAY && dow != DayOfWeek.MONDAY;
-        if (!isSyncDay) {
-            return;
-        }
-        LocalDate latestCompleted = previousTradingDay(nowEt.toLocalDate());
+        LocalDate latestCompleted = previousTradingDay(LocalDate.now(ET_ZONE));
         boolean dailyMissing = !dailyBarRepository.existsByTradeDate(latestCompleted) && !isKnownHoliday(latestCompleted);
         boolean hourlyPending = hasPendingHourlySync(latestCompleted);
         if (needsUniverseRefresh() || dailyMissing || hourlyPending) {
-            startAutoSyncPipelineAsync("Startup catch-up sync");
+            startAutoSyncPipelineAsync(reason);
         }
     }
 
@@ -329,18 +319,6 @@ public class SyncService {
             CrTicker t = tickerRepository.findById(r.symbol()).orElse(null);
             return t == null || t.getLastHourlySyncDate() == null || t.getLastHourlySyncDate().isBefore(latestTradeDate);
         });
-    }
-
-    private long computeNextAutoSyncEpochMs() {
-        ZonedDateTime nowEt = ZonedDateTime.now(ET_ZONE);
-        ZonedDateTime candidate = nowEt.toLocalDate().atTime(0, 0).atZone(ET_ZONE);
-        if (!candidate.isAfter(nowEt)) {
-            candidate = candidate.plusDays(1);
-        }
-        while (candidate.getDayOfWeek() == DayOfWeek.SUNDAY || candidate.getDayOfWeek() == DayOfWeek.MONDAY) {
-            candidate = candidate.plusDays(1);
-        }
-        return candidate.toInstant().toEpochMilli();
     }
 
     public boolean startAutoSyncPipelineAsync(String reason) {

@@ -188,14 +188,6 @@ body {
     font-weight: 600;
 }
 
-.sched-tag {
-    font-size: 11px;
-    color: #34d399;
-    font-weight: 600;
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-}
-
 .auto-sync-toggle {
     display: inline-flex;
     align-items: center;
