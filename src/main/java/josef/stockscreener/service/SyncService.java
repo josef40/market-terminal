@@ -21,7 +21,10 @@ import josef.stockscreener.service.MassiveClient.TickerItem;
 import josef.stockscreener.service.MassiveClient.TickersPageResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.sql.Date;
@@ -54,6 +57,7 @@ public class SyncService {
     private static final String STATE_UNIVERSE_SYNC = "UNIVERSE_LAST_SYNC";
     private static final String STATE_UNIVERSE_NEXT_URL = "UNIVERSE_NEXT_URL";
     private static final String STATE_UNIVERSE_PAGES = "UNIVERSE_PAGES_DONE";
+    private static final String STATE_AUTO_SYNC_ENABLED = "AUTO_SYNC_ENABLED";
     private static final String HOLIDAY_PREFIX = "HOLIDAY_";
 
     private final MassiveClient massiveClient;
@@ -145,6 +149,8 @@ public class SyncService {
         long nextUnlockMs = dailyUpToDate
             ? nextDate.plusDays(1).atStartOfDay(ET_ZONE).toInstant().toEpochMilli()
             : 0L;
+        boolean autoSync = isAutoSyncEnabled();
+        long nextAutoSyncMs = autoSync ? computeNextAutoSyncEpochMs() : 0L;
 
         return new SyncStatusDto(
             running.get(),
@@ -163,7 +169,9 @@ public class SyncService {
             universeSyncedToday,
             dailyUpToDate,
             nextDate,
-            nextUnlockMs
+            nextUnlockMs,
+            autoSync,
+            nextAutoSyncMs
         );
     }
 
@@ -262,6 +270,148 @@ public class SyncService {
                     phase = "ERROR";
                     message = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
                     addLog("ERROR", "Sync Hourly failed: " + message);
+                }
+            } finally {
+                activeSyncThread = null;
+                running.set(false);
+            }
+        });
+        return true;
+    }
+
+    public boolean isAutoSyncEnabled() {
+        return syncStateRepository.findById(STATE_AUTO_SYNC_ENABLED)
+            .map(s -> !"false".equalsIgnoreCase(s.getStateValue()))
+            .orElse(true);
+    }
+
+    public void setAutoSyncEnabled(boolean enabled) {
+        syncStateRepository.save(new CrSyncState(STATE_AUTO_SYNC_ENABLED, String.valueOf(enabled), Instant.now()));
+        addLog("INFO", "Auto-sync " + (enabled ? "enabled (06:00 schedule)" : "disabled"));
+    }
+
+    @Scheduled(cron = "0 0 0 * * TUE-SAT", zone = "America/New_York")
+    public void scheduledAutoSync() {
+        if (!isAutoSyncEnabled() || !massiveClient.isConfigured()) {
+            return;
+        }
+        startAutoSyncPipelineAsync("Scheduled 6 AM sync");
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void catchUpAutoSyncOnStartup() {
+        if (!isAutoSyncEnabled() || !massiveClient.isConfigured()) {
+            return;
+        }
+        ZonedDateTime nowEt = ZonedDateTime.now(ET_ZONE);
+        DayOfWeek dow = nowEt.getDayOfWeek();
+        boolean isSyncDay = dow != DayOfWeek.SUNDAY && dow != DayOfWeek.MONDAY;
+        if (!isSyncDay) {
+            return;
+        }
+        LocalDate latestCompleted = previousTradingDay(nowEt.toLocalDate());
+        boolean dailyMissing = !dailyBarRepository.existsByTradeDate(latestCompleted) && !isKnownHoliday(latestCompleted);
+        boolean hourlyPending = hasPendingHourlySync(latestCompleted);
+        if (needsUniverseRefresh() || dailyMissing || hourlyPending) {
+            startAutoSyncPipelineAsync("Startup catch-up sync");
+        }
+    }
+
+    private boolean hasPendingHourlySync(LocalDate latestTradeDate) {
+        if (dailyBarRepository.findDistinctTradeDatesDesc().isEmpty()) {
+            return false;
+        }
+        List<ScreenerRow> candidates = screenerService.screen(
+            1_000_000.0, 4.0, "ABOVE_10_OR_20",
+            ScreenerService.DEFAULT_EXCHANGES, ScreenerService.DEFAULT_TYPES
+        );
+        return candidates.stream().anyMatch(r -> {
+            CrTicker t = tickerRepository.findById(r.symbol()).orElse(null);
+            return t == null || t.getLastHourlySyncDate() == null || t.getLastHourlySyncDate().isBefore(latestTradeDate);
+        });
+    }
+
+    private long computeNextAutoSyncEpochMs() {
+        ZonedDateTime nowEt = ZonedDateTime.now(ET_ZONE);
+        ZonedDateTime candidate = nowEt.toLocalDate().atTime(0, 0).atZone(ET_ZONE);
+        if (!candidate.isAfter(nowEt)) {
+            candidate = candidate.plusDays(1);
+        }
+        while (candidate.getDayOfWeek() == DayOfWeek.SUNDAY || candidate.getDayOfWeek() == DayOfWeek.MONDAY) {
+            candidate = candidate.plusDays(1);
+        }
+        return candidate.toInstant().toEpochMilli();
+    }
+
+    public boolean startAutoSyncPipelineAsync(String reason) {
+        if (!running.compareAndSet(false, true)) {
+            return false;
+        }
+        stopRequested.set(false);
+        addLog("INFO", "Auto-sync started (" + reason + ")");
+        CompletableFuture.runAsync(() -> {
+            activeSyncThread = Thread.currentThread();
+            try {
+                if (needsUniverseRefresh()) {
+                    phase = "UNIVERSE";
+                    completed = 0;
+                    total = 0;
+                    syncUniverse();
+                    if (stopRequested.get()) {
+                        phase = "STOPPED";
+                        message = "Stopped";
+                        return;
+                    }
+                    addLog("OK", "Auto-sync: stock list complete (" + tickerRepository.count() + " stocks)");
+                }
+
+                LocalDate latestCompleted = previousTradingDay(LocalDate.now(ET_ZONE));
+                int maxAttempts = 12;
+                for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+                    runDailySyncInternal();
+                    if (stopRequested.get()) {
+                        return;
+                    }
+                    if (dailyBarRepository.existsByTradeDate(latestCompleted)) {
+                        break;
+                    }
+                    if (attempt < maxAttempts) {
+                        phase = "WAITING_DATA";
+                        message = String.format("No Massive data for %s yet, retrying in 5m (%d/%d)", latestCompleted, attempt, maxAttempts);
+                        addLog("WARN", "Auto-sync: Massive data not ready for " + latestCompleted + ", waiting 5 min (attempt " + attempt + "/" + maxAttempts + ")");
+                        try {
+                            Thread.sleep(5 * 60_000L);
+                        } catch (InterruptedException ie) {
+                            Thread.currentThread().interrupt();
+                            if (stopRequested.get()) {
+                                phase = "STOPPED";
+                                message = "Stopped";
+                            }
+                            return;
+                        }
+                    }
+                }
+
+                if (!dailyBarRepository.existsByTradeDate(latestCompleted)) {
+                    phase = "NO_NEW_DATA";
+                    message = "No new Massive data for " + latestCompleted + " yet";
+                    addLog("WARN", "Auto-sync: Massive has no new daily data for " + latestCompleted + " after retries (holiday or delayed). Skipping hourly sync.");
+                    return;
+                }
+
+                runHourlySyncInternal(1_000_000.0, 4.0, "ABOVE_10_OR_20");
+                if (!stopRequested.get()) {
+                    addLog("OK", "Auto-sync pipeline finished");
+                }
+            } catch (Exception e) {
+                if (stopRequested.get()) {
+                    phase = "STOPPED";
+                    message = "Stopped";
+                } else {
+                    log.error("Auto-sync failed", e);
+                    phase = "ERROR";
+                    message = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                    addLog("ERROR", "Auto-sync failed: " + message);
                 }
             } finally {
                 activeSyncThread = null;

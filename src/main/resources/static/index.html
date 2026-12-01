@@ -34,6 +34,12 @@
                     <button id="btn-sync-daily" class="btn-secondary" title="Fetch daily bars for screener">Sync Daily</button>
                     <button id="btn-sync-hourly" class="btn-primary" title="Fetch 300 hourly bars for screened stocks">Sync Hourly</button>
                     <button id="btn-sync-stop" class="btn-danger hidden">Stop</button>
+                    <label class="auto-sync-toggle" title="Automatically run full sync at 00:00 ET (~06:00 local)">
+                        <input type="checkbox" id="toggle-auto-sync" />
+                        <span class="toggle-slider"></span>
+                        <span class="toggle-label">Auto</span>
+                    </label>
+                    <span id="auto-sync-schedule" class="sched-tag hidden"></span>
                 </div>
 
                 <div id="chart-container" class="chart-container"></div>

@@ -32,6 +32,8 @@ const el = {
     btnClearLogs: document.getElementById('btn-clear-logs'),
 
     syncStatusText: document.getElementById('sync-status-text'),
+    toggleAutoSync: document.getElementById('toggle-auto-sync'),
+    autoSyncSchedule: document.getElementById('auto-sync-schedule'),
     btnSyncTickers: document.getElementById('btn-sync-tickers'),
     btnSyncDaily: document.getElementById('btn-sync-daily'),
     btnSyncHourly: document.getElementById('btn-sync-hourly'),
@@ -572,7 +574,7 @@ function formatDuration(totalSec) {
 function renderSyncStatusText() {
     const s = lastSyncStatus;
     if (!s) return;
-    el.syncStatusText.classList.remove('running', 'partial', 'complete', 'error');
+    el.syncStatusText.classList.remove('running', 'partial', 'complete', 'error', 'warn');
 
     if (s.running) {
         el.syncStatusText.classList.add('running');
@@ -596,6 +598,12 @@ function renderSyncStatusText() {
     if (s.phase === 'ERROR') {
         el.syncStatusText.classList.add('error');
         el.syncStatusText.textContent = `Error: ${s.message}`;
+        return;
+    }
+
+    if (s.phase === 'NO_NEW_DATA') {
+        el.syncStatusText.classList.add('warn');
+        el.syncStatusText.textContent = s.message || 'No new Massive data yet';
         return;
     }
 
@@ -676,10 +684,21 @@ async function pollSyncStatus() {
 
         renderSyncStatusText();
         const hourlyFull = s.hourlyTickersTotal > 0 && s.hourlyTickersFetched >= s.hourlyTickersTotal;
+        const autoOn = Boolean(s.autoSyncEnabled);
+        el.toggleAutoSync.checked = autoOn;
+        if (autoOn && s.nextAutoSyncEpochMs) {
+            const nextAuto = new Date(s.nextAutoSyncEpochMs);
+            const hh = String(nextAuto.getHours()).padStart(2, '0');
+            const mm = String(nextAuto.getMinutes()).padStart(2, '0');
+            el.autoSyncSchedule.textContent = `Scheduled sync ${hh}:${mm}`;
+            el.autoSyncSchedule.classList.remove('hidden');
+        } else {
+            el.autoSyncSchedule.classList.add('hidden');
+        }
         el.btnSyncStop.classList.toggle('hidden', !s.running);
-        el.btnSyncTickers.disabled = s.running || Boolean(s.universeSyncedToday);
-        el.btnSyncDaily.disabled = s.running || !s.universeSyncedToday || Boolean(s.dailyUpToDate);
-        el.btnSyncHourly.disabled = s.running || !s.universeSyncedToday || s.hourlyTickersTotal === 0 || hourlyFull;
+        el.btnSyncTickers.disabled = autoOn || s.running || Boolean(s.universeSyncedToday);
+        el.btnSyncDaily.disabled = autoOn || s.running || !s.universeSyncedToday || Boolean(s.dailyUpToDate);
+        el.btnSyncHourly.disabled = autoOn || s.running || !s.universeSyncedToday || s.hourlyTickersTotal === 0 || hourlyFull;
 
         if (state.activeTab === 'logs') {
             loadSyncLogs();
@@ -711,6 +730,15 @@ el.btnSyncHourly.addEventListener('click', async () => {
 
 el.btnSyncStop.addEventListener('click', async () => {
     await fetch('/api/sync/stop', { method: 'POST' });
+    pollSyncStatus();
+});
+
+el.toggleAutoSync.addEventListener('change', async () => {
+    await fetch('/api/sync/auto', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: el.toggleAutoSync.checked })
+    });
     pollSyncStatus();
 });
 

@@ -66,7 +66,9 @@ public final class ChartDtos {
         boolean universeSyncedToday,
         boolean dailyUpToDate,
         LocalDate nextTradeDate,
-        long nextFetchUnlockEpochMs
+        long nextFetchUnlockEpochMs,
+        boolean autoSyncEnabled,
+        long nextAutoSyncEpochMs
     ) {
     }
 

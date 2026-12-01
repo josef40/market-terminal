@@ -176,4 +176,11 @@ public class AppController {
         syncService.requestStop();
         return ResponseEntity.ok(Map.of("stopping", true));
     }
+
+    @PostMapping("/sync/auto")
+    public ResponseEntity<Map<String, Object>> setAutoSync(@RequestBody Map<String, Boolean> body) {
+        boolean enabled = Boolean.TRUE.equals(body.get("enabled"));
+        syncService.setAutoSyncEnabled(enabled);
+        return ResponseEntity.ok(Map.of("autoSyncEnabled", syncService.isAutoSyncEnabled()));
+    }
 }
