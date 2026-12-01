@@ -19,7 +19,6 @@ stock-screener/
 │       ├── java/
 │       │   └── josef/
 │       │       └── stockscreener/
-│       │           ├── config/
 │       │           ├── controller/
 │       │           │   └── AppController.java
 │       │           ├── dto/
