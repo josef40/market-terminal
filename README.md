@@ -1,6 +1,6 @@
 # 📊 Stock Screener
 
-...
+Stock screener built with Spring Boot and Massive API. Featuring chart reading, watchlist sorting, and fast keyboard-based chart switching.
 
 ## 🧬 Architecture
 * **Frontend:** HTML, CSS, JavaScript
