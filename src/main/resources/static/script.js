@@ -1,7 +1,7 @@
 'use strict';
 
 const state = {
-    activeTab: 'watchlist', // 'watchlist' | 'screener' | 'logs'
+    activeTab: 'screener', // 'watchlist' | 'screener' | 'logs'
     screenerRows: [],
     watchlistRows: [],
     selectedIndex: -1,
@@ -760,7 +760,7 @@ el.btnClearLogs.addEventListener('click', async () => {
     const savedTab = localStorage.getItem('cr_active_tab');
     const initialTab = (savedTab === 'watchlist' || savedTab === 'screener' || savedTab === 'logs')
         ? savedTab
-        : 'watchlist';
+        : 'screener';
     applyTabUi(initialTab);
     if (initialTab === 'logs') {
         loadSyncLogs();

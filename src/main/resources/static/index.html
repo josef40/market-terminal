@@ -50,10 +50,10 @@
         <!-- Right: 50/50 Watchlist (Left) & Screener (Right) Side Panel -->
         <aside class="side-panel">
             <div class="panel-tabs">
-                <button id="tab-watchlist" class="tab-btn active" data-tab="watchlist">
+                <button id="tab-watchlist" class="tab-btn" data-tab="watchlist">
                     Watchlist <span id="watchlist-count" class="count-pill">0</span>
                 </button>
-                <button id="tab-screener" class="tab-btn" data-tab="screener">
+                <button id="tab-screener" class="tab-btn active" data-tab="screener">
                     Screener <span id="screener-count" class="count-pill">0</span>
                 </button>
                 <button id="tab-logs" class="tab-btn" data-tab="logs">
@@ -62,7 +62,7 @@
             </div>
 
             <!-- Compact Read-Only Screener Filters -->
-            <div id="screener-filters" class="filters-box hidden">
+            <div id="screener-filters" class="filters-box">
                 <div class="filter-spec"><span>Exchanges</span><strong>NASDAQ · NYSE · Arca</strong></div>
                 <div class="filter-spec"><span>Type</span><strong>Common Stock · ADR</strong></div>
                 <div class="filter-spec"><span>20d $Vol</span><strong>≥ $1M</strong></div>
@@ -74,7 +74,7 @@
                 </div>
             </div>
 
-            <div id="watchlist-toolbar" class="watchlist-toolbar">
+            <div id="watchlist-toolbar" class="watchlist-toolbar hidden">
                 <button id="btn-sort-color" class="btn-secondary btn-xs">Sort by Color</button>
             </div>
 
