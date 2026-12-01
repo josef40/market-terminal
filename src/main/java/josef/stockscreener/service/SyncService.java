@@ -174,10 +174,11 @@ public class SyncService {
     }
 
     public void requestStop() {
+        syncStateRepository.save(new CrSyncState(STATE_AUTO_SYNC_ENABLED, "false", Instant.now()));
         if (running.get()) {
             stopRequested.set(true);
             message = "Stopping";
-            addLog("WARN", "Stop requested by user");
+            addLog("WARN", "Stop requested by user (Auto-sync disabled)");
             Thread t = activeSyncThread;
             if (t != null) {
                 t.interrupt();
@@ -293,6 +294,7 @@ public class SyncService {
 
     @EventListener(ApplicationReadyEvent.class)
     public void catchUpAutoSyncOnStartup() {
+        syncStateRepository.save(new CrSyncState(STATE_AUTO_SYNC_ENABLED, "true", Instant.now()));
         triggerAutoSyncIfNeeded("Startup sync");
     }
 

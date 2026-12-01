@@ -691,7 +691,7 @@ async function pollSyncStatus() {
         const isWaitingData = s.running && s.phase === 'WAITING_DATA';
         if (el.btnSyncCheck) {
             el.btnSyncCheck.textContent = isWaitingData ? 'Retry Now' : 'Sync Date';
-            el.btnSyncCheck.disabled = s.running && !isWaitingData;
+            el.btnSyncCheck.disabled = (s.running && !isWaitingData) || (autoOn && Boolean(s.dailyUpToDate));
         }
         el.btnSyncTickers.disabled = autoOn || s.running || Boolean(s.universeSyncedToday);
         el.btnSyncDaily.disabled = autoOn || s.running || !s.universeSyncedToday || Boolean(s.dailyUpToDate);
