@@ -14,27 +14,46 @@
 ## 📐 Project Structure
 ```
 stock-screener/
-└── src/
-    └── main/
-        ├── java/
-        │   └── josef/
-        │       └── stockscreener/
-        │           ├── config/
-        │           ├── controller/
-        │           │   └── AppController.java
-        │           ├── dto/
-        │           ├── model/
-        │           ├── repository/
-        │           ├── service/
-        │           │   ├── AppService.java
-        │           └── App.java
-        └── resources/
-            └── static/
-                ├── favicon.png
-                ├── favicon.svg
-                ├── index.html
-                ├── script.js
-                └── style.css
+├── src/
+│   └── main/
+│       ├── java/
+│       │   └── josef/
+│       │       └── stockscreener/
+│       │           ├── config/
+│       │           ├── controller/
+│       │           │   └── AppController.java
+│       │           ├── dto/
+│       │           │   └── ChartDtos.java
+│       │           ├── model/
+│       │           │   ├── CrDailyBar.java
+│       │           │   ├── CrHourlyBar.java
+│       │           │   ├── CrSyncLog.java
+│       │           │   ├── CrSyncState.java
+│       │           │   ├── CrTicker.java
+│       │           │   └── CrWatchlistItem.java
+│       │           ├── repository/
+│       │           │   ├── CrDailyBarRepository.java
+│       │           │   ├── CrHourlyBarRepository.java
+│       │           │   ├── CrSyncLogRepository.java
+│       │           │   ├── CrSyncStateRepository.java
+│       │           │   ├── CrTickerRepository.java
+│       │           │   └── CrWatchlistRepository.java
+│       │           ├── service/
+│       │           │   ├── AppService.java
+│       │           │   ├── MassiveClient.java
+│       │           │   ├── ScreenerService.java
+│       │           │   └── SyncService.java
+│       │           └── App.java
+│       └── resources/
+│           ├── static/
+│           │   ├── favicon.png
+│           │   ├── favicon.svg
+│           │   ├── index.html
+│           │   ├── script.js
+│           │   └── style.css
+│           └── application.properties
+├── pom.xml
+└── README.md
 ```
 
 ## 🚀 Getting Started
