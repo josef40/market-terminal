@@ -479,6 +479,7 @@ async function toggleWatchlist(symbol) {
 // --- Tabs & Filters ---
 function switchTab(tab) {
     state.activeTab = tab;
+    localStorage.setItem('cr_active_tab', tab);
     el.tabWatchlist.classList.toggle('active', tab === 'watchlist');
     el.tabScreener.classList.toggle('active', tab === 'screener');
     el.tabLogs.classList.toggle('active', tab === 'logs');
@@ -753,6 +754,10 @@ el.btnClearLogs.addEventListener('click', async () => {
 // --- Init ---
 (async function init() {
     await Promise.all([loadWatchlist(), loadScreener()]);
+    const savedTab = localStorage.getItem('cr_active_tab');
+    if (savedTab === 'watchlist' || savedTab === 'screener' || savedTab === 'logs') {
+        switchTab(savedTab);
+    }
     pollSyncStatus();
     setInterval(pollSyncStatus, 2000);
     setInterval(renderSyncStatusText, 1000);
