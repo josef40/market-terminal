@@ -425,7 +425,14 @@ public class SyncService {
             activeSyncThread = Thread.currentThread();
             try {
                 LocalDate latestCompleted = previousTradingDay(LocalDate.now(ET_ZONE));
-                if (!dailyBarRepository.existsByTradeDate(latestCompleted)) {
+                if (dailyBarRepository.existsByTradeDate(latestCompleted)) {
+                    if (!isAutoSyncEnabled() || (!needsUniverseRefresh() && !hasPendingHourlySync(latestCompleted))) {
+                        phase = "UP_TO_DATE";
+                        message = "Latest date " + latestCompleted + " synced";
+                        addLog("OK", "Latest date " + latestCompleted + " synced");
+                        return;
+                    }
+                } else {
                     phase = "CHECKING";
                     completed = 0;
                     total = 0;
@@ -440,6 +447,12 @@ public class SyncService {
                         phase = "NO_NEW_DATA";
                         message = "No new Massive data for " + latestCompleted + " yet";
                         addLog("WARN", "No new Massive data for " + latestCompleted + " yet");
+                        return;
+                    }
+                    if (!isAutoSyncEnabled()) {
+                        phase = "UP_TO_DATE";
+                        message = "Synced " + latestCompleted;
+                        addLog("OK", "Synced daily data for " + latestCompleted);
                         return;
                     }
                 }

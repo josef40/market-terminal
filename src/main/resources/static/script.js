@@ -606,12 +606,6 @@ function renderSyncStatusText() {
         return;
     }
 
-    if (s.phase === 'NO_NEW_DATA') {
-        el.syncStatusText.classList.add('warn');
-        el.syncStatusText.textContent = s.message || 'No new Massive data yet';
-        return;
-    }
-
     const dataOk = Boolean(s.universeSyncedToday);
     const dailyFull = s.dailyDaysFetched >= s.dailyDaysTarget;
     const hourlyFull = s.hourlyTickersTotal > 0 && s.hourlyTickersFetched >= s.hourlyTickersTotal;
@@ -622,24 +616,26 @@ function renderSyncStatusText() {
     const dailyText = `${s.dailyDaysFetched}/${s.dailyDaysTarget} daily`;
     const hourlyText = `${s.hourlyTickersFetched}/${s.hourlyTickersTotal} hourly`;
 
+    let statusNote = '';
+    if (s.phase === 'NO_NEW_DATA') {
+        statusNote = `<span class="warn">${s.message || 'No new Massive data yet'}</span><span class="sep">·</span>`;
+    }
+
     let dateInfo = '';
     if (s.lastDailySyncDate) {
-        if (s.dailyUpToDate && s.nextTradeDate && s.nextFetchUnlockEpochMs) {
-            const unlock = new Date(s.nextFetchUnlockEpochMs);
-            const hh = String(unlock.getHours()).padStart(2, '0');
-            const mm = String(unlock.getMinutes()).padStart(2, '0');
-            dateInfo = `Synced for ${s.lastDailySyncDate} · ${s.nextTradeDate} available ${hh}:${mm}`;
-        } else if (s.nextTradeDate) {
-            dateInfo = `Synced for ${s.lastDailySyncDate} · ${s.nextTradeDate} pending`;
-        } else {
-            dateInfo = `Synced for ${s.lastDailySyncDate}`;
-        }
+        const syncedLabel = s.phase === 'UP_TO_DATE'
+            ? `Latest date ${s.lastDailySyncDate} synced`
+            : `Synced for ${s.lastDailySyncDate}`;
+        dateInfo = (!s.dailyUpToDate && s.nextTradeDate)
+            ? `${syncedLabel} · ${s.nextTradeDate} pending`
+            : syncedLabel;
     }
     const datePart = dateInfo
         ? `<span class="date-tag">${dateInfo}</span><span class="sep">·</span>`
         : '';
 
     el.syncStatusText.innerHTML =
+        statusNote +
         datePart +
         `<span class="${dataOk ? 'complete' : 'partial'}">${dataText}</span>` +
         `<span class="sep">·</span>` +
@@ -693,8 +689,10 @@ async function pollSyncStatus() {
         el.toggleAutoSync.checked = autoOn;
         el.btnSyncStop.classList.toggle('hidden', !s.running);
         const isWaitingData = s.running && s.phase === 'WAITING_DATA';
-        el.btnSyncCheck.textContent = isWaitingData ? 'Retry Now' : 'Check Data';
-        el.btnSyncCheck.disabled = (s.running && !isWaitingData) || (!s.running && Boolean(s.dailyUpToDate) && s.phase !== 'NO_NEW_DATA');
+        if (el.btnSyncCheck) {
+            el.btnSyncCheck.textContent = isWaitingData ? 'Retry Now' : 'Sync Date';
+            el.btnSyncCheck.disabled = s.running && !isWaitingData;
+        }
         el.btnSyncTickers.disabled = autoOn || s.running || Boolean(s.universeSyncedToday);
         el.btnSyncDaily.disabled = autoOn || s.running || !s.universeSyncedToday || Boolean(s.dailyUpToDate);
         el.btnSyncHourly.disabled = autoOn || s.running || !s.universeSyncedToday || s.hourlyTickersTotal === 0 || hourlyFull;
@@ -712,10 +710,21 @@ async function pollSyncStatus() {
     }
 }
 
-el.btnSyncCheck.addEventListener('click', async () => {
-    await fetch('/api/sync/check', { method: 'POST' });
-    pollSyncStatus();
-});
+if (el.btnSyncCheck) {
+    el.btnSyncCheck.addEventListener('click', async () => {
+        el.syncStatusText.classList.remove('partial', 'complete', 'error', 'warn');
+        el.syncStatusText.classList.add('running');
+        el.syncStatusText.textContent = 'Checking Massive...';
+        const res = await fetch('/api/sync/check', { method: 'POST' });
+        if (!res.ok) {
+            el.syncStatusText.classList.remove('running');
+            el.syncStatusText.classList.add('error');
+            el.syncStatusText.textContent = `Check failed (HTTP ${res.status}) - restart server?`;
+            return;
+        }
+        pollSyncStatus();
+    });
+}
 
 el.btnSyncTickers.addEventListener('click', async () => {
     await fetch('/api/sync/tickers', { method: 'POST' });
