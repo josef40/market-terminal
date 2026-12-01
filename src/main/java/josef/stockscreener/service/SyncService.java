@@ -70,6 +70,7 @@ public class SyncService {
 
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean stopRequested = new AtomicBoolean(false);
+    private final AtomicBoolean checkNowRequested = new AtomicBoolean(false);
     private volatile Thread activeSyncThread = null;
 
     private volatile String phase = "IDLE";
@@ -326,61 +327,63 @@ public class SyncService {
             return false;
         }
         stopRequested.set(false);
+        checkNowRequested.set(false);
         addLog("INFO", "Auto-sync started (" + reason + ")");
         CompletableFuture.runAsync(() -> {
             activeSyncThread = Thread.currentThread();
             try {
-                if (needsUniverseRefresh()) {
-                    phase = "UNIVERSE";
-                    completed = 0;
-                    total = 0;
-                    syncUniverse();
-                    if (stopRequested.get()) {
-                        phase = "STOPPED";
-                        message = "Stopped";
-                        return;
-                    }
-                    addLog("OK", "Auto-sync: stock list complete (" + tickerRepository.count() + " stocks)");
-                }
-
                 LocalDate latestCompleted = previousTradingDay(LocalDate.now(ET_ZONE));
-                int maxAttempts = 12;
-                for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-                    runDailySyncInternal();
-                    if (stopRequested.get()) {
-                        return;
-                    }
-                    if (dailyBarRepository.existsByTradeDate(latestCompleted)) {
-                        break;
-                    }
-                    if (attempt < maxAttempts) {
-                        phase = "WAITING_DATA";
-                        message = String.format("No Massive data for %s yet, retrying in 5m (%d/%d)", latestCompleted, attempt, maxAttempts);
-                        addLog("WARN", "Auto-sync: Massive data not ready for " + latestCompleted + ", waiting 5 min (attempt " + attempt + "/" + maxAttempts + ")");
-                        try {
-                            Thread.sleep(5 * 60_000L);
-                        } catch (InterruptedException ie) {
-                            Thread.currentThread().interrupt();
-                            if (stopRequested.get()) {
-                                phase = "STOPPED";
-                                message = "Stopped";
-                            }
+                int existingCount = dailyBarRepository.findDistinctTradeDatesDesc().size();
+
+                if (existingCount >= 20 && !dailyBarRepository.existsByTradeDate(latestCompleted) && !isKnownHoliday(latestCompleted)) {
+                    int maxAttempts = 13; // 1 initial check + 12 x 5m retries = 60 minutes
+                    for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+                        phase = "CHECKING";
+                        completed = 0;
+                        total = 0;
+                        message = "Checking Massive for " + latestCompleted + "...";
+                        boolean available = probeLatestDailyData(latestCompleted);
+                        if (stopRequested.get()) {
+                            phase = "STOPPED";
+                            message = "Stopped";
                             return;
                         }
+                        if (available) {
+                            break;
+                        }
+                        if (attempt < maxAttempts) {
+                            phase = "WAITING_DATA";
+                            message = String.format("No Massive data for %s yet, retrying in 5m (%d/%d)", latestCompleted, attempt, maxAttempts - 1);
+                            addLog("WARN", "Auto-sync: Massive data not ready for " + latestCompleted + ", waiting 5 min (attempt " + attempt + "/" + (maxAttempts - 1) + ")");
+                            try {
+                                Thread.sleep(5 * 60_000L);
+                            } catch (InterruptedException ie) {
+                                if (stopRequested.get()) {
+                                    Thread.currentThread().interrupt();
+                                    phase = "STOPPED";
+                                    message = "Stopped";
+                                    return;
+                                }
+                                if (checkNowRequested.compareAndSet(true, false)) {
+                                    Thread.interrupted();
+                                    addLog("INFO", "Manual check requested, checking Massive now");
+                                    continue;
+                                }
+                                Thread.currentThread().interrupt();
+                                return;
+                            }
+                        }
+                    }
+
+                    if (!dailyBarRepository.existsByTradeDate(latestCompleted)) {
+                        phase = "NO_NEW_DATA";
+                        message = "No new Massive data for " + latestCompleted + " yet";
+                        addLog("WARN", "Auto-sync: Massive has no new daily data for " + latestCompleted + " after 60m retries (holiday or delayed).");
+                        return;
                     }
                 }
 
-                if (!dailyBarRepository.existsByTradeDate(latestCompleted)) {
-                    phase = "NO_NEW_DATA";
-                    message = "No new Massive data for " + latestCompleted + " yet";
-                    addLog("WARN", "Auto-sync: Massive has no new daily data for " + latestCompleted + " after retries (holiday or delayed). Skipping hourly sync.");
-                    return;
-                }
-
-                runHourlySyncInternal(1_000_000.0, 4.0, "ABOVE_10_OR_20");
-                if (!stopRequested.get()) {
-                    addLog("OK", "Auto-sync pipeline finished");
-                }
+                runSyncPipelineTail(latestCompleted, "Auto-sync");
             } catch (Exception e) {
                 if (stopRequested.get()) {
                     phase = "STOPPED";
@@ -397,6 +400,119 @@ public class SyncService {
             }
         });
         return true;
+    }
+
+    public boolean checkForNewDataAsync() {
+        if (running.get()) {
+            if ("WAITING_DATA".equals(phase)) {
+                Thread t = activeSyncThread;
+                if (t != null) {
+                    checkNowRequested.set(true);
+                    message = "Checking Massive now...";
+                    t.interrupt();
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (!running.compareAndSet(false, true)) {
+            return false;
+        }
+        stopRequested.set(false);
+        checkNowRequested.set(false);
+        addLog("INFO", "Checking Massive for new data");
+        CompletableFuture.runAsync(() -> {
+            activeSyncThread = Thread.currentThread();
+            try {
+                LocalDate latestCompleted = previousTradingDay(LocalDate.now(ET_ZONE));
+                if (!dailyBarRepository.existsByTradeDate(latestCompleted)) {
+                    phase = "CHECKING";
+                    completed = 0;
+                    total = 0;
+                    message = "Checking Massive for " + latestCompleted + "...";
+                    boolean available = probeLatestDailyData(latestCompleted);
+                    if (stopRequested.get()) {
+                        phase = "STOPPED";
+                        message = "Stopped";
+                        return;
+                    }
+                    if (!available) {
+                        phase = "NO_NEW_DATA";
+                        message = "No new Massive data for " + latestCompleted + " yet";
+                        addLog("WARN", "No new Massive data for " + latestCompleted + " yet");
+                        return;
+                    }
+                }
+
+                runSyncPipelineTail(latestCompleted, "Check & sync");
+            } catch (Exception e) {
+                if (stopRequested.get()) {
+                    phase = "STOPPED";
+                    message = "Stopped";
+                } else {
+                    log.error("Check for new data failed", e);
+                    phase = "ERROR";
+                    message = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                    addLog("ERROR", "Check failed: " + message);
+                }
+            } finally {
+                activeSyncThread = null;
+                running.set(false);
+            }
+        });
+        return true;
+    }
+
+    private void runSyncPipelineTail(LocalDate latestCompleted, String logLabel) {
+        if (needsUniverseRefresh()) {
+            phase = "UNIVERSE";
+            completed = 0;
+            total = 0;
+            syncUniverse();
+            if (stopRequested.get()) {
+                phase = "STOPPED";
+                message = "Stopped";
+                return;
+            }
+            addLog("OK", logLabel + ": stock list complete (" + tickerRepository.count() + " stocks)");
+        }
+
+        runDailySyncInternal();
+        if (stopRequested.get()) {
+            return;
+        }
+
+        if (!dailyBarRepository.existsByTradeDate(latestCompleted)) {
+            phase = "NO_NEW_DATA";
+            message = "No new Massive data for " + latestCompleted + " yet";
+            addLog("WARN", logLabel + ": Massive has no new daily data for " + latestCompleted + " yet. Skipping hourly sync.");
+            return;
+        }
+
+        runHourlySyncInternal(1_000_000.0, 4.0, "ABOVE_10_OR_20");
+        if (!stopRequested.get()) {
+            addLog("OK", logLabel + " finished");
+        }
+    }
+
+    private boolean probeLatestDailyData(LocalDate targetDate) {
+        if (!massiveClient.isConfigured()) {
+            throw new IllegalStateException("MASSIVE_API_KEY is missing in .env");
+        }
+        if (dailyBarRepository.existsByTradeDate(targetDate)) {
+            return true;
+        }
+        try {
+            GroupedDailyResponse resp = massiveClient.fetchGroupedDaily(targetDate);
+            if (resp != null && resp.results() != null && !resp.results().isEmpty()) {
+                batchInsertDailyBars(targetDate, resp.results());
+                addLog("OK", targetDate + ": saved " + resp.results().size() + " daily bars");
+                return true;
+            }
+        } catch (org.springframework.web.client.HttpClientErrorException.NotFound e) {
+            log.info("Massive data not yet available for {}", targetDate);
+        }
+        return false;
     }
 
     public void fetchHourlyForSymbolNow(String symbol) {

@@ -171,6 +171,12 @@ public class AppController {
         return ResponseEntity.ok(Map.of("started", started));
     }
 
+    @PostMapping("/sync/check")
+    public ResponseEntity<Map<String, Object>> checkForNewData() {
+        boolean started = syncService.checkForNewDataAsync();
+        return ResponseEntity.ok(Map.of("started", started));
+    }
+
     @PostMapping("/sync/stop")
     public ResponseEntity<Map<String, Object>> stopSync() {
         syncService.requestStop();

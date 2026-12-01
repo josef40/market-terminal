@@ -33,6 +33,7 @@ const el = {
 
     syncStatusText: document.getElementById('sync-status-text'),
     toggleAutoSync: document.getElementById('toggle-auto-sync'),
+    btnSyncCheck: document.getElementById('btn-sync-check'),
     btnSyncTickers: document.getElementById('btn-sync-tickers'),
     btnSyncDaily: document.getElementById('btn-sync-daily'),
     btnSyncHourly: document.getElementById('btn-sync-hourly'),
@@ -629,7 +630,7 @@ function renderSyncStatusText() {
             const mm = String(unlock.getMinutes()).padStart(2, '0');
             dateInfo = `Synced for ${s.lastDailySyncDate} · ${s.nextTradeDate} available ${hh}:${mm}`;
         } else if (s.nextTradeDate) {
-            dateInfo = `Synced for ${s.lastDailySyncDate} · ${s.nextTradeDate} ready`;
+            dateInfo = `Synced for ${s.lastDailySyncDate} · ${s.nextTradeDate} pending`;
         } else {
             dateInfo = `Synced for ${s.lastDailySyncDate}`;
         }
@@ -691,6 +692,9 @@ async function pollSyncStatus() {
         const autoOn = Boolean(s.autoSyncEnabled);
         el.toggleAutoSync.checked = autoOn;
         el.btnSyncStop.classList.toggle('hidden', !s.running);
+        const isWaitingData = s.running && s.phase === 'WAITING_DATA';
+        el.btnSyncCheck.textContent = isWaitingData ? 'Retry Now' : 'Check Data';
+        el.btnSyncCheck.disabled = (s.running && !isWaitingData) || (!s.running && Boolean(s.dailyUpToDate) && s.phase !== 'NO_NEW_DATA');
         el.btnSyncTickers.disabled = autoOn || s.running || Boolean(s.universeSyncedToday);
         el.btnSyncDaily.disabled = autoOn || s.running || !s.universeSyncedToday || Boolean(s.dailyUpToDate);
         el.btnSyncHourly.disabled = autoOn || s.running || !s.universeSyncedToday || s.hourlyTickersTotal === 0 || hourlyFull;
@@ -707,6 +711,11 @@ async function pollSyncStatus() {
         // ignore transient poll error
     }
 }
+
+el.btnSyncCheck.addEventListener('click', async () => {
+    await fetch('/api/sync/check', { method: 'POST' });
+    pollSyncStatus();
+});
 
 el.btnSyncTickers.addEventListener('click', async () => {
     await fetch('/api/sync/tickers', { method: 'POST' });
