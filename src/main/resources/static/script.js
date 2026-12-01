@@ -581,8 +581,8 @@ function renderSyncStatusText() {
     if (!s) return;
     el.syncStatusText.classList.remove('running', 'partial', 'complete', 'error', 'warn');
 
+    let statusNote = '';
     if (s.running) {
-        el.syncStatusText.classList.add('running');
         const nextWaitSec = (s.nextCallAtEpochMs && s.nextCallAtEpochMs > Date.now())
             ? Math.max(1, Math.ceil((s.nextCallAtEpochMs - Date.now()) / 1000))
             : 0;
@@ -594,16 +594,14 @@ function renderSyncStatusText() {
             etaPart = ` (~${formatDuration(etaSec)} left)`;
         }
 
-        el.syncStatusText.textContent = nextWaitSec > 0
+        const runningText = nextWaitSec > 0
             ? `${s.message}${etaPart} - Fetching in ${nextWaitSec}s`
             : `${s.message}${etaPart}`;
-        return;
-    }
-
-    if (s.phase === 'ERROR') {
-        el.syncStatusText.classList.add('error');
-        el.syncStatusText.textContent = `Error: ${s.message}`;
-        return;
+        statusNote = `<span class="running">${runningText}</span><span class="sep">·</span>`;
+    } else if (s.phase === 'ERROR') {
+        statusNote = `<span class="error">Error: ${s.message}</span><span class="sep">·</span>`;
+    } else if (s.phase === 'NO_NEW_DATA') {
+        statusNote = `<span class="warn">${s.message || 'No new Massive data yet'}</span><span class="sep">·</span>`;
     }
 
     const dataOk = Boolean(s.universeSyncedToday);
@@ -615,11 +613,6 @@ function renderSyncStatusText() {
         : `${s.universePagesFetched || 0}/? data`;
     const dailyText = `${s.dailyDaysFetched}/${s.dailyDaysTarget} daily`;
     const hourlyText = `${s.hourlyTickersFetched}/${s.hourlyTickersTotal} hourly`;
-
-    let statusNote = '';
-    if (s.phase === 'NO_NEW_DATA') {
-        statusNote = `<span class="warn">${s.message || 'No new Massive data yet'}</span><span class="sep">·</span>`;
-    }
 
     let dateInfo = '';
     if (s.lastDailySyncDate) {
