@@ -688,9 +688,12 @@ async function pollSyncStatus() {
         el.toggleAutoSync.checked = autoOn;
         if (autoOn && s.nextAutoSyncEpochMs) {
             const nextAuto = new Date(s.nextAutoSyncEpochMs);
+            const yyyy = nextAuto.getFullYear();
+            const mo = String(nextAuto.getMonth() + 1).padStart(2, '0');
+            const dd = String(nextAuto.getDate()).padStart(2, '0');
             const hh = String(nextAuto.getHours()).padStart(2, '0');
             const mm = String(nextAuto.getMinutes()).padStart(2, '0');
-            el.autoSyncSchedule.textContent = `Scheduled sync ${hh}:${mm}`;
+            el.autoSyncSchedule.textContent = `Scheduled sync: ${hh}:${mm} · ${yyyy}-${mo}-${dd}`;
             el.autoSyncSchedule.classList.remove('hidden');
         } else {
             el.autoSyncSchedule.classList.add('hidden');
