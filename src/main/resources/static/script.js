@@ -38,6 +38,7 @@ const el = {
     btnSyncDaily: document.getElementById('btn-sync-daily'),
     btnSyncHourly: document.getElementById('btn-sync-hourly'),
     btnSyncStop: document.getElementById('btn-sync-stop'),
+    footerActionHint: document.getElementById('footer-action-hint'),
 };
 
 // --- Single Persistent Lightweight Charts Instance (Pure Candles: no grid, no volume, no price/date axis, no dotted line) ---
@@ -213,6 +214,19 @@ function closeColorPopover() {
 
 document.addEventListener('click', closeColorPopover);
 
+function setWatchlistColor(row, newColor, squareEl) {
+    const targetColor = row.color === newColor ? null : newColor;
+    row.color = targetColor;
+    if (squareEl) {
+        squareEl.className = 'row-square' + (targetColor ? ` c-${targetColor}` : '');
+    }
+    fetch(`/api/watchlist/${encodeURIComponent(row.symbol)}/color`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ color: targetColor || '' }),
+    }).catch(console.error);
+}
+
 function openColorPopover(anchorEl, row, squareEl) {
     closeColorPopover();
     const pop = document.createElement('div');
@@ -228,14 +242,8 @@ function openColorPopover(anchorEl, row, squareEl) {
         sw.addEventListener('click', (e) => {
             e.stopPropagation();
             const newColor = c === 'none' ? null : c;
-            row.color = newColor;
-            squareEl.className = 'row-square' + (newColor ? ` c-${newColor}` : '');
             closeColorPopover();
-            fetch(`/api/watchlist/${encodeURIComponent(row.symbol)}/color`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ color: newColor || '' }),
-            }).catch(console.error);
+            setWatchlistColor(row, newColor, squareEl);
         });
         pop.appendChild(sw);
     }
@@ -492,6 +500,11 @@ function applyTabUi(tab) {
     el.watchlistToolbar.classList.toggle('hidden', tab !== 'watchlist');
     el.tickerList.classList.toggle('hidden', isLogs);
     el.syncLogPane.classList.toggle('hidden', !isLogs);
+    if (el.footerActionHint) {
+        el.footerActionHint.innerHTML = tab === 'watchlist'
+            ? '<kbd>Q</kbd><kbd>W</kbd><kbd>E</kbd><kbd>R</kbd><kbd>T</kbd> Color'
+            : '<kbd>Space</kbd> / <kbd>RShift</kbd> Mark';
+    }
 }
 
 function switchTab(tab) {
@@ -541,6 +554,39 @@ el.btnSortColor.addEventListener('click', () => {
     }).catch(console.error);
 });
 
+document.querySelectorAll('.btn-color-unmark').forEach(btn => {
+    btn.addEventListener('click', async () => {
+        const color = btn.dataset.color;
+        const isNone = color === 'none';
+        const toRemove = new Set(
+            state.watchlistRows
+                .filter(r => isNone ? !r.color : r.color === color)
+                .map(r => r.symbol)
+        );
+        if (toRemove.size === 0) return;
+
+        state.watchlistRows = state.watchlistRows.filter(r => !toRemove.has(r.symbol));
+        state.screenerRows.forEach(r => {
+            if (toRemove.has(r.symbol)) r.inWatchlist = false;
+        });
+        el.watchlistCount.textContent = String(state.watchlistRows.length);
+
+        const matchIdx = state.activeSymbol ? state.watchlistRows.findIndex(r => r.symbol === state.activeSymbol) : -1;
+        if (matchIdx >= 0) {
+            state.selectedIndex = matchIdx;
+        } else {
+            state.selectedIndex = state.watchlistRows.length > 0
+                ? Math.min(Math.max(0, state.selectedIndex), state.watchlistRows.length - 1)
+                : -1;
+        }
+        renderList();
+        if (state.selectedIndex >= 0) {
+            selectIndex(state.selectedIndex);
+        }
+        await fetch(`/api/watchlist/color/${encodeURIComponent(color)}`, { method: 'DELETE' });
+    });
+});
+
 // --- Keyboard Navigation: ArrowUp / ArrowDown to flip, Space to mark (Screener only) ---
 document.addEventListener('keydown', (e) => {
     const tag = document.activeElement?.tagName;
@@ -563,6 +609,16 @@ document.addEventListener('keydown', (e) => {
         e.preventDefault();
         if (state.activeTab === 'screener' && state.activeSymbol) {
             toggleWatchlist(state.activeSymbol);
+        }
+    } else if (state.activeTab === 'watchlist' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const colorIdx = ['q', 'w', 'e', 'r', 't'].indexOf(e.key.toLowerCase());
+        if (colorIdx >= 0 && state.selectedIndex >= 0 && rows[state.selectedIndex]) {
+            e.preventDefault();
+            const row = rows[state.selectedIndex];
+            const color = WATCHLIST_COLORS[colorIdx];
+            const domRow = el.tickerList.children[state.selectedIndex];
+            const squareEl = domRow ? domRow.querySelector('.row-square') : null;
+            setWatchlistColor(row, color === 'none' ? null : color, squareEl);
         }
     }
 });
