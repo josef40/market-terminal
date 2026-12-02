@@ -24,19 +24,19 @@ stock-screener/
 │       │           ├── dto/
 │       │           │   └── ChartDtos.java
 │       │           ├── model/
-│       │           │   ├── CrDailyBar.java
-│       │           │   ├── CrHourlyBar.java
-│       │           │   ├── CrSyncLog.java
-│       │           │   ├── CrSyncState.java
-│       │           │   ├── CrTicker.java
-│       │           │   └── CrWatchlistItem.java
+│       │           │   ├── DailyBar.java
+│       │           │   ├── HourlyBar.java
+│       │           │   ├── SyncLog.java
+│       │           │   ├── SyncState.java
+│       │           │   ├── Ticker.java
+│       │           │   └── WatchlistItem.java
 │       │           ├── repository/
-│       │           │   ├── CrDailyBarRepository.java
-│       │           │   ├── CrHourlyBarRepository.java
-│       │           │   ├── CrSyncLogRepository.java
-│       │           │   ├── CrSyncStateRepository.java
-│       │           │   ├── CrTickerRepository.java
-│       │           │   └── CrWatchlistRepository.java
+│       │           │   ├── DailyBarRepository.java
+│       │           │   ├── HourlyBarRepository.java
+│       │           │   ├── SyncLogRepository.java
+│       │           │   ├── SyncStateRepository.java
+│       │           │   ├── TickerRepository.java
+│       │           │   └── WatchlistRepository.java
 │       │           ├── service/
 │       │           │   ├── AppService.java
 │       │           │   ├── MassiveClient.java
