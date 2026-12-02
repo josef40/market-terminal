@@ -7,5 +7,5 @@ import java.util.List;
 
 public interface CrSyncLogRepository extends JpaRepository<CrSyncLog, Long> {
 
-    List<CrSyncLog> findTop300ByOrderByIdDesc();
+    List<CrSyncLog> findTop2000ByOrderByIdDesc();
 }

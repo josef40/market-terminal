@@ -644,32 +644,80 @@ function renderSyncStatusText() {
         `<span class="${hourlyFull ? 'complete' : 'partial'}">${hourlyText}</span>`;
 }
 
+let renderedLogKeys = [];
+
+function createLogRow(entry) {
+    const row = document.createElement('div');
+    row.className = 'log-entry';
+    const t = document.createElement('span');
+    t.className = 'log-time';
+    t.textContent = entry.time;
+    const m = document.createElement('span');
+    m.className = `log-msg ${entry.level}`;
+    m.textContent = entry.message;
+    row.append(t, m);
+    return row;
+}
+
 async function loadSyncLogs() {
+    const v = el.syncLogView;
+    const isAtBottom = v.scrollHeight === 0 || (v.scrollHeight - v.scrollTop - v.clientHeight) <= 24;
+    if (renderedLogKeys.length > 0 && !isAtBottom) {
+        return;
+    }
+
     try {
         const res = await fetch('/api/sync/logs');
         const logs = await res.json();
-        const frag = document.createDocumentFragment();
+        const keys = logs.map(e => `${e.time}|${e.level}|${e.message}`);
+
+        if (keys.length === renderedLogKeys.length
+                && keys.every((k, i) => k === renderedLogKeys[i])) {
+            return;
+        }
+
+        const wasAtBottom = v.scrollHeight === 0 || (v.scrollHeight - v.scrollTop - v.clientHeight) <= 24;
+
         if (logs.length === 0) {
+            renderedLogKeys = [];
             const empty = document.createElement('div');
             empty.className = 'log-entry';
             empty.innerHTML = '<span class="log-time">--:--:--</span><span class="log-msg INFO">No sync activity yet.</span>';
-            frag.appendChild(empty);
-        } else {
-            for (const entry of logs) {
-                const row = document.createElement('div');
-                row.className = 'log-entry';
-                const t = document.createElement('span');
-                t.className = 'log-time';
-                t.textContent = entry.time;
-                const m = document.createElement('span');
-                m.className = `log-msg ${entry.level}`;
-                m.textContent = entry.message;
-                row.append(t, m);
-                frag.appendChild(row);
+            v.replaceChildren(empty);
+            return;
+        }
+
+        // Fast incremental path: append only new entries without rebuilding existing DOM nodes
+        let appended = false;
+        if (renderedLogKeys.length > 0 && keys.length >= renderedLogKeys.length) {
+            const oldTail = renderedLogKeys[renderedLogKeys.length - 1];
+            const matchIdx = keys.lastIndexOf(oldTail);
+            const shift = matchIdx - (renderedLogKeys.length - 1);
+            if (shift >= 0 && renderedLogKeys.every((k, i) => keys[i + shift] === k)) {
+                for (let s = 0; s < shift && v.firstElementChild; s++) {
+                    v.firstElementChild.remove();
+                }
+                const frag = document.createDocumentFragment();
+                for (let i = matchIdx + 1; i < logs.length; i++) {
+                    frag.appendChild(createLogRow(logs[i]));
+                }
+                v.appendChild(frag);
+                appended = true;
             }
         }
-        el.syncLogView.replaceChildren(frag);
-        el.syncLogView.scrollTop = el.syncLogView.scrollHeight;
+
+        if (!appended) {
+            const frag = document.createDocumentFragment();
+            for (const entry of logs) {
+                frag.appendChild(createLogRow(entry));
+            }
+            v.replaceChildren(frag);
+        }
+
+        renderedLogKeys = keys;
+        if (wasAtBottom) {
+            v.scrollTop = v.scrollHeight;
+        }
     } catch {
         // ignore transient poll error
     }

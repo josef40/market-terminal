@@ -82,7 +82,7 @@ public class SyncService {
     private static final DateTimeFormatter LOG_TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     public List<SyncLogEntry> getLogs() {
-        List<CrSyncLog> rows = syncLogRepository.findTop300ByOrderByIdDesc();
+        List<CrSyncLog> rows = syncLogRepository.findTop2000ByOrderByIdDesc();
         List<SyncLogEntry> result = new ArrayList<>(rows.size());
         for (int i = rows.size() - 1; i >= 0; i--) {
             CrSyncLog r = rows.get(i);
