@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="style.css?v=3">
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
         defer></script>
-    <script src="script.js?v=5" defer></script>
+    <script src="script.js?v=6" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -30,10 +30,14 @@
 
                 <div class="chart-overlay-right sync-controls">
                     <span id="sync-status-text" class="sync-status-text">Idle</span>
-                    <button id="btn-sync-check" class="btn-secondary" title="Check Massive for latest trading date">Sync Date</button>
-                    <button id="btn-sync-tickers" class="btn-secondary" title="Fetch US stock list (exchange &amp; type)">Sync Data</button>
-                    <button id="btn-sync-daily" class="btn-secondary" title="Fetch daily bars for screener">Sync Daily</button>
-                    <button id="btn-sync-hourly" class="btn-primary" title="Fetch 300 hourly bars for screened stocks">Sync Hourly</button>
+                    <button id="btn-sync-check" class="btn-secondary" title="Check Massive for latest trading date">Sync
+                        Date</button>
+                    <button id="btn-sync-tickers" class="btn-secondary"
+                        title="Fetch US stock list (exchange &amp; type)">Sync Data</button>
+                    <button id="btn-sync-daily" class="btn-secondary" title="Fetch daily bars for screener">Sync
+                        Daily</button>
+                    <button id="btn-sync-hourly" class="btn-primary"
+                        title="Fetch 300 hourly bars for screened stocks">Sync Hourly</button>
                     <button id="btn-sync-stop" class="btn-danger hidden">Stop</button>
                     <label class="auto-sync-toggle" title="Automatically sync missing data on startup">
                         <input type="checkbox" id="toggle-auto-sync" checked />
@@ -44,7 +48,7 @@
 
                 <div id="chart-container" class="chart-container"></div>
                 <div id="hover-time-pill" class="hover-time-pill hidden"></div>
-                <div class="app-version">v1.1</div>
+                <div class="app-version">v1.3</div>
             </div>
         </section>
 

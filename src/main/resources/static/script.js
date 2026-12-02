@@ -238,8 +238,9 @@ function openColorPopover(anchorEl, row, squareEl) {
         pop.appendChild(sw);
     }
     document.body.appendChild(pop);
-    const topPos = rect.top - pop.offsetHeight - 4;
-    pop.style.top = `${topPos >= 4 ? topPos : rect.bottom + 4}px`;
+    const belowPos = rect.bottom + 4;
+    const abovePos = rect.top - pop.offsetHeight - 4;
+    pop.style.top = `${belowPos + pop.offsetHeight <= window.innerHeight - 4 ? belowPos : Math.max(4, abovePos)}px`;
     pop.style.left = `${rect.left}px`;
     activeColorPopover = pop;
 }
