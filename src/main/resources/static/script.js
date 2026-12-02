@@ -556,7 +556,7 @@ document.addEventListener('keydown', (e) => {
         if (rows.length === 0) return;
         const prev = state.selectedIndex > 0 ? state.selectedIndex - 1 : rows.length - 1;
         selectIndex(prev);
-    } else if (e.code === 'Space') {
+    } else if (e.code === 'Space' || e.code === 'ShiftRight') {
         e.preventDefault();
         if (state.activeTab === 'screener' && state.activeSymbol) {
             toggleWatchlist(state.activeSymbol);
