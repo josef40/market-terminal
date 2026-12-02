@@ -153,7 +153,8 @@ async function loadScreener() {
     if (state.activeTab === 'screener') {
         renderList();
         if (state.screenerRows.length > 0 && state.selectedIndex < 0) {
-            selectIndex(0);
+            const idx = state.activeSymbol ? state.screenerRows.findIndex(r => r.symbol === state.activeSymbol) : -1;
+            selectIndex(idx >= 0 ? idx : 0);
         }
     }
 }
@@ -165,7 +166,8 @@ async function loadWatchlist() {
     if (state.activeTab === 'watchlist') {
         renderList();
         if (state.watchlistRows.length > 0 && state.selectedIndex < 0) {
-            selectIndex(0);
+            const idx = state.activeSymbol ? state.watchlistRows.findIndex(r => r.symbol === state.activeSymbol) : -1;
+            selectIndex(idx >= 0 ? idx : 0);
         }
     }
 }
@@ -387,6 +389,7 @@ async function selectIndex(index) {
     state.selectedIndex = index;
     const row = rows[index];
     state.activeSymbol = row.symbol;
+    localStorage.setItem('cr_active_symbol', row.symbol);
 
     const domRow = el.tickerList.children[index];
     if (domRow) {
@@ -818,6 +821,11 @@ el.btnClearLogs.addEventListener('click', async () => {
     applyTabUi(initialTab);
     if (initialTab === 'logs') {
         loadSyncLogs();
+    }
+
+    const savedSymbol = localStorage.getItem('cr_active_symbol');
+    if (savedSymbol) {
+        state.activeSymbol = savedSymbol;
     }
 
     await Promise.all([loadWatchlist(), loadScreener()]);
