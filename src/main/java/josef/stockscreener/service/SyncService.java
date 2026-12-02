@@ -3,14 +3,14 @@ package josef.stockscreener.service;
 import josef.stockscreener.dto.ChartDtos.ScreenerRow;
 import josef.stockscreener.dto.ChartDtos.SyncLogEntry;
 import josef.stockscreener.dto.ChartDtos.SyncStatusDto;
-import josef.stockscreener.model.CrSyncLog;
-import josef.stockscreener.model.CrSyncState;
-import josef.stockscreener.model.CrTicker;
-import josef.stockscreener.repository.CrDailyBarRepository;
-import josef.stockscreener.repository.CrHourlyBarRepository;
-import josef.stockscreener.repository.CrSyncLogRepository;
-import josef.stockscreener.repository.CrSyncStateRepository;
-import josef.stockscreener.repository.CrTickerRepository;
+import josef.stockscreener.model.SyncLog;
+import josef.stockscreener.model.SyncState;
+import josef.stockscreener.model.Ticker;
+import josef.stockscreener.repository.DailyBarRepository;
+import josef.stockscreener.repository.HourlyBarRepository;
+import josef.stockscreener.repository.SyncLogRepository;
+import josef.stockscreener.repository.SyncStateRepository;
+import josef.stockscreener.repository.TickerRepository;
 import josef.stockscreener.service.MassiveClient.GroupedBar;
 import josef.stockscreener.service.MassiveClient.GroupedDailyResponse;
 import josef.stockscreener.service.MassiveClient.HourlyAggBar;
@@ -61,11 +61,11 @@ public class SyncService {
     private static final String HOLIDAY_PREFIX = "HOLIDAY_";
 
     private final MassiveClient massiveClient;
-    private final CrTickerRepository tickerRepository;
-    private final CrDailyBarRepository dailyBarRepository;
-    private final CrHourlyBarRepository hourlyBarRepository;
-    private final CrSyncStateRepository syncStateRepository;
-    private final CrSyncLogRepository syncLogRepository;
+    private final TickerRepository tickerRepository;
+    private final DailyBarRepository dailyBarRepository;
+    private final HourlyBarRepository hourlyBarRepository;
+    private final SyncStateRepository syncStateRepository;
+    private final SyncLogRepository syncLogRepository;
     private final ScreenerService screenerService;
     private final JdbcTemplate jdbcTemplate;
 
@@ -82,10 +82,10 @@ public class SyncService {
     private static final DateTimeFormatter LOG_TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     public List<SyncLogEntry> getLogs() {
-        List<CrSyncLog> rows = syncLogRepository.findTop2000ByOrderByIdDesc();
+        List<SyncLog> rows = syncLogRepository.findTop2000ByOrderByIdDesc();
         List<SyncLogEntry> result = new ArrayList<>(rows.size());
         for (int i = rows.size() - 1; i >= 0; i--) {
-            CrSyncLog r = rows.get(i);
+            SyncLog r = rows.get(i);
             result.add(new SyncLogEntry(r.getLogTime(), r.getLevel(), r.getMessage()));
         }
         return result;
@@ -97,7 +97,7 @@ public class SyncService {
 
     private void addLog(String level, String text) {
         String ts = LocalTime.now().format(LOG_TIME_FMT);
-        syncLogRepository.save(new CrSyncLog(null, ts, level, truncate(text, 500)));
+        syncLogRepository.save(new SyncLog(null, ts, level, truncate(text, 500)));
     }
 
     public SyncStatusDto getStatus() {
@@ -136,7 +136,7 @@ public class SyncService {
         }
 
         int universePages = syncStateRepository.findById(STATE_UNIVERSE_PAGES)
-            .map(CrSyncState::getStateValue)
+            .map(SyncState::getStateValue)
             .map(v -> {
                 try { return Integer.parseInt(v); } catch (NumberFormatException e) { return 0; }
             })
@@ -175,7 +175,7 @@ public class SyncService {
     }
 
     public void requestStop() {
-        syncStateRepository.save(new CrSyncState(STATE_AUTO_SYNC_ENABLED, "false", Instant.now()));
+        syncStateRepository.save(new SyncState(STATE_AUTO_SYNC_ENABLED, "false", Instant.now()));
         if (running.get()) {
             stopRequested.set(true);
             message = "Stopping";
@@ -286,7 +286,7 @@ public class SyncService {
     }
 
     public void setAutoSyncEnabled(boolean enabled) {
-        syncStateRepository.save(new CrSyncState(STATE_AUTO_SYNC_ENABLED, String.valueOf(enabled), Instant.now()));
+        syncStateRepository.save(new SyncState(STATE_AUTO_SYNC_ENABLED, String.valueOf(enabled), Instant.now()));
         addLog("INFO", "Auto-sync " + (enabled ? "enabled (syncs on startup)" : "disabled"));
         if (enabled) {
             triggerAutoSyncIfNeeded("Auto-sync enabled");
@@ -295,7 +295,7 @@ public class SyncService {
 
     @EventListener(ApplicationReadyEvent.class)
     public void catchUpAutoSyncOnStartup() {
-        syncStateRepository.save(new CrSyncState(STATE_AUTO_SYNC_ENABLED, "true", Instant.now()));
+        syncStateRepository.save(new SyncState(STATE_AUTO_SYNC_ENABLED, "true", Instant.now()));
         triggerAutoSyncIfNeeded("Startup sync");
     }
 
@@ -325,7 +325,7 @@ public class SyncService {
             ScreenerService.DEFAULT_EXCHANGES, ScreenerService.DEFAULT_TYPES
         );
         return candidates.stream().anyMatch(r -> {
-            CrTicker t = tickerRepository.findById(r.symbol()).orElse(null);
+            Ticker t = tickerRepository.findById(r.symbol()).orElse(null);
             return t == null || t.getLastHourlySyncDate() == null || t.getLastHourlySyncDate().isBefore(latestTradeDate);
         });
     }
@@ -652,7 +652,7 @@ public class SyncService {
 
         List<ScreenerRow> pending = candidates.stream()
             .filter(r -> {
-                CrTicker t = tickerRepository.findById(r.symbol()).orElse(null);
+                Ticker t = tickerRepository.findById(r.symbol()).orElse(null);
                 return t == null || t.getLastHourlySyncDate() == null || t.getLastHourlySyncDate().isBefore(latestTradeDate);
             })
             .toList();
@@ -690,7 +690,7 @@ public class SyncService {
     }
 
     private void syncSingleTickerHourlyAndDetails(String symbol, LocalDate targetDate, boolean forceFull) {
-        CrTicker ticker = tickerRepository.findById(symbol).orElse(null);
+        Ticker ticker = tickerRepository.findById(symbol).orElse(null);
 
         LocalDate fromDate = (forceFull || ticker == null || ticker.getLastHourlySyncDate() == null)
             ? targetDate.minusDays(70)
@@ -698,7 +698,7 @@ public class SyncService {
 
         HourlyAggsResponse aggs = massiveClient.fetch30MinBars(symbol, fromDate, targetDate);
         if (forceFull) {
-            jdbcTemplate.update("DELETE FROM cr_hourly_bar WHERE symbol = ?", symbol);
+            jdbcTemplate.update("DELETE FROM hourly_bar WHERE symbol = ?", symbol);
         }
         if (aggs != null && aggs.results() != null && !aggs.results().isEmpty()) {
             List<HourlyAggBar> rthHourly = aggregateRthHourly(aggs.results());
@@ -716,11 +716,11 @@ public class SyncService {
 
     private void syncUniverse() {
         String nextUrl = syncStateRepository.findById(STATE_UNIVERSE_NEXT_URL)
-            .map(CrSyncState::getStateValue)
+            .map(SyncState::getStateValue)
             .filter(v -> v != null && !v.isBlank())
             .orElse(null);
         int pages = syncStateRepository.findById(STATE_UNIVERSE_PAGES)
-            .map(CrSyncState::getStateValue)
+            .map(SyncState::getStateValue)
             .map(v -> {
                 try { return Integer.parseInt(v); } catch (NumberFormatException e) { return 0; }
             })
@@ -754,14 +754,14 @@ public class SyncService {
             addLog("OK", "Page " + pages + ": saved " + filtered.size() + " stocks");
             nextUrl = page.next_url();
 
-            syncStateRepository.save(new CrSyncState(STATE_UNIVERSE_PAGES, String.valueOf(pages), Instant.now()));
+            syncStateRepository.save(new SyncState(STATE_UNIVERSE_PAGES, String.valueOf(pages), Instant.now()));
             if (nextUrl != null && !nextUrl.isBlank()) {
-                syncStateRepository.save(new CrSyncState(STATE_UNIVERSE_NEXT_URL, nextUrl, Instant.now()));
+                syncStateRepository.save(new SyncState(STATE_UNIVERSE_NEXT_URL, nextUrl, Instant.now()));
             }
         } while (nextUrl != null && !nextUrl.isBlank());
 
         syncStateRepository.deleteAllByIdInBatch(List.of(STATE_UNIVERSE_NEXT_URL));
-        syncStateRepository.save(new CrSyncState(STATE_UNIVERSE_SYNC, Instant.now().toString(), Instant.now()));
+        syncStateRepository.save(new SyncState(STATE_UNIVERSE_SYNC, Instant.now().toString(), Instant.now()));
     }
 
     private boolean needsUniverseRefresh() {
@@ -779,7 +779,7 @@ public class SyncService {
             return;
         }
         String sql = """
-            INSERT INTO cr_ticker (symbol, name, primary_exchange, type, active, details_synced)
+            INSERT INTO ticker (symbol, name, primary_exchange, type, active, details_synced)
             VALUES (?, ?, ?, ?, true, false)
             ON CONFLICT (symbol) DO UPDATE SET
                 name = EXCLUDED.name,
@@ -803,7 +803,7 @@ public class SyncService {
             return;
         }
         String sql = """
-            INSERT INTO cr_daily_bar (symbol, trade_date, open, high, low, close, volume)
+            INSERT INTO daily_bar (symbol, trade_date, open, high, low, close, volume)
             VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (symbol, trade_date) DO NOTHING
             """;
@@ -859,7 +859,7 @@ public class SyncService {
 
     private void batchInsertHourlyBars(String symbol, List<HourlyAggBar> bars) {
         String sql = """
-            INSERT INTO cr_hourly_bar (symbol, bar_time, open, high, low, close, volume)
+            INSERT INTO hourly_bar (symbol, bar_time, open, high, low, close, volume)
             VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (symbol, bar_time) DO NOTHING
             """;
@@ -876,7 +876,7 @@ public class SyncService {
 
     private void pruneOldHourlyBars(String symbol) {
         List<Long> times = jdbcTemplate.queryForList(
-            "SELECT bar_time FROM cr_hourly_bar WHERE symbol = ? ORDER BY bar_time DESC OFFSET 300 LIMIT 1",
+            "SELECT bar_time FROM hourly_bar WHERE symbol = ? ORDER BY bar_time DESC OFFSET 300 LIMIT 1",
             Long.class,
             symbol
         );
@@ -905,7 +905,7 @@ public class SyncService {
     }
 
     private void markHoliday(LocalDate date) {
-        syncStateRepository.save(new CrSyncState(HOLIDAY_PREFIX + date, "1", Instant.now()));
+        syncStateRepository.save(new SyncState(HOLIDAY_PREFIX + date, "1", Instant.now()));
     }
 
     private LocalDate previousTradingDay(LocalDate date) {

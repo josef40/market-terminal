@@ -1,11 +1,11 @@
 package josef.stockscreener.service;
 
 import josef.stockscreener.dto.ChartDtos.ScreenerRow;
-import josef.stockscreener.model.CrTicker;
-import josef.stockscreener.model.CrWatchlistItem;
-import josef.stockscreener.repository.CrDailyBarRepository;
-import josef.stockscreener.repository.CrTickerRepository;
-import josef.stockscreener.repository.CrWatchlistRepository;
+import josef.stockscreener.model.Ticker;
+import josef.stockscreener.model.WatchlistItem;
+import josef.stockscreener.repository.DailyBarRepository;
+import josef.stockscreener.repository.TickerRepository;
+import josef.stockscreener.repository.WatchlistRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -24,9 +24,9 @@ public class ScreenerService {
     public static final List<String> DEFAULT_EXCHANGES = List.of("XNAS", "XNYS", "ARCX");
     public static final List<String> DEFAULT_TYPES = List.of("CS", "ADRC");
 
-    private final CrDailyBarRepository dailyBarRepository;
-    private final CrWatchlistRepository watchlistRepository;
-    private final CrTickerRepository tickerRepository;
+    private final DailyBarRepository dailyBarRepository;
+    private final WatchlistRepository watchlistRepository;
+    private final TickerRepository tickerRepository;
 
     public List<ScreenerRow> screen(
         double minDollarVol,
@@ -40,7 +40,7 @@ public class ScreenerService {
         String maMode = (maFilter == null || maFilter.isBlank()) ? "ABOVE_10_OR_20" : maFilter;
 
         Set<String> watchlist = new HashSet<>();
-        for (CrWatchlistItem item : watchlistRepository.findAll()) {
+        for (WatchlistItem item : watchlistRepository.findAll()) {
             watchlist.add(item.getSymbol());
         }
 
@@ -64,13 +64,13 @@ public class ScreenerService {
     }
 
     public List<ScreenerRow> getWatchlistRows() {
-        List<CrWatchlistItem> items = watchlistRepository.findAllByOrderBySortOrderAscAddedAtAsc();
+        List<WatchlistItem> items = watchlistRepository.findAllByOrderBySortOrderAscAddedAtAsc();
         if (items.isEmpty()) {
             return List.of();
         }
 
         Set<String> watchlist = new HashSet<>();
-        for (CrWatchlistItem item : items) {
+        for (WatchlistItem item : items) {
             watchlist.add(item.getSymbol());
         }
 
@@ -84,7 +84,7 @@ public class ScreenerService {
         }
 
         List<ScreenerRow> ordered = new ArrayList<>(items.size());
-        for (CrWatchlistItem item : items) {
+        for (WatchlistItem item : items) {
             ScreenerRow row = bySymbol.get(item.getSymbol());
             if (row != null) {
                 ordered.add(new ScreenerRow(
@@ -94,7 +94,7 @@ public class ScreenerService {
                     row.pctFromSma20(), row.hasHourlyBars(), true, item.getColor()
                 ));
             } else {
-                CrTicker t = tickerRepository.findById(item.getSymbol()).orElse(null);
+                Ticker t = tickerRepository.findById(item.getSymbol()).orElse(null);
                 ordered.add(new ScreenerRow(
                     item.getSymbol(),
                     t != null ? t.getName() : item.getSymbol(),

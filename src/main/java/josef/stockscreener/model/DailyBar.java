@@ -18,7 +18,7 @@ import java.time.LocalDate;
 
 @Entity
 @Table(
-    name = "cr_daily_bar",
+    name = "daily_bar",
     uniqueConstraints = @UniqueConstraint(name = "uk_cr_daily_symbol_date", columnNames = {"symbol", "tradeDate"}),
     indexes = {
         @Index(name = "idx_cr_daily_date", columnList = "tradeDate"),
@@ -30,7 +30,7 @@ import java.time.LocalDate;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class CrDailyBar {
+public class DailyBar {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

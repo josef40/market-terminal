@@ -12,12 +12,12 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
-@Table(name = "cr_sync_log")
+@Table(name = "sync_log")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-public class CrSyncLog {
+public class SyncLog {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

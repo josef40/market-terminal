@@ -12,12 +12,12 @@ import lombok.Setter;
 import java.time.Instant;
 
 @Entity
-@Table(name = "cr_sync_state")
+@Table(name = "sync_state")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-public class CrSyncState {
+public class SyncState {
 
     @Id
     @Column(length = 64)

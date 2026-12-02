@@ -6,12 +6,12 @@ import josef.stockscreener.dto.ChartDtos.ScreenerRow;
 import josef.stockscreener.dto.ChartDtos.SyncLogEntry;
 import josef.stockscreener.dto.ChartDtos.SyncStatusDto;
 import josef.stockscreener.dto.ChartDtos.WatchlistToggleResponse;
-import josef.stockscreener.model.CrHourlyBar;
-import josef.stockscreener.model.CrTicker;
-import josef.stockscreener.model.CrWatchlistItem;
-import josef.stockscreener.repository.CrHourlyBarRepository;
-import josef.stockscreener.repository.CrTickerRepository;
-import josef.stockscreener.repository.CrWatchlistRepository;
+import josef.stockscreener.model.HourlyBar;
+import josef.stockscreener.model.Ticker;
+import josef.stockscreener.model.WatchlistItem;
+import josef.stockscreener.repository.HourlyBarRepository;
+import josef.stockscreener.repository.TickerRepository;
+import josef.stockscreener.repository.WatchlistRepository;
 import josef.stockscreener.service.ScreenerService;
 import josef.stockscreener.service.SyncService;
 import lombok.RequiredArgsConstructor;
@@ -41,9 +41,9 @@ public class AppController {
 
     private final ScreenerService screenerService;
     private final SyncService syncService;
-    private final CrHourlyBarRepository hourlyBarRepository;
-    private final CrTickerRepository tickerRepository;
-    private final CrWatchlistRepository watchlistRepository;
+    private final HourlyBarRepository hourlyBarRepository;
+    private final TickerRepository tickerRepository;
+    private final WatchlistRepository watchlistRepository;
 
     @GetMapping("/screener")
     public List<ScreenerRow> getScreener(
@@ -59,10 +59,10 @@ public class AppController {
     @GetMapping("/charts/{symbol}")
     public ChartResponse getChart(@PathVariable String symbol) {
         String sym = symbol.trim().toUpperCase(Locale.ROOT);
-        CrTicker ticker = tickerRepository.findById(sym).orElse(null);
+        Ticker ticker = tickerRepository.findById(sym).orElse(null);
         boolean inWatchlist = watchlistRepository.existsById(sym);
 
-        List<CrHourlyBar> descBars = hourlyBarRepository.findBySymbolOrderByBarTimeDesc(sym, PageRequest.of(0, 300));
+        List<HourlyBar> descBars = hourlyBarRepository.findBySymbolOrderByBarTimeDesc(sym, PageRequest.of(0, 300));
         Collections.reverse(descBars);
 
         List<HourlyBarDto> bars = descBars.stream()
@@ -100,7 +100,7 @@ public class AppController {
             return new WatchlistToggleResponse(sym, false);
         }
         int nextOrder = watchlistRepository.findMaxSortOrder() + 1;
-        watchlistRepository.save(new CrWatchlistItem(sym, Instant.now(), nextOrder, null));
+        watchlistRepository.save(new WatchlistItem(sym, Instant.now(), nextOrder, null));
         return new WatchlistToggleResponse(sym, true);
     }
 

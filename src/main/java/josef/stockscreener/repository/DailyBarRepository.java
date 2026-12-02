@@ -1,6 +1,6 @@
 package josef.stockscreener.repository;
 
-import josef.stockscreener.model.CrDailyBar;
+import josef.stockscreener.model.DailyBar;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -10,16 +10,16 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.util.List;
 
-public interface CrDailyBarRepository extends JpaRepository<CrDailyBar, Long> {
+public interface DailyBarRepository extends JpaRepository<DailyBar, Long> {
 
-    @Query("SELECT DISTINCT d.tradeDate FROM CrDailyBar d ORDER BY d.tradeDate DESC")
+    @Query("SELECT DISTINCT d.tradeDate FROM DailyBar d ORDER BY d.tradeDate DESC")
     List<LocalDate> findDistinctTradeDatesDesc();
 
     boolean existsByTradeDate(LocalDate tradeDate);
 
     @Modifying
     @Transactional
-    @Query("DELETE FROM CrDailyBar d WHERE d.tradeDate < :cutoff")
+    @Query("DELETE FROM DailyBar d WHERE d.tradeDate < :cutoff")
     int deleteOlderThan(@Param("cutoff") LocalDate cutoff);
 
     @Query(value = """
@@ -32,8 +32,8 @@ public interface CrDailyBarRepository extends JpaRepository<CrDailyBar, Long> {
                 b.low,
                 b.volume,
                 ROW_NUMBER() OVER (PARTITION BY b.symbol ORDER BY b.trade_date DESC) AS rn
-            FROM cr_daily_bar b
-            INNER JOIN cr_ticker t ON t.symbol = b.symbol
+            FROM daily_bar b
+            INNER JOIN ticker t ON t.symbol = b.symbol
             WHERE t.active = true
               AND t.primary_exchange IN (:exchanges)
               AND t.type IN (:types)
@@ -54,7 +54,7 @@ public interface CrDailyBarRepository extends JpaRepository<CrDailyBar, Long> {
             AVG(CASE WHEN r.rn <= 20 THEN r.close END) AS sma_20,
             COUNT(CASE WHEN r.rn <= 20 THEN 1 END) AS bar_count
         FROM ranked r
-        INNER JOIN cr_ticker t ON t.symbol = r.symbol
+        INNER JOIN ticker t ON t.symbol = r.symbol
         WHERE r.rn <= 20
         GROUP BY r.symbol, t.name, t.primary_exchange, t.type, t.sector, t.industry, t.last_hourly_sync_date
         HAVING COUNT(CASE WHEN r.rn <= 20 THEN 1 END) >= 1

@@ -1,14 +1,14 @@
 package josef.stockscreener.repository;
 
-import josef.stockscreener.model.CrTicker;
+import josef.stockscreener.model.Ticker;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Collection;
 import java.util.List;
 
-public interface CrTickerRepository extends JpaRepository<CrTicker, String> {
+public interface TickerRepository extends JpaRepository<Ticker, String> {
 
-    List<CrTicker> findByActiveTrueAndPrimaryExchangeInAndTypeIn(
+    List<Ticker> findByActiveTrueAndPrimaryExchangeInAndTypeIn(
         Collection<String> exchanges,
         Collection<String> types
     );

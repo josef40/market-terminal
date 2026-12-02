@@ -16,7 +16,7 @@ import lombok.Setter;
 
 @Entity
 @Table(
-    name = "cr_hourly_bar",
+    name = "hourly_bar",
     uniqueConstraints = @UniqueConstraint(name = "uk_cr_hourly_symbol_time", columnNames = {"symbol", "barTime"}),
     indexes = @Index(name = "idx_cr_hourly_symbol_time", columnList = "symbol, barTime")
 )
@@ -25,7 +25,7 @@ import lombok.Setter;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class CrHourlyBar {
+public class HourlyBar {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

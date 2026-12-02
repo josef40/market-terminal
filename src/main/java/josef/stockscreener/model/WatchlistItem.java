@@ -10,39 +10,26 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.time.LocalDate;
+import java.time.Instant;
 
 @Entity
-@Table(name = "cr_ticker")
+@Table(name = "watchlist")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class CrTicker {
+public class WatchlistItem {
 
     @Id
     @Column(length = 16)
     private String symbol;
 
-    @Column(length = 256)
-    private String name;
+    @Column(nullable = false)
+    private Instant addedAt;
+
+    private Integer sortOrder;
 
     @Column(length = 16)
-    private String primaryExchange;
-
-    @Column(length = 16)
-    private String type;
-
-    @Column(length = 128)
-    private String sector;
-
-    @Column(length = 256)
-    private String industry;
-
-    private boolean active;
-
-    private boolean detailsSynced;
-
-    private LocalDate lastHourlySyncDate;
+    private String color;
 }
