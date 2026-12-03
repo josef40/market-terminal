@@ -864,7 +864,9 @@ el.toggleAutoSync.addEventListener('change', async () => {
 });
 
 el.btnClearLogs.addEventListener('click', async () => {
+    if (!confirm('Are you sure you want to clear all sync logs?')) return;
     await fetch('/api/sync/logs', { method: 'DELETE' });
+    renderedLogKeys = [];
     loadSyncLogs();
 });
 
