@@ -40,6 +40,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Service
 @RequiredArgsConstructor
@@ -67,6 +68,7 @@ public class SyncService {
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean stopRequested = new AtomicBoolean(false);
     private final AtomicBoolean checkNowRequested = new AtomicBoolean(false);
+    private final AtomicInteger logInsertCount = new AtomicInteger(0);
     private volatile Thread activeSyncThread = null;
 
     private volatile String phase = "IDLE";
@@ -93,6 +95,9 @@ public class SyncService {
     private void addLog(String level, String text) {
         String ts = LocalDateTime.now().format(LOG_TIME_FMT);
         syncLogRepository.save(new SyncLog(null, ts, level, truncate(text, 500)));
+        if (logInsertCount.incrementAndGet() % 50 == 0) {
+            syncLogRepository.deleteOlderThanLatest2000();
+        }
     }
 
     public SyncStatusDto getStatus() {
