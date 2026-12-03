@@ -10,6 +10,8 @@ const state = {
     selectedIndex: -1,
     activeSymbol: null,
     chartCache: new Map(), // symbol -> ChartResponse
+    drawingsCache: new Map(), // symbol -> [[{ l, p }, ...], ...]
+    redoCache: new Map(), // symbol -> [[{ l, p }, ...], ...]
     activeFetchController: null,
 };
 
@@ -43,6 +45,10 @@ const el = {
     btnSyncHourly: document.getElementById('btn-sync-hourly'),
     btnSyncStop: document.getElementById('btn-sync-stop'),
     btnChartReset: document.getElementById('btn-chart-reset'),
+    drawCanvas: document.getElementById('draw-canvas'),
+    btnToolCross: document.getElementById('btn-tool-cross'),
+    btnToolDraw: document.getElementById('btn-tool-draw'),
+    btnToolEye: document.getElementById('btn-tool-eye'),
     appVersion: document.getElementById('app-version'),
     footerActionHint: document.getElementById('footer-action-hint'),
 };
@@ -132,6 +138,7 @@ chart.timeScale().subscribeVisibleLogicalRangeChange(() => {
     if (!ignoreRangeChange && el.btnChartReset) {
         el.btnChartReset.classList.remove('hidden');
     }
+    renderDrawings();
 });
 
 const resizeObserver = new ResizeObserver(() => {
@@ -141,6 +148,8 @@ const resizeObserver = new ResizeObserver(() => {
         width: el.chartContainer.clientWidth,
         height: el.chartContainer.clientHeight,
     });
+    resizeDrawCanvas();
+    renderDrawings();
     if (wasHidden) {
         requestAnimationFrame(() => {
             ignoreRangeChange = false;
@@ -148,6 +157,191 @@ const resizeObserver = new ResizeObserver(() => {
     }
 });
 resizeObserver.observe(el.chartContainer);
+
+// --- Freehand Chart Drawing (Z = Crosshair, X = Draw, Eye = Hide/Show) ---
+let drawingMode = false;
+let drawingsVisible = true;
+let activeStroke = null;
+let activeStrokePx = null;
+
+function resizeDrawCanvas() {
+    if (!el.drawCanvas) return;
+    const dpr = window.devicePixelRatio || 1;
+    const w = el.chartContainer.clientWidth;
+    const h = el.chartContainer.clientHeight;
+    el.drawCanvas.width = Math.max(1, Math.floor(w * dpr));
+    el.drawCanvas.height = Math.max(1, Math.floor(h * dpr));
+}
+
+function setDrawingMode(enabled) {
+    drawingMode = enabled;
+    if (el.drawCanvas) el.drawCanvas.classList.toggle('drawing-mode', enabled);
+    if (el.btnToolCross) el.btnToolCross.classList.toggle('active', !enabled);
+    if (el.btnToolDraw) el.btnToolDraw.classList.toggle('active', enabled);
+}
+
+function toggleDrawingsVisibility() {
+    drawingsVisible = !drawingsVisible;
+    if (el.btnToolEye) el.btnToolEye.classList.toggle('eye-hidden', !drawingsVisible);
+    renderDrawings();
+}
+
+function renderDrawings() {
+    if (!el.drawCanvas) return;
+    const ctx = el.drawCanvas.getContext('2d');
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, el.drawCanvas.width, el.drawCanvas.height);
+
+    if (!drawingsVisible || !state.activeSymbol) return;
+    const strokes = state.drawingsCache.get(state.activeSymbol) || [];
+    const allStrokes = activeStroke ? [...strokes, activeStroke] : strokes;
+    if (allStrokes.length === 0) return;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const ts = chart.timeScale();
+    for (const stroke of allStrokes) {
+        if (!stroke || stroke.length === 0) continue;
+        ctx.beginPath();
+        let started = false;
+        for (const pt of stroke) {
+            const x = ts.logicalToCoordinate(pt.l);
+            const y = candleSeries.priceToCoordinate(pt.p);
+            if (x === null || y === null) continue;
+            if (!started) {
+                ctx.moveTo(x, y);
+                started = true;
+            } else {
+                ctx.lineTo(x, y);
+            }
+        }
+        if (started) {
+            if (stroke.length === 1) {
+                const x = ts.logicalToCoordinate(stroke[0].l);
+                const y = candleSeries.priceToCoordinate(stroke[0].p);
+                if (x !== null && y !== null) ctx.lineTo(x + 0.1, y + 0.1);
+            }
+            ctx.stroke();
+        }
+    }
+}
+
+async function loadDrawings(symbol) {
+    if (!symbol) return;
+    if (state.drawingsCache.has(symbol)) {
+        renderDrawings();
+        return;
+    }
+    try {
+        const res = await fetch(`/api/charts/${encodeURIComponent(symbol)}/drawings`);
+        if (!res.ok) return;
+        const body = await res.json();
+        const strokes = JSON.parse(body.strokesJson || '[]');
+        state.drawingsCache.set(symbol, Array.isArray(strokes) ? strokes : []);
+        if (state.activeSymbol === symbol) {
+            renderDrawings();
+        }
+    } catch {
+        // ignore transient load error
+    }
+}
+
+function saveDrawings(symbol, strokes) {
+    fetch(`/api/charts/${encodeURIComponent(symbol)}/drawings`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ strokesJson: JSON.stringify(strokes) }),
+    }).catch(console.error);
+}
+
+if (el.btnToolCross) el.btnToolCross.addEventListener('click', () => setDrawingMode(false));
+if (el.btnToolDraw) el.btnToolDraw.addEventListener('click', () => setDrawingMode(true));
+if (el.btnToolEye) el.btnToolEye.addEventListener('click', toggleDrawingsVisibility);
+
+if (el.drawCanvas) {
+    el.drawCanvas.addEventListener('pointerdown', (e) => {
+        if (!drawingMode || e.button !== 0 || !state.activeSymbol) return;
+        const rect = el.drawCanvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        const l = chart.timeScale().coordinateToLogical(x);
+        const p = candleSeries.coordinateToPrice(y);
+        if (l === null || p === null) return;
+
+        el.drawCanvas.setPointerCapture(e.pointerId);
+        activeStroke = [{ l, p }];
+        activeStrokePx = { x, y };
+        if (!drawingsVisible) {
+            drawingsVisible = true;
+            if (el.btnToolEye) el.btnToolEye.classList.remove('eye-hidden');
+        }
+        renderDrawings();
+    });
+
+    el.drawCanvas.addEventListener('pointermove', (e) => {
+        if (!activeStroke || !state.activeSymbol) return;
+        const rect = el.drawCanvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        if (activeStrokePx && Math.hypot(x - activeStrokePx.x, y - activeStrokePx.y) < 2) return;
+
+        const l = chart.timeScale().coordinateToLogical(x);
+        const p = candleSeries.coordinateToPrice(y);
+        if (l === null || p === null) return;
+        activeStroke.push({ l, p });
+        activeStrokePx = { x, y };
+        renderDrawings();
+    });
+
+    const finishStroke = () => {
+        if (!activeStroke || !state.activeSymbol) return;
+        const sym = state.activeSymbol;
+        const strokes = state.drawingsCache.get(sym) || [];
+        strokes.push(activeStroke);
+        state.drawingsCache.set(sym, strokes);
+        state.redoCache.set(sym, []);
+        activeStroke = null;
+        activeStrokePx = null;
+        renderDrawings();
+        saveDrawings(sym, strokes);
+    };
+
+    el.drawCanvas.addEventListener('pointerup', finishStroke);
+    el.drawCanvas.addEventListener('pointercancel', finishStroke);
+}
+
+function undoDrawing() {
+    const sym = state.activeSymbol;
+    if (!sym) return;
+    const strokes = state.drawingsCache.get(sym) || [];
+    if (strokes.length === 0) return;
+    const popped = strokes.pop();
+    const redo = state.redoCache.get(sym) || [];
+    redo.push(popped);
+    state.drawingsCache.set(sym, strokes);
+    state.redoCache.set(sym, redo);
+    renderDrawings();
+    saveDrawings(sym, strokes);
+}
+
+function redoDrawing() {
+    const sym = state.activeSymbol;
+    if (!sym) return;
+    const redo = state.redoCache.get(sym) || [];
+    if (redo.length === 0) return;
+    const restored = redo.pop();
+    const strokes = state.drawingsCache.get(sym) || [];
+    strokes.push(restored);
+    state.drawingsCache.set(sym, strokes);
+    state.redoCache.set(sym, redo);
+    renderDrawings();
+    saveDrawings(sym, strokes);
+}
 
 chart.subscribeCrosshairMove((param) => {
     if (!param || !param.time || !param.point) {
@@ -900,6 +1094,7 @@ function renderChart(row, data) {
         close: b.close,
     })));
     resetChartView();
+    loadDrawings(row.symbol);
 }
 
 // --- Watchlist Toggle (Instant Optimistic UI) ---
@@ -1084,6 +1279,18 @@ document.addEventListener('keydown', (e) => {
         if (state.activeTab === 'screener' && state.activeSymbol) {
             toggleWatchlist(state.activeSymbol);
         }
+    } else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        undoDrawing();
+    } else if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) {
+        e.preventDefault();
+        redoDrawing();
+    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'z' || e.key === 'Z')) {
+        e.preventDefault();
+        setDrawingMode(false);
+    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'x' || e.key === 'X')) {
+        e.preventDefault();
+        setDrawingMode(true);
     } else if (state.activeTab === 'watchlist' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const colorIdx = ['q', 'w', 'e', 'r', 't'].indexOf(e.key.toLowerCase());
         if (colorIdx >= 0 && state.selectedIndex >= 0 && rows[state.selectedIndex]) {
@@ -1349,6 +1556,7 @@ el.btnClearLogs.addEventListener('click', async () => {
 
 // --- Init ---
 (async function init() {
+    resizeDrawCanvas();
     loadWatchlistSections();
     fetch('/api/version')
         .then(r => r.ok ? r.json() : null)

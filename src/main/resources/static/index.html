@@ -8,10 +8,10 @@
     <title>Stock Screener</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="icon" href="favicon.png" type="image/png">
-    <link rel="stylesheet" href="style.css?v=13">
+    <link rel="stylesheet" href="style.css?v=15">
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
         defer></script>
-    <script src="script.js?v=29" defer></script>
+    <script src="script.js?v=31" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -46,7 +46,29 @@
                     </label>
                 </div>
 
+                <div class="chart-draw-toolbar">
+                    <button id="btn-tool-cross" class="btn-draw-tool active" title="Crosshair (Z)" aria-label="Crosshair mode">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                            <path d="M12 3v18M3 12h18" />
+                        </svg>
+                    </button>
+                    <button id="btn-tool-draw" class="btn-draw-tool" title="Draw (X)" aria-label="Draw mode">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                            <path d="m15 5 4 4" />
+                        </svg>
+                    </button>
+                    <button id="btn-tool-eye" class="btn-draw-tool" title="Hide / Show drawings" aria-label="Toggle drawings visibility">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                            <circle cx="12" cy="12" r="3" />
+                            <line class="eye-slash" x1="3" y1="3" x2="21" y2="21" />
+                        </svg>
+                    </button>
+                </div>
+
                 <div id="chart-container" class="chart-container"></div>
+                <canvas id="draw-canvas" class="draw-canvas"></canvas>
                 <div id="hover-time-pill" class="hover-time-pill hidden"></div>
                 <div id="app-version" class="app-version">dev</div>
                 <button id="btn-chart-reset" class="btn-secondary btn-chart-reset hidden" title="Reset chart view" aria-label="Reset chart view">

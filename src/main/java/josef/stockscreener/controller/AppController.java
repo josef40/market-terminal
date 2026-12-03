@@ -6,9 +6,11 @@ import josef.stockscreener.dto.ChartDtos.ScreenerRow;
 import josef.stockscreener.dto.ChartDtos.SyncLogEntry;
 import josef.stockscreener.dto.ChartDtos.SyncStatusDto;
 import josef.stockscreener.dto.ChartDtos.WatchlistToggleResponse;
+import josef.stockscreener.model.ChartDrawing;
 import josef.stockscreener.model.HourlyBar;
 import josef.stockscreener.model.Ticker;
 import josef.stockscreener.model.WatchlistItem;
+import josef.stockscreener.repository.ChartDrawingRepository;
 import josef.stockscreener.repository.HourlyBarRepository;
 import josef.stockscreener.repository.TickerRepository;
 import josef.stockscreener.repository.WatchlistRepository;
@@ -48,6 +50,7 @@ public class AppController {
     private final HourlyBarRepository hourlyBarRepository;
     private final TickerRepository tickerRepository;
     private final WatchlistRepository watchlistRepository;
+    private final ChartDrawingRepository chartDrawingRepository;
     private final ObjectProvider<BuildProperties> buildPropertiesProvider;
 
     private static final DateTimeFormatter BUILD_TIME_FMT = DateTimeFormatter.ofPattern("MM-dd HH:mm");
@@ -101,6 +104,30 @@ public class AppController {
         String sym = symbol.trim().toUpperCase(Locale.ROOT);
         syncService.fetchHourlyForSymbolNow(sym);
         return getChart(sym);
+    }
+
+    @GetMapping("/charts/{symbol}/drawings")
+    public Map<String, String> getChartDrawings(@PathVariable String symbol) {
+        String sym = symbol.trim().toUpperCase(Locale.ROOT);
+        String strokesJson = chartDrawingRepository.findById(sym)
+            .map(ChartDrawing::getStrokesJson)
+            .orElse("[]");
+        return Map.of("symbol", sym, "strokesJson", strokesJson);
+    }
+
+    @PutMapping("/charts/{symbol}/drawings")
+    public ResponseEntity<Map<String, Object>> saveChartDrawings(
+        @PathVariable String symbol,
+        @RequestBody Map<String, String> body
+    ) {
+        String sym = symbol.trim().toUpperCase(Locale.ROOT);
+        String strokesJson = body.getOrDefault("strokesJson", "[]");
+        if (strokesJson == null || strokesJson.isBlank() || "[]".equals(strokesJson.trim())) {
+            chartDrawingRepository.deleteById(sym);
+        } else {
+            chartDrawingRepository.save(new ChartDrawing(sym, strokesJson, Instant.now()));
+        }
+        return ResponseEntity.ok(Map.of("symbol", sym, "saved", true));
     }
 
     @GetMapping("/watchlist")
