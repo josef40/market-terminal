@@ -1156,7 +1156,7 @@ function applyTabUi(tab) {
     el.syncLogPane.classList.toggle('hidden', !isLogs);
     if (el.footerActionHint) {
         el.footerActionHint.innerHTML = tab === 'watchlist'
-            ? '<kbd>Q</kbd><kbd>W</kbd><kbd>E</kbd><kbd>R</kbd><kbd>T</kbd> Color'
+            ? '<kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>F</kbd><kbd>G</kbd> Color'
             : '<kbd>Space</kbd> / <kbd>RShift</kbd> Mark';
     }
 }
@@ -1285,14 +1285,14 @@ document.addEventListener('keydown', (e) => {
     } else if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) {
         e.preventDefault();
         redoDrawing();
-    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'z' || e.key === 'Z')) {
+    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'q' || e.key === 'Q')) {
         e.preventDefault();
         setDrawingMode(false);
-    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'x' || e.key === 'X')) {
+    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'w' || e.key === 'W')) {
         e.preventDefault();
         setDrawingMode(true);
     } else if (state.activeTab === 'watchlist' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        const colorIdx = ['q', 'w', 'e', 'r', 't'].indexOf(e.key.toLowerCase());
+        const colorIdx = ['a', 's', 'd', 'f', 'g'].indexOf(e.key.toLowerCase());
         if (colorIdx >= 0 && state.selectedIndex >= 0 && rows[state.selectedIndex]) {
             e.preventDefault();
             const row = rows[state.selectedIndex];
