@@ -1029,43 +1029,16 @@ el.btnSortColor.addEventListener('click', () => {
 document.querySelectorAll('.btn-color-unmark').forEach(btn => {
     btn.addEventListener('click', async () => {
         const color = btn.dataset.color;
-        const isNone = color === 'none';
-        const toRemove = new Set(
-            state.watchlistRows
-                .filter(r => isNone ? !r.color : r.color === color)
-                .map(r => r.symbol)
-        );
-        if (toRemove.size === 0) return;
-
-        const removedIndices = [];
-        state.watchlistRows.forEach((r, i) => {
-            if (toRemove.has(r.symbol)) removedIndices.push(i);
+        const clearAll = color === 'none';
+        let changed = false;
+        state.watchlistRows.forEach(r => {
+            if (clearAll ? r.color : r.color === color) {
+                r.color = null;
+                changed = true;
+            }
         });
-        for (let i = removedIndices.length - 1; i >= 0; i--) {
-            const remIdx = removedIndices[i];
-            state.watchlistSections.forEach(s => {
-                if (s.index > remIdx) s.index--;
-            });
-        }
-        state.watchlistRows = state.watchlistRows.filter(r => !toRemove.has(r.symbol));
-        saveWatchlistSections();
-        state.screenerRows.forEach(r => {
-            if (toRemove.has(r.symbol)) r.inWatchlist = false;
-        });
-        el.watchlistCount.textContent = String(state.watchlistRows.length);
-
-        const matchIdx = state.activeSymbol ? state.watchlistRows.findIndex(r => r.symbol === state.activeSymbol) : -1;
-        if (matchIdx >= 0) {
-            state.selectedIndex = matchIdx;
-        } else {
-            state.selectedIndex = state.watchlistRows.length > 0
-                ? Math.min(Math.max(0, state.selectedIndex), state.watchlistRows.length - 1)
-                : -1;
-        }
+        if (!changed) return;
         renderList();
-        if (state.selectedIndex >= 0) {
-            selectIndex(state.selectedIndex);
-        }
         await fetch(`/api/watchlist/color/${encodeURIComponent(color)}`, { method: 'DELETE' });
     });
 });

@@ -129,10 +129,10 @@ public class AppController {
     @DeleteMapping("/watchlist/color/{color}")
     public ResponseEntity<Map<String, Object>> clearWatchlistByColor(@PathVariable String color) {
         String c = color.trim().toLowerCase(Locale.ROOT);
-        if ("none".equals(c)) {
-            watchlistRepository.deleteByColorIsNull();
+        if ("none".equals(c) || "all".equals(c)) {
+            watchlistRepository.clearAllColors();
         } else {
-            watchlistRepository.deleteByColor(c);
+            watchlistRepository.clearColor(c);
         }
         return ResponseEntity.ok(Map.of("clearedColor", c));
     }
