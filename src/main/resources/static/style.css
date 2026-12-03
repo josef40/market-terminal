@@ -851,9 +851,10 @@ button:disabled {
 }
 
 .section-chevron {
-    font-size: 10px;
+    font-size: 16px;
+    line-height: 1;
     color: #3b82f6;
-    width: 10px;
+    width: 14px;
     text-align: center;
     flex-shrink: 0;
 }
