@@ -22,4 +22,9 @@ public interface WatchlistRepository extends JpaRepository<WatchlistItem, String
     @Modifying
     @Transactional
     void deleteByColorIsNull();
+
+    @Modifying
+    @Transactional
+    @Query("UPDATE WatchlistItem w SET w.color = null")
+    void clearAllColors();
 }

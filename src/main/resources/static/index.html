@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="style.css?v=7">
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
         defer></script>
-    <script src="script.js?v=18" defer></script>
+    <script src="script.js?v=20" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -88,7 +88,10 @@
                     <button class="btn-color-unmark c-red" data-color="red" title="Unmark all red stocks"></button>
                     <button class="btn-color-unmark c-none" data-color="none" title="Unmark all uncolored stocks"></button>
                 </div>
-                <button id="btn-sort-color" class="btn-secondary btn-xs">Sort by Color</button>
+                <div class="watchlist-actions">
+                    <button id="btn-clear-colors" class="btn-secondary btn-xs" title="Clear colors from all stocks (keeps stocks)">Clear Colors</button>
+                    <button id="btn-sort-color" class="btn-secondary btn-xs">Sort by Color</button>
+                </div>
             </div>
 
             <div id="ticker-list" class="ticker-list" tabindex="0"></div>

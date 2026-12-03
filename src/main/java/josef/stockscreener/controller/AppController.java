@@ -121,6 +121,12 @@ public class AppController {
         return ResponseEntity.ok(Map.of("clearedColor", c));
     }
 
+    @DeleteMapping("/watchlist/colors")
+    public ResponseEntity<Map<String, Object>> clearAllWatchlistColors() {
+        watchlistRepository.clearAllColors();
+        return ResponseEntity.ok(Map.of("clearedColors", true));
+    }
+
     @PatchMapping("/watchlist/{symbol}/color")
     public ResponseEntity<Map<String, Object>> setWatchlistColor(
         @PathVariable String symbol,

@@ -24,6 +24,7 @@ const el = {
     screenerCount: document.getElementById('screener-count'),
     screenerFilters: document.getElementById('screener-filters'),
     btnUnmarkAll: document.getElementById('btn-unmark-all'),
+    btnClearColors: document.getElementById('btn-clear-colors'),
     watchlistToolbar: document.getElementById('watchlist-toolbar'),
     btnSortColor: document.getElementById('btn-sort-color'),
     navPosition: document.getElementById('nav-position'),
@@ -850,7 +851,7 @@ el.tabWatchlist.addEventListener('click', () => switchTab('watchlist'));
 el.tabScreener.addEventListener('click', () => switchTab('screener'));
 el.tabLogs.addEventListener('click', () => switchTab('logs'));
 
-el.btnUnmarkAll.addEventListener('click', async () => {
+async function unmarkAllWatchlist() {
     if (state.watchlistRows.length === 0) return;
     state.watchlistRows = [];
     state.watchlistSections = [];
@@ -859,7 +860,17 @@ el.btnUnmarkAll.addEventListener('click', async () => {
     el.watchlistCount.textContent = '0';
     renderList();
     await fetch('/api/watchlist', { method: 'DELETE' });
-});
+}
+
+el.btnUnmarkAll.addEventListener('click', unmarkAllWatchlist);
+if (el.btnClearColors) {
+    el.btnClearColors.addEventListener('click', async () => {
+        if (state.watchlistRows.length === 0) return;
+        state.watchlistRows.forEach(r => { r.color = null; });
+        renderList();
+        await fetch('/api/watchlist/colors', { method: 'DELETE' });
+    });
+}
 
 el.btnSortColor.addEventListener('click', () => {
     const rank = { amber: 0, green: 1, blue: 2, red: 3 };
