@@ -15,8 +15,6 @@ import josef.stockscreener.service.MassiveClient.GroupedBar;
 import josef.stockscreener.service.MassiveClient.GroupedDailyResponse;
 import josef.stockscreener.service.MassiveClient.HourlyAggBar;
 import josef.stockscreener.service.MassiveClient.HourlyAggsResponse;
-import josef.stockscreener.service.MassiveClient.TickerDetails;
-import josef.stockscreener.service.MassiveClient.TickerDetailsResponse;
 import josef.stockscreener.service.MassiveClient.TickerItem;
 import josef.stockscreener.service.MassiveClient.TickersPageResponse;
 import lombok.RequiredArgsConstructor;
@@ -35,10 +33,7 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -124,9 +119,8 @@ public class SyncService {
         int hourlyTotal = 0;
         if (!dates.isEmpty()) {
             List<ScreenerRow> screened = screenerService.screen(
-                1_000_000.0, 4.0, "ABOVE_10_OR_20",
-                ScreenerService.DEFAULT_EXCHANGES, ScreenerService.DEFAULT_TYPES
-            );
+                    1_000_000.0, 4.0, "ABOVE_10_OR_20",
+                    ScreenerService.DEFAULT_EXCHANGES, ScreenerService.DEFAULT_TYPES);
             hourlyTotal = screened.size();
             for (ScreenerRow r : screened) {
                 if (r.hasHourlyBars()) {
@@ -136,42 +130,45 @@ public class SyncService {
         }
 
         int universePages = syncStateRepository.findById(STATE_UNIVERSE_PAGES)
-            .map(SyncState::getStateValue)
-            .map(v -> {
-                try { return Integer.parseInt(v); } catch (NumberFormatException e) { return 0; }
-            })
-            .orElse(0);
+                .map(SyncState::getStateValue)
+                .map(v -> {
+                    try {
+                        return Integer.parseInt(v);
+                    } catch (NumberFormatException e) {
+                        return 0;
+                    }
+                })
+                .orElse(0);
         boolean universeSyncedToday = !needsUniverseRefresh();
         boolean dailyUpToDate = dailyDays >= 20 && latest != null && !latest.isBefore(latestCompletedTradingDay);
 
         LocalDate nextDate = dailyUpToDate
-            ? nextTradingDay(latestCompletedTradingDay)
-            : latestCompletedTradingDay;
+                ? nextTradingDay(latestCompletedTradingDay)
+                : latestCompletedTradingDay;
         long nextUnlockMs = dailyUpToDate
-            ? nextDate.plusDays(1).atStartOfDay(ET_ZONE).toInstant().toEpochMilli()
-            : 0L;
+                ? nextDate.plusDays(1).atStartOfDay(ET_ZONE).toInstant().toEpochMilli()
+                : 0L;
         boolean autoSync = isAutoSyncEnabled();
 
         return new SyncStatusDto(
-            running.get(),
-            phase,
-            message,
-            completed,
-            total,
-            latest,
-            tickerRepository.count(),
-            running.get() ? massiveClient.getNextAllowedCallEpochMs() : 0L,
-            dailyDays,
-            20,
-            hourlyFetched,
-            hourlyTotal,
-            universePages,
-            universeSyncedToday,
-            dailyUpToDate,
-            nextDate,
-            nextUnlockMs,
-            autoSync
-        );
+                running.get(),
+                phase,
+                message,
+                completed,
+                total,
+                latest,
+                tickerRepository.count(),
+                running.get() ? massiveClient.getNextAllowedCallEpochMs() : 0L,
+                dailyDays,
+                20,
+                hourlyFetched,
+                hourlyTotal,
+                universePages,
+                universeSyncedToday,
+                dailyUpToDate,
+                nextDate,
+                nextUnlockMs,
+                autoSync);
     }
 
     public void requestStop() {
@@ -281,8 +278,8 @@ public class SyncService {
 
     public boolean isAutoSyncEnabled() {
         return syncStateRepository.findById(STATE_AUTO_SYNC_ENABLED)
-            .map(s -> !"false".equalsIgnoreCase(s.getStateValue()))
-            .orElse(true);
+                .map(s -> !"false".equalsIgnoreCase(s.getStateValue()))
+                .orElse(true);
     }
 
     public void setAutoSyncEnabled(boolean enabled) {
@@ -309,7 +306,8 @@ public class SyncService {
             return;
         }
         LocalDate latestCompleted = previousTradingDay(LocalDate.now(ET_ZONE));
-        boolean dailyMissing = !dailyBarRepository.existsByTradeDate(latestCompleted) && !isKnownHoliday(latestCompleted);
+        boolean dailyMissing = !dailyBarRepository.existsByTradeDate(latestCompleted)
+                && !isKnownHoliday(latestCompleted);
         boolean hourlyPending = hasPendingHourlySync(latestCompleted);
         if (needsUniverseRefresh() || dailyMissing || hourlyPending) {
             startAutoSyncPipelineAsync(reason);
@@ -321,12 +319,12 @@ public class SyncService {
             return false;
         }
         List<ScreenerRow> candidates = screenerService.screen(
-            1_000_000.0, 4.0, "ABOVE_10_OR_20",
-            ScreenerService.DEFAULT_EXCHANGES, ScreenerService.DEFAULT_TYPES
-        );
+                1_000_000.0, 4.0, "ABOVE_10_OR_20",
+                ScreenerService.DEFAULT_EXCHANGES, ScreenerService.DEFAULT_TYPES);
         return candidates.stream().anyMatch(r -> {
             Ticker t = tickerRepository.findById(r.symbol()).orElse(null);
-            return t == null || t.getLastHourlySyncDate() == null || t.getLastHourlySyncDate().isBefore(latestTradeDate);
+            return t == null || t.getLastHourlySyncDate() == null
+                    || t.getLastHourlySyncDate().isBefore(latestTradeDate);
         });
     }
 
@@ -343,7 +341,8 @@ public class SyncService {
                 LocalDate latestCompleted = previousTradingDay(LocalDate.now(ET_ZONE));
                 int existingCount = dailyBarRepository.findDistinctTradeDatesDesc().size();
 
-                if (existingCount >= 20 && !dailyBarRepository.existsByTradeDate(latestCompleted) && !isKnownHoliday(latestCompleted)) {
+                if (existingCount >= 20 && !dailyBarRepository.existsByTradeDate(latestCompleted)
+                        && !isKnownHoliday(latestCompleted)) {
                     int maxAttempts = 13; // 1 initial check + 12 x 5m retries = 60 minutes
                     for (int attempt = 1; attempt <= maxAttempts; attempt++) {
                         phase = "CHECKING";
@@ -361,8 +360,10 @@ public class SyncService {
                         }
                         if (attempt < maxAttempts) {
                             phase = "WAITING_DATA";
-                            message = String.format("No Massive data for %s yet, retrying in 5m (%d/%d)", latestCompleted, attempt, maxAttempts - 1);
-                            addLog("WARN", "Auto-sync: Massive data not ready for " + latestCompleted + ", waiting 5 min (attempt " + attempt + "/" + (maxAttempts - 1) + ")");
+                            message = String.format("No Massive data for %s yet, retrying in 5m (%d/%d)",
+                                    latestCompleted, attempt, maxAttempts - 1);
+                            addLog("WARN", "Auto-sync: Massive data not ready for " + latestCompleted
+                                    + ", waiting 5 min (attempt " + attempt + "/" + (maxAttempts - 1) + ")");
                             try {
                                 Thread.sleep(5 * 60_000L);
                             } catch (InterruptedException ie) {
@@ -386,7 +387,8 @@ public class SyncService {
                     if (!dailyBarRepository.existsByTradeDate(latestCompleted)) {
                         phase = "NO_NEW_DATA";
                         message = "No new Massive data for " + latestCompleted + " yet";
-                        addLog("WARN", "Auto-sync: Massive has no new daily data for " + latestCompleted + " after 60m retries (holiday or delayed).");
+                        addLog("WARN", "Auto-sync: Massive has no new daily data for " + latestCompleted
+                                + " after 60m retries (holiday or delayed).");
                         return;
                     }
                 }
@@ -506,7 +508,8 @@ public class SyncService {
         if (!dailyBarRepository.existsByTradeDate(latestCompleted)) {
             phase = "NO_NEW_DATA";
             message = "No new Massive data for " + latestCompleted + " yet";
-            addLog("WARN", logLabel + ": Massive has no new daily data for " + latestCompleted + " yet. Skipping hourly sync.");
+            addLog("WARN", logLabel + ": Massive has no new daily data for " + latestCompleted
+                    + " yet. Skipping hourly sync.");
             return;
         }
 
@@ -578,7 +581,8 @@ public class SyncService {
                             daysHave++;
                             completed = daysHave;
                             message = String.format("%d/20 days fetched", daysHave);
-                            addLog("OK", cursor + ": saved " + resp.results().size() + " daily bars (" + daysHave + "/20)");
+                            addLog("OK",
+                                    cursor + ": saved " + resp.results().size() + " daily bars (" + daysHave + "/20)");
                         } else {
                             markHoliday(cursor);
                             addLog("INFO", cursor + ": no trading data (holiday), skipped");
@@ -643,26 +647,27 @@ public class SyncService {
         LocalDate latestTradeDate = dates.getFirst();
 
         List<ScreenerRow> candidates = screenerService.screen(
-            minDollarVol,
-            minAdrPct,
-            maFilter,
-            ScreenerService.DEFAULT_EXCHANGES,
-            ScreenerService.DEFAULT_TYPES
-        );
+                minDollarVol,
+                minAdrPct,
+                maFilter,
+                ScreenerService.DEFAULT_EXCHANGES,
+                ScreenerService.DEFAULT_TYPES);
 
         List<ScreenerRow> pending = candidates.stream()
-            .filter(r -> {
-                Ticker t = tickerRepository.findById(r.symbol()).orElse(null);
-                return t == null || t.getLastHourlySyncDate() == null || t.getLastHourlySyncDate().isBefore(latestTradeDate);
-            })
-            .toList();
+                .filter(r -> {
+                    Ticker t = tickerRepository.findById(r.symbol()).orElse(null);
+                    return t == null || t.getLastHourlySyncDate() == null
+                            || t.getLastHourlySyncDate().isBefore(latestTradeDate);
+                })
+                .toList();
 
         int totalScreened = candidates.size();
         int alreadySynced = totalScreened - pending.size();
         phase = "HOURLY";
         completed = alreadySynced;
         total = totalScreened;
-        addLog("INFO", pending.size() + " stocks queued for hourly sync (" + alreadySynced + "/" + totalScreened + " done, " + latestTradeDate + ")");
+        addLog("INFO", pending.size() + " stocks queued for hourly sync (" + alreadySynced + "/" + totalScreened
+                + " done, " + latestTradeDate + ")");
 
         for (ScreenerRow row : pending) {
             if (stopRequested.get()) {
@@ -693,8 +698,8 @@ public class SyncService {
         Ticker ticker = tickerRepository.findById(symbol).orElse(null);
 
         LocalDate fromDate = (forceFull || ticker == null || ticker.getLastHourlySyncDate() == null)
-            ? targetDate.minusDays(70)
-            : ticker.getLastHourlySyncDate().minusDays(2);
+                ? targetDate.minusDays(70)
+                : ticker.getLastHourlySyncDate().minusDays(2);
 
         HourlyAggsResponse aggs = massiveClient.fetch30MinBars(symbol, fromDate, targetDate);
         if (forceFull) {
@@ -716,15 +721,19 @@ public class SyncService {
 
     private void syncUniverse() {
         String nextUrl = syncStateRepository.findById(STATE_UNIVERSE_NEXT_URL)
-            .map(SyncState::getStateValue)
-            .filter(v -> v != null && !v.isBlank())
-            .orElse(null);
+                .map(SyncState::getStateValue)
+                .filter(v -> v != null && !v.isBlank())
+                .orElse(null);
         int pages = syncStateRepository.findById(STATE_UNIVERSE_PAGES)
-            .map(SyncState::getStateValue)
-            .map(v -> {
-                try { return Integer.parseInt(v); } catch (NumberFormatException e) { return 0; }
-            })
-            .orElse(0);
+                .map(SyncState::getStateValue)
+                .map(v -> {
+                    try {
+                        return Integer.parseInt(v);
+                    } catch (NumberFormatException e) {
+                        return 0;
+                    }
+                })
+                .orElse(0);
         if (nextUrl == null) {
             pages = 0;
             syncStateRepository.deleteAllByIdInBatch(List.of(STATE_UNIVERSE_SYNC));
@@ -740,12 +749,12 @@ public class SyncService {
                 break;
             }
             List<TickerItem> filtered = page.results().stream()
-                .filter(t -> t.ticker() != null
-                    && t.primary_exchange() != null
-                    && t.type() != null
-                    && TARGET_EXCHANGES.contains(t.primary_exchange())
-                    && TARGET_TYPES.contains(t.type()))
-                .toList();
+                    .filter(t -> t.ticker() != null
+                            && t.primary_exchange() != null
+                            && t.type() != null
+                            && TARGET_EXCHANGES.contains(t.primary_exchange())
+                            && TARGET_TYPES.contains(t.type()))
+                    .toList();
 
             batchUpsertTickers(filtered);
             pages++;
@@ -770,8 +779,8 @@ public class SyncService {
         }
         LocalDate todayEt = LocalDate.now(ET_ZONE);
         return syncStateRepository.findById(STATE_UNIVERSE_SYNC)
-            .map(s -> s.getUpdatedAt() == null || !LocalDate.ofInstant(s.getUpdatedAt(), ET_ZONE).equals(todayEt))
-            .orElse(true);
+                .map(s -> s.getUpdatedAt() == null || !LocalDate.ofInstant(s.getUpdatedAt(), ET_ZONE).equals(todayEt))
+                .orElse(true);
     }
 
     private void batchUpsertTickers(List<TickerItem> items) {
@@ -779,14 +788,14 @@ public class SyncService {
             return;
         }
         String sql = """
-            INSERT INTO ticker (symbol, name, primary_exchange, type, active, details_synced)
-            VALUES (?, ?, ?, ?, true, false)
-            ON CONFLICT (symbol) DO UPDATE SET
-                name = EXCLUDED.name,
-                primary_exchange = EXCLUDED.primary_exchange,
-                type = EXCLUDED.type,
-                active = true
-            """;
+                INSERT INTO ticker (symbol, name, primary_exchange, type, active, details_synced)
+                VALUES (?, ?, ?, ?, true, false)
+                ON CONFLICT (symbol) DO UPDATE SET
+                    name = EXCLUDED.name,
+                    primary_exchange = EXCLUDED.primary_exchange,
+                    type = EXCLUDED.type,
+                    active = true
+                """;
         jdbcTemplate.batchUpdate(sql, items, 500, (ps, item) -> {
             ps.setString(1, item.ticker());
             ps.setString(2, truncate(item.name(), 255));
@@ -797,16 +806,16 @@ public class SyncService {
 
     private void batchInsertDailyBars(LocalDate date, List<GroupedBar> bars) {
         List<GroupedBar> validBars = bars.stream()
-            .filter(b -> b.T() != null && !b.T().isBlank())
-            .toList();
+                .filter(b -> b.T() != null && !b.T().isBlank())
+                .toList();
         if (validBars.isEmpty()) {
             return;
         }
         String sql = """
-            INSERT INTO daily_bar (symbol, trade_date, open, high, low, close, volume)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT (symbol, trade_date) DO NOTHING
-            """;
+                INSERT INTO daily_bar (symbol, trade_date, open, high, low, close, volume)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (symbol, trade_date) DO NOTHING
+                """;
         Date sqlDate = Date.valueOf(date);
         jdbcTemplate.batchUpdate(sql, validBars, 1000, (ps, bar) -> {
             ps.setString(1, truncate(bar.T(), 16));
@@ -828,7 +837,7 @@ public class SyncService {
         for (HourlyAggBar bar : bars30m) {
             ZonedDateTime et = Instant.ofEpochMilli(bar.t()).atZone(ET_ZONE);
             int minuteOfDay = et.getHour() * 60 + et.getMinute();
-            int marketOpen = 9 * 60 + 30;  // 09:30 ET
+            int marketOpen = 9 * 60 + 30; // 09:30 ET
             int marketClose = isEarlyClose(et.toLocalDate()) ? (13 * 60) : (16 * 60);
             if (minuteOfDay < marketOpen || minuteOfDay >= marketClose) {
                 continue;
@@ -836,22 +845,22 @@ public class SyncService {
             int bucketIdx = (minuteOfDay - marketOpen) / 60;
             int bucketStartMin = marketOpen + bucketIdx * 60;
             ZonedDateTime bucketStartEt = et.toLocalDate()
-                .atTime(bucketStartMin / 60, bucketStartMin % 60)
-                .atZone(ET_ZONE);
+                    .atTime(bucketStartMin / 60, bucketStartMin % 60)
+                    .atZone(ET_ZONE);
             long bucketEpochMs = bucketStartEt.toInstant().toEpochMilli();
 
             HourlyAggBar existing = buckets.get(bucketEpochMs);
             if (existing == null) {
-                buckets.put(bucketEpochMs, new HourlyAggBar(bucketEpochMs, bar.o(), bar.h(), bar.l(), bar.c(), bar.v()));
+                buckets.put(bucketEpochMs,
+                        new HourlyAggBar(bucketEpochMs, bar.o(), bar.h(), bar.l(), bar.c(), bar.v()));
             } else {
                 buckets.put(bucketEpochMs, new HourlyAggBar(
-                    bucketEpochMs,
-                    existing.o(),
-                    Math.max(existing.h(), bar.h()),
-                    Math.min(existing.l(), bar.l()),
-                    bar.c(),
-                    existing.v() + bar.v()
-                ));
+                        bucketEpochMs,
+                        existing.o(),
+                        Math.max(existing.h(), bar.h()),
+                        Math.min(existing.l(), bar.l()),
+                        bar.c(),
+                        existing.v() + bar.v()));
             }
         }
         return new ArrayList<>(buckets.values());
@@ -859,10 +868,10 @@ public class SyncService {
 
     private void batchInsertHourlyBars(String symbol, List<HourlyAggBar> bars) {
         String sql = """
-            INSERT INTO hourly_bar (symbol, bar_time, open, high, low, close, volume)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT (symbol, bar_time) DO NOTHING
-            """;
+                INSERT INTO hourly_bar (symbol, bar_time, open, high, low, close, volume)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (symbol, bar_time) DO NOTHING
+                """;
         jdbcTemplate.batchUpdate(sql, bars, 500, (ps, bar) -> {
             ps.setString(1, symbol);
             ps.setLong(2, bar.t() / 1000L);
@@ -876,10 +885,9 @@ public class SyncService {
 
     private void pruneOldHourlyBars(String symbol) {
         List<Long> times = jdbcTemplate.queryForList(
-            "SELECT bar_time FROM hourly_bar WHERE symbol = ? ORDER BY bar_time DESC OFFSET 300 LIMIT 1",
-            Long.class,
-            symbol
-        );
+                "SELECT bar_time FROM hourly_bar WHERE symbol = ? ORDER BY bar_time DESC OFFSET 300 LIMIT 1",
+                Long.class,
+                symbol);
         if (!times.isEmpty()) {
             hourlyBarRepository.deleteOldBarsForSymbol(symbol, times.getFirst());
         }
@@ -934,20 +942,30 @@ public class SyncService {
         } catch (NumberFormatException e) {
             return "Other";
         }
-        if (code >= 10 && code <= 14) return "Energy & Materials";
-        if (code >= 15 && code <= 17) return "Industrials & Construction";
-        if (code == 28) return "Healthcare & Biotech";
-        if (code == 35 || code == 36 || code == 38 || code == 73) return "Technology";
-        if (code >= 20 && code <= 39) return "Manufacturing";
-        if (code >= 40 && code <= 49) return "Transport & Utilities";
-        if (code >= 50 && code <= 59) return "Consumer & Retail";
-        if (code >= 60 && code <= 67) return "Financials & Real Estate";
-        if (code >= 80 && code <= 80) return "Healthcare Services";
+        if (code >= 10 && code <= 14)
+            return "Energy & Materials";
+        if (code >= 15 && code <= 17)
+            return "Industrials & Construction";
+        if (code == 28)
+            return "Healthcare & Biotech";
+        if (code == 35 || code == 36 || code == 38 || code == 73)
+            return "Technology";
+        if (code >= 20 && code <= 39)
+            return "Manufacturing";
+        if (code >= 40 && code <= 49)
+            return "Transport & Utilities";
+        if (code >= 50 && code <= 59)
+            return "Consumer & Retail";
+        if (code >= 60 && code <= 67)
+            return "Financials & Real Estate";
+        if (code >= 80 && code <= 80)
+            return "Healthcare Services";
         return "Services";
     }
 
     private String truncate(String s, int maxLen) {
-        if (s == null) return null;
+        if (s == null)
+            return null;
         return s.length() <= maxLen ? s : s.substring(0, maxLen);
     }
 }
