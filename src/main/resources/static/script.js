@@ -51,6 +51,7 @@ const el = {
     btnToolEye: document.getElementById('btn-tool-eye'),
     btnToolUndo: document.getElementById('btn-tool-undo'),
     btnToolRedo: document.getElementById('btn-tool-redo'),
+    btnToolClear: document.getElementById('btn-tool-clear'),
     appVersion: document.getElementById('app-version'),
     footerActionHint: document.getElementById('footer-action-hint'),
 };
@@ -194,6 +195,7 @@ function updateUndoRedoButtons() {
     const redo = sym ? (state.redoCache.get(sym) || []) : [];
     if (el.btnToolUndo) el.btnToolUndo.disabled = strokes.length === 0;
     if (el.btnToolRedo) el.btnToolRedo.disabled = redo.length === 0;
+    if (el.btnToolClear) el.btnToolClear.disabled = strokes.length === 0 && redo.length === 0;
 }
 
 function renderDrawings() {
@@ -270,11 +272,21 @@ function saveDrawings(symbol, strokes) {
     }).catch(console.error);
 }
 
+function clearCurrentDrawings() {
+    const sym = state.activeSymbol;
+    if (!sym) return;
+    state.drawingsCache.set(sym, []);
+    state.redoCache.set(sym, []);
+    renderDrawings();
+    saveDrawings(sym, []);
+}
+
 if (el.btnToolCross) el.btnToolCross.addEventListener('click', () => setDrawingMode(false));
 if (el.btnToolDraw) el.btnToolDraw.addEventListener('click', () => setDrawingMode(true));
 if (el.btnToolEye) el.btnToolEye.addEventListener('click', toggleDrawingsVisibility);
 if (el.btnToolUndo) el.btnToolUndo.addEventListener('click', undoDrawing);
 if (el.btnToolRedo) el.btnToolRedo.addEventListener('click', redoDrawing);
+if (el.btnToolClear) el.btnToolClear.addEventListener('click', clearCurrentDrawings);
 
 if (el.drawCanvas) {
     el.drawCanvas.addEventListener('pointerdown', (e) => {
@@ -369,10 +381,7 @@ if (chartStageEl) {
             clearDrawBtn.textContent = 'Clear Drawings';
             clearDrawBtn.addEventListener('click', () => {
                 closeChartContextMenu();
-                state.drawingsCache.set(sym, []);
-                state.redoCache.set(sym, []);
-                renderDrawings();
-                saveDrawings(sym, []);
+                clearCurrentDrawings();
             });
             menu.appendChild(clearDrawBtn);
         }
