@@ -315,6 +315,64 @@ if (el.drawCanvas) {
     el.drawCanvas.addEventListener('pointercancel', finishStroke);
 }
 
+// --- Chart Right-Click Context Menu ---
+let chartContextMenu = null;
+
+function closeChartContextMenu() {
+    if (chartContextMenu) {
+        chartContextMenu.remove();
+        chartContextMenu = null;
+    }
+}
+
+document.addEventListener('click', closeChartContextMenu);
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeChartContextMenu();
+});
+
+const chartStageEl = el.chartContainer.parentElement;
+if (chartStageEl) {
+    chartStageEl.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        closeChartContextMenu();
+
+        const menu = document.createElement('div');
+        menu.className = 'chart-context-menu';
+
+        const resetBtn = document.createElement('button');
+        resetBtn.className = 'chart-context-item';
+        resetBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>Reset</span>`;
+        resetBtn.addEventListener('click', () => {
+            closeChartContextMenu();
+            resetChartView();
+        });
+        menu.appendChild(resetBtn);
+
+        const sym = state.activeSymbol;
+        const strokes = sym ? (state.drawingsCache.get(sym) || []) : [];
+        if (strokes.length > 0) {
+            const clearDrawBtn = document.createElement('button');
+            clearDrawBtn.className = 'chart-context-item';
+            clearDrawBtn.textContent = 'Clear Drawings';
+            clearDrawBtn.addEventListener('click', () => {
+                closeChartContextMenu();
+                state.drawingsCache.set(sym, []);
+                state.redoCache.set(sym, []);
+                renderDrawings();
+                saveDrawings(sym, []);
+            });
+            menu.appendChild(clearDrawBtn);
+        }
+
+        document.body.appendChild(menu);
+        const maxLeft = window.innerWidth - menu.offsetWidth - 6;
+        const maxTop = window.innerHeight - menu.offsetHeight - 6;
+        menu.style.left = `${Math.max(6, Math.min(e.clientX, maxLeft))}px`;
+        menu.style.top = `${Math.max(6, Math.min(e.clientY, maxTop))}px`;
+        chartContextMenu = menu;
+    });
+}
+
 function undoDrawing() {
     const sym = state.activeSymbol;
     if (!sym) return;
