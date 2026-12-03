@@ -40,6 +40,7 @@ const el = {
     btnSyncDaily: document.getElementById('btn-sync-daily'),
     btnSyncHourly: document.getElementById('btn-sync-hourly'),
     btnSyncStop: document.getElementById('btn-sync-stop'),
+    btnChartReset: document.getElementById('btn-chart-reset'),
     footerActionHint: document.getElementById('footer-action-hint'),
 };
 
@@ -105,11 +106,43 @@ candleSeries.priceScale().applyOptions({
     scaleMargins: { top: 0.2, bottom: 0.2 },
 });
 
+let ignoreRangeChange = false;
+
+function resetChartView() {
+    ignoreRangeChange = true;
+    chart.timeScale().applyOptions({ barSpacing: 6 });
+    candleSeries.priceScale().applyOptions({ autoScale: true });
+    chart.timeScale().scrollToPosition(12, false);
+    if (el.btnChartReset) {
+        el.btnChartReset.classList.add('hidden');
+    }
+    requestAnimationFrame(() => {
+        ignoreRangeChange = false;
+    });
+}
+
+if (el.btnChartReset) {
+    el.btnChartReset.addEventListener('click', resetChartView);
+}
+
+chart.timeScale().subscribeVisibleLogicalRangeChange(() => {
+    if (!ignoreRangeChange && el.btnChartReset) {
+        el.btnChartReset.classList.remove('hidden');
+    }
+});
+
 const resizeObserver = new ResizeObserver(() => {
+    const wasHidden = el.btnChartReset ? el.btnChartReset.classList.contains('hidden') : true;
+    if (wasHidden) ignoreRangeChange = true;
     chart.applyOptions({
         width: el.chartContainer.clientWidth,
         height: el.chartContainer.clientHeight,
     });
+    if (wasHidden) {
+        requestAnimationFrame(() => {
+            ignoreRangeChange = false;
+        });
+    }
 });
 resizeObserver.observe(el.chartContainer);
 
@@ -762,7 +795,7 @@ function renderChart(row, data) {
         low: b.low,
         close: b.close,
     })));
-    chart.timeScale().scrollToPosition(12, false);
+    resetChartView();
 }
 
 // --- Watchlist Toggle (Instant Optimistic UI) ---
