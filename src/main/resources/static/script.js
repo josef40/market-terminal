@@ -1341,7 +1341,10 @@ el.btnClearLogs.addEventListener('click', async () => {
     if (!confirm('Are you sure you want to clear all sync logs?')) return;
     await fetch('/api/sync/logs', { method: 'DELETE' });
     renderedLogKeys = [];
-    loadSyncLogs();
+    const empty = document.createElement('div');
+    empty.className = 'log-entry';
+    empty.innerHTML = '<span class="log-time">--:--:--</span><span class="log-msg INFO">No sync activity yet.</span>';
+    el.syncLogView.replaceChildren(empty);
 });
 
 // --- Init ---
