@@ -932,37 +932,6 @@ public class SyncService {
         return d;
     }
 
-    private String mapSicToSector(String sicCode) {
-        if (sicCode == null || sicCode.length() < 2) {
-            return "Other";
-        }
-        int code;
-        try {
-            code = Integer.parseInt(sicCode.substring(0, 2));
-        } catch (NumberFormatException e) {
-            return "Other";
-        }
-        if (code >= 10 && code <= 14)
-            return "Energy & Materials";
-        if (code >= 15 && code <= 17)
-            return "Industrials & Construction";
-        if (code == 28)
-            return "Healthcare & Biotech";
-        if (code == 35 || code == 36 || code == 38 || code == 73)
-            return "Technology";
-        if (code >= 20 && code <= 39)
-            return "Manufacturing";
-        if (code >= 40 && code <= 49)
-            return "Transport & Utilities";
-        if (code >= 50 && code <= 59)
-            return "Consumer & Retail";
-        if (code >= 60 && code <= 67)
-            return "Financials & Real Estate";
-        if (code >= 80 && code <= 80)
-            return "Healthcare Services";
-        return "Services";
-    }
-
     private String truncate(String s, int maxLen) {
         if (s == null)
             return null;
