@@ -1,6 +1,6 @@
 # 📊 Market Terminal
 
-Market terminal built with Spring Boot and Massive API. Featuring chart reading, watchlist sorting, and fast keyboard-based chart switching.
+Market terminal built with Spring Boot and Massive API. Featuring charting, screening, watchlist sorting, and fast chart switching.
 
 ## 🧬 Architecture
 * **Frontend:** HTML, CSS, JavaScript
