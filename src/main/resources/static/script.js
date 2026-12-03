@@ -43,6 +43,7 @@ const el = {
     btnSyncHourly: document.getElementById('btn-sync-hourly'),
     btnSyncStop: document.getElementById('btn-sync-stop'),
     btnChartReset: document.getElementById('btn-chart-reset'),
+    appVersion: document.getElementById('app-version'),
     footerActionHint: document.getElementById('footer-action-hint'),
 };
 
@@ -1373,6 +1374,14 @@ el.btnClearLogs.addEventListener('click', async () => {
 // --- Init ---
 (async function init() {
     loadWatchlistSections();
+    fetch('/api/version')
+        .then(r => r.ok ? r.json() : null)
+        .then(v => {
+            if (v && v.version && el.appVersion) {
+                el.appVersion.textContent = v.version;
+            }
+        })
+        .catch(() => {});
     const savedTab = localStorage.getItem('cr_active_tab');
     const initialTab = (savedTab === 'watchlist' || savedTab === 'screener' || savedTab === 'logs')
         ? savedTab

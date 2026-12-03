@@ -15,6 +15,8 @@ import josef.stockscreener.repository.WatchlistRepository;
 import josef.stockscreener.service.ScreenerService;
 import josef.stockscreener.service.SyncService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.info.BuildProperties;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -29,6 +31,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -44,6 +48,18 @@ public class AppController {
     private final HourlyBarRepository hourlyBarRepository;
     private final TickerRepository tickerRepository;
     private final WatchlistRepository watchlistRepository;
+    private final ObjectProvider<BuildProperties> buildPropertiesProvider;
+
+    private static final DateTimeFormatter BUILD_TIME_FMT = DateTimeFormatter.ofPattern("MM-dd HH:mm");
+
+    @GetMapping("/version")
+    public Map<String, String> getVersion() {
+        BuildProperties props = buildPropertiesProvider.getIfAvailable();
+        String ver = (props != null && props.getTime() != null)
+            ? "build " + props.getTime().atZone(ZoneId.systemDefault()).format(BUILD_TIME_FMT)
+            : "dev";
+        return Map.of("version", ver);
+    }
 
     @GetMapping("/screener")
     public List<ScreenerRow> getScreener(
