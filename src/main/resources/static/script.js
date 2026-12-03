@@ -4,6 +4,7 @@ const state = {
     activeTab: 'screener', // 'watchlist' | 'screener' | 'logs'
     screenerRows: [],
     watchlistRows: [],
+    watchlistSections: [], // [{ id, title, collapsed, index }]
     selectedIndex: -1,
     activeSymbol: null,
     chartCache: new Map(), // symbol -> ChartResponse
@@ -202,8 +203,107 @@ function prefetchNeighbors(index) {
 
 // --- Rendering ---
 let dragSourceIndex = null;
+let dragSectionId = null;
 const WATCHLIST_COLORS = ['amber', 'green', 'blue', 'red', 'none'];
 let activeColorPopover = null;
+
+function loadWatchlistSections() {
+    try {
+        const raw = localStorage.getItem('cr_watchlist_sections');
+        const parsed = raw ? JSON.parse(raw) : [];
+        state.watchlistSections = Array.isArray(parsed)
+            ? parsed.map(s => ({
+                id: String(s.id || ('sec_' + Math.random().toString(36).slice(2, 8))),
+                title: String(s.title || 'Section'),
+                collapsed: Boolean(s.collapsed),
+                index: Math.max(0, Number(s.index) || 0),
+            })).sort((a, b) => a.index - b.index)
+            : [];
+    } catch {
+        state.watchlistSections = [];
+    }
+}
+
+function saveWatchlistSections() {
+    const maxIdx = state.watchlistRows.length;
+    state.watchlistSections.forEach(s => {
+        s.index = Math.max(0, Math.min(maxIdx, s.index));
+    });
+    state.watchlistSections.sort((a, b) => a.index - b.index);
+    localStorage.setItem('cr_watchlist_sections', JSON.stringify(state.watchlistSections));
+}
+
+function getSectionForRow(idx) {
+    let found = null;
+    for (const s of state.watchlistSections) {
+        if (s.index <= idx) found = s;
+        else break;
+    }
+    return found;
+}
+
+function isWatchlistRowHidden(idx) {
+    if (state.activeTab !== 'watchlist') return false;
+    const sec = getSectionForRow(idx);
+    return Boolean(sec && sec.collapsed);
+}
+
+function getSectionRange(sec) {
+    const pos = state.watchlistSections.indexOf(sec);
+    const next = pos >= 0 && pos + 1 < state.watchlistSections.length
+        ? state.watchlistSections[pos + 1]
+        : null;
+    const start = sec.index;
+    const end = next ? next.index : state.watchlistRows.length;
+    return { start, end };
+}
+
+function insertSectionAt(idx) {
+    const num = state.watchlistSections.length + 1;
+    state.watchlistSections.push({
+        id: 'sec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        title: `Section ${num}`,
+        collapsed: false,
+        index: idx,
+    });
+    saveWatchlistSections();
+    renderList();
+}
+
+function moveSectionTo(sectionId, targetIdx, insertBeforeSection) {
+    const sec = state.watchlistSections.find(s => s.id === sectionId);
+    if (!sec) return;
+    const { start, end } = getSectionRange(sec);
+    const count = end - start;
+    if (targetIdx >= start && targetIdx <= end) return;
+
+    const movedRows = state.watchlistRows.splice(start, count);
+    const otherSections = state.watchlistSections.filter(s => s.id !== sectionId);
+    for (const o of otherSections) {
+        if (o.index > start) o.index -= count;
+    }
+
+    let insertAt = targetIdx;
+    if (start < targetIdx) insertAt -= count;
+    insertAt = Math.max(0, Math.min(state.watchlistRows.length, insertAt));
+
+    state.watchlistRows.splice(insertAt, 0, ...movedRows);
+    for (const o of otherSections) {
+        if (insertBeforeSection ? o.index >= insertAt : o.index > insertAt) {
+            o.index += count;
+        }
+    }
+    sec.index = insertAt;
+    state.watchlistSections = [...otherSections, sec];
+    saveWatchlistSections();
+    state.selectedIndex = state.watchlistRows.findIndex(r => r.symbol === state.activeSymbol);
+    renderList();
+    fetch('/api/watchlist/reorder', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(state.watchlistRows.map(r => r.symbol)),
+    }).catch(console.error);
+}
 
 function closeColorPopover() {
     if (activeColorPopover) {
@@ -255,13 +355,211 @@ function openColorPopover(anchorEl, row, squareEl) {
     activeColorPopover = pop;
 }
 
+let sectionInsertArrow = null;
+let activeInsertZone = null;
+let activeInsertIdx = null;
+
+function ensureSectionInsertArrow() {
+    if (!sectionInsertArrow) {
+        sectionInsertArrow = document.createElement('div');
+        sectionInsertArrow.className = 'section-insert-arrow hidden';
+        sectionInsertArrow.textContent = '▶';
+        sectionInsertArrow.title = 'Click to add section';
+        sectionInsertArrow.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (activeInsertIdx !== null) {
+                const idx = activeInsertIdx;
+                hideSectionInsertArrow();
+                insertSectionAt(idx);
+            }
+        });
+        document.body.appendChild(sectionInsertArrow);
+    }
+}
+
+function showSectionInsertArrow(zoneEl, insertIdx) {
+    ensureSectionInsertArrow();
+    if (activeInsertZone && activeInsertZone !== zoneEl) {
+        activeInsertZone.classList.remove('active');
+    }
+    activeInsertZone = zoneEl;
+    activeInsertIdx = insertIdx;
+    zoneEl.classList.add('active');
+
+    const zRect = zoneEl.getBoundingClientRect();
+    const listRect = el.tickerList.getBoundingClientRect();
+    sectionInsertArrow.style.left = `${Math.max(4, listRect.left - 20)}px`;
+    sectionInsertArrow.style.top = `${zRect.top + zRect.height / 2}px`;
+    sectionInsertArrow.classList.remove('hidden');
+}
+
+function hideSectionInsertArrow() {
+    if (activeInsertZone) {
+        activeInsertZone.classList.remove('active');
+        activeInsertZone = null;
+    }
+    activeInsertIdx = null;
+    if (sectionInsertArrow) {
+        sectionInsertArrow.classList.add('hidden');
+    }
+}
+
+document.addEventListener('mousemove', (e) => {
+    if (state.activeTab !== 'watchlist') {
+        hideSectionInsertArrow();
+        return;
+    }
+    const listRect = el.tickerList.getBoundingClientRect();
+    if (e.clientX < listRect.left - 24 || e.clientX > listRect.left + 6
+            || e.clientY < listRect.top || e.clientY > listRect.bottom) {
+        hideSectionInsertArrow();
+        return;
+    }
+    const zones = el.tickerList.querySelectorAll('.section-insert-zone');
+    let bestZone = null;
+    let bestDist = 14;
+    for (const z of zones) {
+        const r = z.getBoundingClientRect();
+        const d = Math.abs(r.top + r.height / 2 - e.clientY);
+        if (d < bestDist) {
+            bestDist = d;
+            bestZone = z;
+        }
+    }
+    if (bestZone) {
+        showSectionInsertArrow(bestZone, Number(bestZone.dataset.insertIdx));
+    } else {
+        hideSectionInsertArrow();
+    }
+});
+
+function createInsertZone(insertIdx) {
+    const zone = document.createElement('div');
+    zone.className = 'section-insert-zone';
+    zone.dataset.insertIdx = String(insertIdx);
+    return zone;
+}
+
+function createSectionEl(sec) {
+    const header = document.createElement('div');
+    header.className = 'watchlist-section';
+    header.draggable = true;
+
+    const chev = document.createElement('span');
+    chev.className = 'section-chevron';
+    chev.textContent = sec.collapsed ? '▸' : '▾';
+
+    const title = document.createElement('span');
+    title.className = 'section-title';
+    title.textContent = sec.title;
+    title.title = 'Click to hide/unhide · Double-click to rename · Drag to move';
+    title.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        const nextTitle = prompt('Section name:', sec.title);
+        if (nextTitle !== null && nextTitle.trim()) {
+            sec.title = nextTitle.trim();
+            saveWatchlistSections();
+            renderList();
+        }
+    });
+
+    const del = document.createElement('button');
+    del.className = 'section-delete';
+    del.textContent = '×';
+    del.title = 'Remove section (keeps stocks)';
+    del.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.watchlistSections = state.watchlistSections.filter(s => s.id !== sec.id);
+        saveWatchlistSections();
+        renderList();
+    });
+
+    header.addEventListener('click', () => {
+        sec.collapsed = !sec.collapsed;
+        saveWatchlistSections();
+        renderList();
+    });
+
+    header.addEventListener('dragstart', (e) => {
+        dragSectionId = sec.id;
+        dragSourceIndex = null;
+        header.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'move';
+    });
+    header.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = 'move';
+        const rect = header.getBoundingClientRect();
+        const after = e.clientY > rect.top + rect.height / 2;
+        header.classList.toggle('drag-over', !after);
+        header.classList.toggle('drag-over-bottom', after);
+    });
+    header.addEventListener('dragleave', () => {
+        header.classList.remove('drag-over', 'drag-over-bottom');
+    });
+    header.addEventListener('drop', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const rect = header.getBoundingClientRect();
+        const after = e.clientY > rect.top + rect.height / 2;
+        header.classList.remove('drag-over', 'drag-over-bottom');
+        if (dragSectionId) {
+            const id = dragSectionId;
+            dragSectionId = null;
+            if (id === sec.id) return;
+            const targetIdx = after ? getSectionRange(sec).end : sec.index;
+            moveSectionTo(id, targetIdx, !after);
+            return;
+        }
+        if (dragSourceIndex !== null) {
+            let targetIdx = after ? getSectionRange(sec).end : sec.index;
+            if (dragSourceIndex < targetIdx) targetIdx--;
+            const moved = state.watchlistRows.splice(dragSourceIndex, 1)[0];
+            state.watchlistRows.splice(targetIdx, 0, moved);
+            dragSourceIndex = null;
+            state.selectedIndex = state.watchlistRows.findIndex(r => r.symbol === state.activeSymbol);
+            renderList();
+            fetch('/api/watchlist/reorder', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(state.watchlistRows.map(r => r.symbol)),
+            }).catch(console.error);
+        }
+    });
+    header.addEventListener('dragend', () => {
+        dragSectionId = null;
+        header.classList.remove('dragging', 'drag-over', 'drag-over-bottom');
+    });
+
+    header.append(chev, title, del);
+    return header;
+}
+
 function renderList() {
     closeColorPopover();
+    hideSectionInsertArrow();
     const rows = getActiveRows();
     const frag = document.createDocumentFragment();
     const isWatchlist = state.activeTab === 'watchlist';
+    if (isWatchlist) {
+        saveWatchlistSections();
+    }
 
     rows.forEach((row, idx) => {
+        if (isWatchlist) {
+            const sectionsHere = state.watchlistSections.filter(s => s.index === idx);
+            for (const sec of sectionsHere) {
+                frag.appendChild(createSectionEl(sec));
+            }
+            if (isWatchlistRowHidden(idx)) {
+                return;
+            }
+            if (sectionsHere.length === 0) {
+                frag.appendChild(createInsertZone(idx));
+            }
+        }
+
         const div = document.createElement('div');
         div.className = 'ticker-row' + (isWatchlist ? ' watchlist-row' : '') + (idx === state.selectedIndex ? ' selected' : '');
         div.dataset.index = idx;
@@ -317,8 +615,15 @@ function renderList() {
                 const rect = div.getBoundingClientRect();
                 const after = e.clientY > rect.top + rect.height / 2;
                 div.classList.remove('drag-over', 'drag-over-bottom');
+                const dropIdx = after ? idx + 1 : idx;
+                if (dragSectionId) {
+                    const id = dragSectionId;
+                    dragSectionId = null;
+                    moveSectionTo(id, dropIdx, false);
+                    return;
+                }
                 if (dragSourceIndex === null) return;
-                let targetIdx = after ? idx + 1 : idx;
+                let targetIdx = dropIdx;
                 if (dragSourceIndex < targetIdx) targetIdx--;
                 if (dragSourceIndex === targetIdx) return;
                 const moved = state.watchlistRows.splice(dragSourceIndex, 1)[0];
@@ -340,19 +645,34 @@ function renderList() {
         frag.appendChild(div);
     });
 
+    if (isWatchlist) {
+        const trailingSections = state.watchlistSections.filter(s => s.index === rows.length);
+        for (const sec of trailingSections) {
+            frag.appendChild(createSectionEl(sec));
+        }
+    }
+
     el.tickerList.replaceChildren(frag);
     updateNavPosition();
 }
 
 el.tickerList.addEventListener('dragover', (e) => {
-    if (state.activeTab === 'watchlist' && dragSourceIndex !== null) {
+    if (state.activeTab === 'watchlist' && (dragSourceIndex !== null || dragSectionId !== null)) {
         e.preventDefault();
         e.dataTransfer.dropEffect = 'move';
     }
 });
 
 el.tickerList.addEventListener('drop', (e) => {
-    if (state.activeTab !== 'watchlist' || dragSourceIndex === null) return;
+    if (state.activeTab !== 'watchlist') return;
+    if (dragSectionId !== null) {
+        e.preventDefault();
+        const id = dragSectionId;
+        dragSectionId = null;
+        moveSectionTo(id, state.watchlistRows.length, false);
+        return;
+    }
+    if (dragSourceIndex === null) return;
     e.preventDefault();
     const moved = state.watchlistRows.splice(dragSourceIndex, 1)[0];
     state.watchlistRows.push(moved);
@@ -399,7 +719,7 @@ async function selectIndex(index) {
     state.activeSymbol = row.symbol;
     localStorage.setItem('cr_active_symbol', row.symbol);
 
-    const domRow = el.tickerList.children[index];
+    const domRow = el.tickerList.querySelector(`.ticker-row[data-index="${index}"]`);
     if (domRow) {
         domRow.classList.add('selected');
         domRow.scrollIntoView({ block: 'nearest' });
@@ -478,7 +798,8 @@ async function toggleWatchlist(symbol) {
         if (state.selectedIndex >= 0) selectIndex(state.selectedIndex);
     } else {
         const idx = state.screenerRows.findIndex(r => r.symbol === symbol);
-        const domCircle = idx >= 0 ? el.tickerList.children[idx]?.querySelector('.row-circle') : null;
+        const domRow = idx >= 0 ? el.tickerList.querySelector(`.ticker-row[data-index="${idx}"]`) : null;
+        const domCircle = domRow ? domRow.querySelector('.row-circle') : null;
         if (domCircle) {
             domCircle.classList.toggle('marked', nextMarked);
         }
@@ -532,6 +853,8 @@ el.tabLogs.addEventListener('click', () => switchTab('logs'));
 el.btnUnmarkAll.addEventListener('click', async () => {
     if (state.watchlistRows.length === 0) return;
     state.watchlistRows = [];
+    state.watchlistSections = [];
+    saveWatchlistSections();
     state.screenerRows.forEach(r => { r.inWatchlist = false; });
     el.watchlistCount.textContent = '0';
     renderList();
@@ -565,7 +888,18 @@ document.querySelectorAll('.btn-color-unmark').forEach(btn => {
         );
         if (toRemove.size === 0) return;
 
+        const removedIndices = [];
+        state.watchlistRows.forEach((r, i) => {
+            if (toRemove.has(r.symbol)) removedIndices.push(i);
+        });
+        for (let i = removedIndices.length - 1; i >= 0; i--) {
+            const remIdx = removedIndices[i];
+            state.watchlistSections.forEach(s => {
+                if (s.index > remIdx) s.index--;
+            });
+        }
         state.watchlistRows = state.watchlistRows.filter(r => !toRemove.has(r.symbol));
+        saveWatchlistSections();
         state.screenerRows.forEach(r => {
             if (toRemove.has(r.symbol)) r.inWatchlist = false;
         });
@@ -598,13 +932,25 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' || e.key === 'j' || e.key === 'J') {
         e.preventDefault();
         if (rows.length === 0) return;
-        const next = state.selectedIndex < rows.length - 1 ? state.selectedIndex + 1 : 0;
-        selectIndex(next);
+        let next = state.selectedIndex;
+        for (let step = 0; step < rows.length; step++) {
+            next = next < rows.length - 1 ? next + 1 : 0;
+            if (!isWatchlistRowHidden(next)) {
+                selectIndex(next);
+                break;
+            }
+        }
     } else if (e.key === 'ArrowUp' || e.key === 'k' || e.key === 'K') {
         e.preventDefault();
         if (rows.length === 0) return;
-        const prev = state.selectedIndex > 0 ? state.selectedIndex - 1 : rows.length - 1;
-        selectIndex(prev);
+        let prev = state.selectedIndex;
+        for (let step = 0; step < rows.length; step++) {
+            prev = prev > 0 ? prev - 1 : rows.length - 1;
+            if (!isWatchlistRowHidden(prev)) {
+                selectIndex(prev);
+                break;
+            }
+        }
     } else if (e.code === 'Space' || e.code === 'ShiftRight') {
         e.preventDefault();
         if (state.activeTab === 'screener' && state.activeSymbol) {
@@ -616,7 +962,7 @@ document.addEventListener('keydown', (e) => {
             e.preventDefault();
             const row = rows[state.selectedIndex];
             const color = WATCHLIST_COLORS[colorIdx];
-            const domRow = el.tickerList.children[state.selectedIndex];
+            const domRow = el.tickerList.querySelector(`.ticker-row[data-index="${state.selectedIndex}"]`);
             const squareEl = domRow ? domRow.querySelector('.row-square') : null;
             setWatchlistColor(row, color === 'none' ? null : color, squareEl);
         }
@@ -872,6 +1218,7 @@ el.btnClearLogs.addEventListener('click', async () => {
 
 // --- Init ---
 (async function init() {
+    loadWatchlistSections();
     const savedTab = localStorage.getItem('cr_active_tab');
     const initialTab = (savedTab === 'watchlist' || savedTab === 'screener' || savedTab === 'logs')
         ? savedTab

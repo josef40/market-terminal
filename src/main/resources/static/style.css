@@ -753,6 +753,115 @@ button:disabled {
 .color-swatch.c-red { background: #ef5350; border-color: #ef5350; }
 .color-swatch.c-none { background: transparent; border-color: var(--text-muted); }
 
+/* Watchlist Collapsible Sections */
+.section-insert-zone {
+    position: relative;
+    height: 8px;
+    margin: -4px 0;
+    z-index: 5;
+    pointer-events: none;
+}
+
+.section-insert-zone::before {
+    content: "";
+    position: absolute;
+    left: 6px;
+    right: 10px;
+    top: 3px;
+    height: 2px;
+    background: #3b82f6;
+    border-radius: 1px;
+    opacity: 0;
+    transition: opacity 0.1s ease;
+}
+
+.section-insert-zone.active::before {
+    opacity: 1;
+}
+
+.section-insert-arrow {
+    position: fixed;
+    z-index: 90;
+    pointer-events: auto;
+    cursor: pointer;
+    font-size: 18px;
+    line-height: 1;
+    padding: 2px 4px;
+    color: #3b82f6;
+    transform: translateY(-50%);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+
+.watchlist-section {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px 5px 8px;
+    background: var(--bg-elevated);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    cursor: pointer;
+    user-select: none;
+}
+
+.watchlist-section:hover {
+    background: rgba(59, 130, 246, 0.1);
+    color: var(--text-primary);
+}
+
+.watchlist-section.drag-over {
+    border-top: 2px solid #3b82f6;
+}
+
+.watchlist-section.drag-over-bottom {
+    border-bottom: 2px solid #3b82f6;
+}
+
+.section-chevron {
+    font-size: 10px;
+    color: #3b82f6;
+    width: 10px;
+    text-align: center;
+    flex-shrink: 0;
+}
+
+.section-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.section-count {
+    font-size: 10px;
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+.section-delete {
+    opacity: 0;
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 13px;
+    line-height: 1;
+    padding: 0 3px;
+    cursor: pointer;
+}
+
+.watchlist-section:hover .section-delete {
+    opacity: 1;
+}
+
+.section-delete:hover {
+    color: var(--red);
+}
+
 .row-sym {
     font-weight: 600;
     color: var(--text-primary);
