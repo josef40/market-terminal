@@ -853,6 +853,7 @@ el.tabLogs.addEventListener('click', () => switchTab('logs'));
 
 async function unmarkAllWatchlist() {
     if (state.watchlistRows.length === 0) return;
+    if (!confirm('Are you sure you want to unmark all stocks from the watchlist?')) return;
     state.watchlistRows = [];
     state.watchlistSections = [];
     saveWatchlistSections();
