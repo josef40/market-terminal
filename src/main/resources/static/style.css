@@ -691,6 +691,15 @@ button:disabled {
     box-shadow: inset 3px 0 0 var(--accent);
 }
 
+.ticker-row.multi-selected {
+    background: rgba(59, 130, 246, 0.16);
+    box-shadow: inset 3px 0 0 #3b82f6;
+}
+
+.ticker-row.watchlist-row {
+    user-select: none;
+}
+
 .ticker-row.dragging {
     opacity: 0.45;
 }

@@ -5,6 +5,8 @@ const state = {
     screenerRows: [],
     watchlistRows: [],
     watchlistSections: [], // [{ id, title, collapsed, index }]
+    multiSelectedIndices: new Set(),
+    lastClickedWatchlistIndex: null,
     selectedIndex: -1,
     activeSymbol: null,
     chartCache: new Map(), // symbol -> ChartResponse
@@ -304,32 +306,46 @@ function insertSectionAt(idx) {
     renderList();
 }
 
-function moveSectionTo(sectionId, targetIdx, insertBeforeSection) {
-    const sec = state.watchlistSections.find(s => s.id === sectionId);
-    if (!sec) return;
-    const { start, end } = getSectionRange(sec);
-    const count = end - start;
-    if (targetIdx >= start && targetIdx <= end) return;
-
-    const movedRows = state.watchlistRows.splice(start, count);
-    const otherSections = state.watchlistSections.filter(s => s.id !== sectionId);
-    for (const o of otherSections) {
-        if (o.index > start) o.index -= count;
-    }
-
-    let insertAt = targetIdx;
-    if (start < targetIdx) insertAt -= count;
-    insertAt = Math.max(0, Math.min(state.watchlistRows.length, insertAt));
-
-    state.watchlistRows.splice(insertAt, 0, ...movedRows);
-    for (const o of otherSections) {
-        if (insertBeforeSection ? o.index >= insertAt : o.index > insertAt) {
-            o.index += count;
+function buildWatchlistItems() {
+    const items = [];
+    for (let i = 0; i <= state.watchlistRows.length; i++) {
+        for (const sec of state.watchlistSections) {
+            if (sec.index === i) {
+                items.push({ type: 'section', sec });
+            }
+        }
+        if (i < state.watchlistRows.length) {
+            items.push({ type: 'row', row: state.watchlistRows[i], rowIdx: i });
         }
     }
-    sec.index = insertAt;
-    state.watchlistSections = [...otherSections, sec];
-    saveWatchlistSections();
+    return items;
+}
+
+function commitWatchlistItems(items, movedRowsToSelect) {
+    const newRows = [];
+    const newSections = [];
+    for (const item of items) {
+        if (item.type === 'section') {
+            item.sec.index = newRows.length;
+            newSections.push(item.sec);
+        } else {
+            newRows.push(item.row);
+        }
+    }
+    state.watchlistRows = newRows;
+    state.watchlistSections = newSections;
+    localStorage.setItem('cr_watchlist_sections', JSON.stringify(state.watchlistSections));
+
+    if (movedRowsToSelect && movedRowsToSelect.length > 0) {
+        state.multiSelectedIndices.clear();
+        for (const r of movedRowsToSelect) {
+            const ni = state.watchlistRows.indexOf(r);
+            if (ni >= 0) state.multiSelectedIndices.add(ni);
+        }
+        const firstIdx = state.watchlistRows.indexOf(movedRowsToSelect[0]);
+        if (firstIdx >= 0) state.lastClickedWatchlistIndex = firstIdx;
+    }
+
     state.selectedIndex = state.watchlistRows.findIndex(r => r.symbol === state.activeSymbol);
     renderList();
     fetch('/api/watchlist/reorder', {
@@ -337,6 +353,74 @@ function moveSectionTo(sectionId, targetIdx, insertBeforeSection) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(state.watchlistRows.map(r => r.symbol)),
     }).catch(console.error);
+}
+
+function moveSectionToTarget(sectionId, targetType, targetKey, placeAfter) {
+    const items = buildWatchlistItems();
+    const startItemIdx = items.findIndex(it => it.type === 'section' && it.sec.id === sectionId);
+    if (startItemIdx < 0) return;
+
+    let endItemIdx = startItemIdx + 1;
+    while (endItemIdx < items.length && items[endItemIdx].type !== 'section') {
+        endItemIdx++;
+    }
+    const block = items.slice(startItemIdx, endItemIdx);
+    const remaining = [...items.slice(0, startItemIdx), ...items.slice(endItemIdx)];
+
+    let insertItemIdx = remaining.length;
+    if (targetType === 'section') {
+        const tIdx = remaining.findIndex(it => it.type === 'section' && it.sec.id === targetKey);
+        if (tIdx >= 0) {
+            if (!placeAfter) {
+                insertItemIdx = tIdx;
+            } else {
+                let tEnd = tIdx + 1;
+                while (tEnd < remaining.length && remaining[tEnd].type !== 'section') {
+                    tEnd++;
+                }
+                insertItemIdx = tEnd;
+            }
+        }
+    } else if (targetType === 'row') {
+        const tIdx = remaining.findIndex(it => it.type === 'row' && it.rowIdx === targetKey);
+        if (tIdx >= 0) {
+            insertItemIdx = placeAfter ? tIdx + 1 : tIdx;
+        }
+    }
+
+    remaining.splice(insertItemIdx, 0, ...block);
+    commitWatchlistItems(remaining, null);
+}
+
+function moveWatchlistRowsToTarget(targetType, targetKey, placeAfter) {
+    if (dragSourceIndex === null) return;
+    const indices = (state.multiSelectedIndices.size > 1 && state.multiSelectedIndices.has(dragSourceIndex))
+        ? [...state.multiSelectedIndices].sort((a, b) => a - b)
+        : [dragSourceIndex];
+    const indexSet = new Set(indices);
+    const movedRows = indices.map(i => state.watchlistRows[i]).filter(Boolean);
+    if (movedRows.length === 0) return;
+
+    const items = buildWatchlistItems();
+    const remaining = items.filter(it => !(it.type === 'row' && indexSet.has(it.rowIdx)));
+    const movedItems = movedRows.map(row => ({ type: 'row', row }));
+
+    let insertItemIdx = remaining.length;
+    if (targetType === 'section') {
+        const tIdx = remaining.findIndex(it => it.type === 'section' && it.sec.id === targetKey);
+        if (tIdx >= 0) {
+            insertItemIdx = placeAfter ? tIdx + 1 : tIdx;
+        }
+    } else if (targetType === 'row') {
+        const tIdx = remaining.findIndex(it => it.type === 'row' && it.rowIdx === targetKey);
+        if (tIdx >= 0) {
+            insertItemIdx = placeAfter ? tIdx + 1 : tIdx;
+        }
+    }
+
+    dragSourceIndex = null;
+    remaining.splice(insertItemIdx, 0, ...movedItems);
+    commitWatchlistItems(remaining, movedRows);
 }
 
 function closeColorPopover() {
@@ -348,8 +432,15 @@ function closeColorPopover() {
 
 document.addEventListener('click', closeColorPopover);
 
-function setWatchlistColor(row, newColor, squareEl) {
-    const targetColor = row.color === newColor ? null : newColor;
+function updateMultiSelectedDom() {
+    el.tickerList.querySelectorAll('.ticker-row').forEach(r => {
+        const i = Number(r.dataset.index);
+        r.classList.toggle('multi-selected', state.activeTab === 'watchlist' && state.multiSelectedIndices.has(i) && i !== state.selectedIndex);
+    });
+}
+
+function setWatchlistColor(row, newColor, squareEl, forceExact) {
+    const targetColor = !forceExact && row.color === newColor ? null : newColor;
     row.color = targetColor;
     if (squareEl) {
         squareEl.className = 'row-square' + (targetColor ? ` c-${targetColor}` : '');
@@ -359,6 +450,24 @@ function setWatchlistColor(row, newColor, squareEl) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ color: targetColor || '' }),
     }).catch(console.error);
+}
+
+function applyColorToSelection(color, fallbackRow, fallbackSquareEl) {
+    if (state.activeTab === 'watchlist' && state.multiSelectedIndices.size > 1) {
+        const sorted = [...state.multiSelectedIndices].sort((a, b) => a - b);
+        const firstRow = state.watchlistRows[sorted[0]];
+        const allSame = sorted.every(i => state.watchlistRows[i]?.color === color);
+        const targetColor = color === null ? null : (allSame ? null : color);
+        for (const i of sorted) {
+            const r = state.watchlistRows[i];
+            if (!r) continue;
+            const domRow = el.tickerList.querySelector(`.ticker-row[data-index="${i}"]`);
+            const sq = domRow ? domRow.querySelector('.row-square') : null;
+            setWatchlistColor(r, targetColor, sq, true);
+        }
+        return;
+    }
+    setWatchlistColor(fallbackRow, color, fallbackSquareEl, false);
 }
 
 function openColorPopover(anchorEl, row, squareEl) {
@@ -377,7 +486,7 @@ function openColorPopover(anchorEl, row, squareEl) {
             e.stopPropagation();
             const newColor = c === 'none' ? null : c;
             closeColorPopover();
-            setWatchlistColor(row, newColor, squareEl);
+            applyColorToSelection(newColor, row, squareEl);
         });
         pop.appendChild(sw);
     }
@@ -542,23 +651,11 @@ function createSectionEl(sec) {
             const id = dragSectionId;
             dragSectionId = null;
             if (id === sec.id) return;
-            const targetIdx = after ? getSectionRange(sec).end : sec.index;
-            moveSectionTo(id, targetIdx, !after);
+            moveSectionToTarget(id, 'section', sec.id, after);
             return;
         }
         if (dragSourceIndex !== null) {
-            let targetIdx = after ? getSectionRange(sec).end : sec.index;
-            if (dragSourceIndex < targetIdx) targetIdx--;
-            const moved = state.watchlistRows.splice(dragSourceIndex, 1)[0];
-            state.watchlistRows.splice(targetIdx, 0, moved);
-            dragSourceIndex = null;
-            state.selectedIndex = state.watchlistRows.findIndex(r => r.symbol === state.activeSymbol);
-            renderList();
-            fetch('/api/watchlist/reorder', {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(state.watchlistRows.map(r => r.symbol)),
-            }).catch(console.error);
+            moveWatchlistRowsToTarget('section', sec.id, after);
         }
     });
     header.addEventListener('dragend', () => {
@@ -595,7 +692,8 @@ function renderList() {
         }
 
         const div = document.createElement('div');
-        div.className = 'ticker-row' + (isWatchlist ? ' watchlist-row' : '') + (idx === state.selectedIndex ? ' selected' : '');
+        const isMulti = isWatchlist && state.multiSelectedIndices.has(idx) && idx !== state.selectedIndex;
+        div.className = 'ticker-row' + (isWatchlist ? ' watchlist-row' : '') + (idx === state.selectedIndex ? ' selected' : '') + (isMulti ? ' multi-selected' : '');
         div.dataset.index = idx;
 
         const symWrap = document.createElement('div');
@@ -622,7 +720,33 @@ function renderList() {
         symWrap.appendChild(sym);
 
         div.appendChild(symWrap);
-        div.addEventListener('click', () => selectIndex(idx));
+        div.addEventListener('click', (e) => {
+            if (isWatchlist && e.shiftKey && state.lastClickedWatchlistIndex !== null) {
+                const anchorIdx = state.lastClickedWatchlistIndex;
+                const anchorSec = getSectionForRow(anchorIdx);
+                const targetSec = getSectionForRow(idx);
+                const sameSection = (anchorSec ? anchorSec.id : null) === (targetSec ? targetSec.id : null);
+                if (sameSection) {
+                    e.preventDefault();
+                    window.getSelection()?.removeAllRanges();
+                    state.multiSelectedIndices.clear();
+                    const lo = Math.min(anchorIdx, idx);
+                    const hi = Math.max(anchorIdx, idx);
+                    for (let i = lo; i <= hi; i++) {
+                        state.multiSelectedIndices.add(i);
+                    }
+                    updateMultiSelectedDom();
+                    return;
+                }
+            }
+            state.multiSelectedIndices.clear();
+            if (isWatchlist) {
+                state.multiSelectedIndices.add(idx);
+                state.lastClickedWatchlistIndex = idx;
+            }
+            updateMultiSelectedDom();
+            selectIndex(idx);
+        });
 
         if (isWatchlist) {
             div.draggable = true;
@@ -649,26 +773,14 @@ function renderList() {
                 const rect = div.getBoundingClientRect();
                 const after = e.clientY > rect.top + rect.height / 2;
                 div.classList.remove('drag-over', 'drag-over-bottom');
-                const dropIdx = after ? idx + 1 : idx;
                 if (dragSectionId) {
                     const id = dragSectionId;
                     dragSectionId = null;
-                    moveSectionTo(id, dropIdx, false);
+                    moveSectionToTarget(id, 'row', idx, after);
                     return;
                 }
                 if (dragSourceIndex === null) return;
-                let targetIdx = dropIdx;
-                if (dragSourceIndex < targetIdx) targetIdx--;
-                if (dragSourceIndex === targetIdx) return;
-                const moved = state.watchlistRows.splice(dragSourceIndex, 1)[0];
-                state.watchlistRows.splice(targetIdx, 0, moved);
-                state.selectedIndex = state.watchlistRows.findIndex(r => r.symbol === state.activeSymbol);
-                renderList();
-                fetch('/api/watchlist/reorder', {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(state.watchlistRows.map(r => r.symbol)),
-                }).catch(console.error);
+                moveWatchlistRowsToTarget('row', idx, after);
             });
             div.addEventListener('dragend', () => {
                 dragSourceIndex = null;
@@ -703,21 +815,12 @@ el.tickerList.addEventListener('drop', (e) => {
         e.preventDefault();
         const id = dragSectionId;
         dragSectionId = null;
-        moveSectionTo(id, state.watchlistRows.length, false);
+        moveSectionToTarget(id, 'end', null, true);
         return;
     }
     if (dragSourceIndex === null) return;
     e.preventDefault();
-    const moved = state.watchlistRows.splice(dragSourceIndex, 1)[0];
-    state.watchlistRows.push(moved);
-    dragSourceIndex = null;
-    state.selectedIndex = state.watchlistRows.findIndex(r => r.symbol === state.activeSymbol);
-    renderList();
-    fetch('/api/watchlist/reorder', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(state.watchlistRows.map(r => r.symbol)),
-    }).catch(console.error);
+    moveWatchlistRowsToTarget('end', null, true);
 });
 
 function updateNavPosition() {
@@ -977,10 +1080,13 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' || e.key === 'j' || e.key === 'J') {
         e.preventDefault();
         if (rows.length === 0) return;
+        state.multiSelectedIndices.clear();
+        updateMultiSelectedDom();
         let next = state.selectedIndex;
         for (let step = 0; step < rows.length; step++) {
             next = next < rows.length - 1 ? next + 1 : 0;
             if (!isWatchlistRowHidden(next)) {
+                state.lastClickedWatchlistIndex = next;
                 selectIndex(next);
                 break;
             }
@@ -988,10 +1094,13 @@ document.addEventListener('keydown', (e) => {
     } else if (e.key === 'ArrowUp' || e.key === 'k' || e.key === 'K') {
         e.preventDefault();
         if (rows.length === 0) return;
+        state.multiSelectedIndices.clear();
+        updateMultiSelectedDom();
         let prev = state.selectedIndex;
         for (let step = 0; step < rows.length; step++) {
             prev = prev > 0 ? prev - 1 : rows.length - 1;
             if (!isWatchlistRowHidden(prev)) {
+                state.lastClickedWatchlistIndex = prev;
                 selectIndex(prev);
                 break;
             }
@@ -1009,7 +1118,7 @@ document.addEventListener('keydown', (e) => {
             const color = WATCHLIST_COLORS[colorIdx];
             const domRow = el.tickerList.querySelector(`.ticker-row[data-index="${state.selectedIndex}"]`);
             const squareEl = domRow ? domRow.querySelector('.row-square') : null;
-            setWatchlistColor(row, color === 'none' ? null : color, squareEl);
+            applyColorToSelection(color === 'none' ? null : color, row, squareEl);
         }
     }
 });
