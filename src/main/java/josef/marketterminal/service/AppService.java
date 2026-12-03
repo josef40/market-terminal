@@ -1,4 +1,4 @@
-package josef.stockscreener.service;
+package josef.marketterminal.service;
 
 import org.springframework.stereotype.Service;
 import lombok.RequiredArgsConstructor;

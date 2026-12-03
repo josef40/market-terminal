@@ -1,11 +1,10 @@
-package josef.stockscreener.model;
+package josef.marketterminal.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
-import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -13,23 +12,19 @@ import lombok.Setter;
 import java.time.Instant;
 
 @Entity
-@Table(name = "watchlist")
+@Table(name = "sync_state")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
-public class WatchlistItem {
+public class SyncState {
 
     @Id
-    @Column(length = 16)
-    private String symbol;
+    @Column(length = 64)
+    private String stateKey;
 
-    @Column(nullable = false)
-    private Instant addedAt;
+    @Column(length = 512)
+    private String stateValue;
 
-    private Integer sortOrder;
-
-    @Column(length = 16)
-    private String color;
+    private Instant updatedAt;
 }

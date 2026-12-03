@@ -1,11 +1,11 @@
-package josef.stockscreener.service;
+package josef.marketterminal.service;
 
-import josef.stockscreener.dto.ChartDtos.ScreenerRow;
-import josef.stockscreener.model.Ticker;
-import josef.stockscreener.model.WatchlistItem;
-import josef.stockscreener.repository.DailyBarRepository;
-import josef.stockscreener.repository.TickerRepository;
-import josef.stockscreener.repository.WatchlistRepository;
+import josef.marketterminal.dto.ChartDtos.ScreenerRow;
+import josef.marketterminal.model.Ticker;
+import josef.marketterminal.model.WatchlistItem;
+import josef.marketterminal.repository.DailyBarRepository;
+import josef.marketterminal.repository.TickerRepository;
+import josef.marketterminal.repository.WatchlistRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

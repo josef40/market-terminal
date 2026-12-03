@@ -1,4 +1,4 @@
-package josef.stockscreener;
+package josef.marketterminal;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;

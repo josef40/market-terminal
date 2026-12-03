@@ -1,4 +1,4 @@
-package josef.stockscreener.model;
+package josef.marketterminal.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

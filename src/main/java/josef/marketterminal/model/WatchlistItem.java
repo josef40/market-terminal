@@ -1,10 +1,11 @@
-package josef.stockscreener.model;
+package josef.marketterminal.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -12,20 +13,23 @@ import lombok.Setter;
 import java.time.Instant;
 
 @Entity
-@Table(name = "chart_drawing")
+@Table(name = "watchlist")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-public class ChartDrawing {
+@Builder
+public class WatchlistItem {
 
     @Id
     @Column(length = 16)
     private String symbol;
 
-    @Column(nullable = false, columnDefinition = "TEXT")
-    private String strokesJson;
-
     @Column(nullable = false)
-    private Instant updatedAt;
+    private Instant addedAt;
+
+    private Integer sortOrder;
+
+    @Column(length = 16)
+    private String color;
 }

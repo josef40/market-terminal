@@ -1,4 +1,4 @@
-package josef.stockscreener.model;
+package josef.marketterminal.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -12,19 +12,20 @@ import lombok.Setter;
 import java.time.Instant;
 
 @Entity
-@Table(name = "sync_state")
+@Table(name = "chart_drawing")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-public class SyncState {
+public class ChartDrawing {
 
     @Id
-    @Column(length = 64)
-    private String stateKey;
+    @Column(length = 16)
+    private String symbol;
 
-    @Column(length = 512)
-    private String stateValue;
+    @Column(nullable = false, columnDefinition = "TEXT")
+    private String strokesJson;
 
+    @Column(nullable = false)
     private Instant updatedAt;
 }

@@ -1,6 +1,6 @@
-package josef.stockscreener.repository;
+package josef.marketterminal.repository;
 
-import josef.stockscreener.model.Ticker;
+import josef.marketterminal.model.Ticker;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Collection;

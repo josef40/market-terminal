@@ -1,6 +1,6 @@
-package josef.stockscreener.repository;
+package josef.marketterminal.repository;
 
-import josef.stockscreener.model.HourlyBar;
+import josef.marketterminal.model.HourlyBar;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;

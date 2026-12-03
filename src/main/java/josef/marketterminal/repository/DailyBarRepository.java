@@ -1,6 +1,6 @@
-package josef.stockscreener.repository;
+package josef.marketterminal.repository;
 
-import josef.stockscreener.model.DailyBar;
+import josef.marketterminal.model.DailyBar;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;

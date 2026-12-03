@@ -1,4 +1,4 @@
-package josef.stockscreener.dto;
+package josef.marketterminal.dto;
 
 import java.time.LocalDate;
 import java.util.List;

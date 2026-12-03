@@ -1,6 +1,6 @@
-package josef.stockscreener.repository;
+package josef.marketterminal.repository;
 
-import josef.stockscreener.model.SyncState;
+import josef.marketterminal.model.SyncState;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface SyncStateRepository extends JpaRepository<SyncState, String> {

@@ -1,4 +1,4 @@
-package josef.stockscreener.model;
+package josef.marketterminal.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -14,23 +14,18 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.time.LocalDate;
-
 @Entity
 @Table(
-    name = "daily_bar",
-    uniqueConstraints = @UniqueConstraint(name = "uk_cr_daily_symbol_date", columnNames = {"symbol", "tradeDate"}),
-    indexes = {
-        @Index(name = "idx_cr_daily_date", columnList = "tradeDate"),
-        @Index(name = "idx_cr_daily_symbol_date", columnList = "symbol, tradeDate")
-    }
+    name = "hourly_bar",
+    uniqueConstraints = @UniqueConstraint(name = "uk_cr_hourly_symbol_time", columnNames = {"symbol", "barTime"}),
+    indexes = @Index(name = "idx_cr_hourly_symbol_time", columnList = "symbol, barTime")
 )
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class DailyBar {
+public class HourlyBar {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -39,8 +34,9 @@ public class DailyBar {
     @Column(nullable = false, length = 16)
     private String symbol;
 
+    /** Unix epoch seconds (UTC) for Lightweight Charts. */
     @Column(nullable = false)
-    private LocalDate tradeDate;
+    private long barTime;
 
     private double open;
     private double high;

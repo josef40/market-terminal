@@ -1,6 +1,6 @@
-# 📊 Stock Screener
+# 📊 Market Terminal
 
-Stock screener built with Spring Boot and Massive API. Featuring chart reading, watchlist sorting, and fast keyboard-based chart switching.
+Market terminal built with Spring Boot and Massive API. Featuring chart reading, watchlist sorting, and fast keyboard-based chart switching.
 
 ## 🧬 Architecture
 * **Frontend:** HTML, CSS, JavaScript
@@ -13,12 +13,12 @@ Stock screener built with Spring Boot and Massive API. Featuring chart reading, 
 
 ## 📐 Project Structure
 ```
-stock-screener/
+market-terminal/
 ├── src/
 │   └── main/
 │       ├── java/
 │       │   └── josef/
-│       │       └── stockscreener/
+│       │       └── marketterminal/
 │       │           ├── controller/
 │       │           │   └── AppController.java
 │       │           ├── dto/
@@ -56,7 +56,7 @@ stock-screener/
 ```
 
 ## 🚀 Getting Started
-1. Create a PostgreSQL database called `stockscreener` and get an API key from [Massive](https://massive.com).
+1. Create a PostgreSQL database called `marketterminal` and get an API key from [Massive](https://massive.com).
 2. Create a `.env` file in the root folder and add your credentials:
    ```env
    MASSIVE_API_KEY=your_massive_key
