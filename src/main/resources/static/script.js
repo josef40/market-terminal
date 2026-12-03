@@ -49,6 +49,8 @@ const el = {
     btnToolCross: document.getElementById('btn-tool-cross'),
     btnToolDraw: document.getElementById('btn-tool-draw'),
     btnToolEye: document.getElementById('btn-tool-eye'),
+    btnToolUndo: document.getElementById('btn-tool-undo'),
+    btnToolRedo: document.getElementById('btn-tool-redo'),
     appVersion: document.getElementById('app-version'),
     footerActionHint: document.getElementById('footer-action-hint'),
 };
@@ -186,7 +188,16 @@ function toggleDrawingsVisibility() {
     renderDrawings();
 }
 
+function updateUndoRedoButtons() {
+    const sym = state.activeSymbol;
+    const strokes = sym ? (state.drawingsCache.get(sym) || []) : [];
+    const redo = sym ? (state.redoCache.get(sym) || []) : [];
+    if (el.btnToolUndo) el.btnToolUndo.disabled = strokes.length === 0;
+    if (el.btnToolRedo) el.btnToolRedo.disabled = redo.length === 0;
+}
+
 function renderDrawings() {
+    updateUndoRedoButtons();
     if (!el.drawCanvas) return;
     const ctx = el.drawCanvas.getContext('2d');
     const dpr = window.devicePixelRatio || 1;
@@ -262,6 +273,8 @@ function saveDrawings(symbol, strokes) {
 if (el.btnToolCross) el.btnToolCross.addEventListener('click', () => setDrawingMode(false));
 if (el.btnToolDraw) el.btnToolDraw.addEventListener('click', () => setDrawingMode(true));
 if (el.btnToolEye) el.btnToolEye.addEventListener('click', toggleDrawingsVisibility);
+if (el.btnToolUndo) el.btnToolUndo.addEventListener('click', undoDrawing);
+if (el.btnToolRedo) el.btnToolRedo.addEventListener('click', redoDrawing);
 
 if (el.drawCanvas) {
     el.drawCanvas.addEventListener('pointerdown', (e) => {

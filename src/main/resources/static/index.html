@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="style.css?v=24">
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
         defer></script>
-    <script src="script.js?v=34" defer></script>
+    <script src="script.js?v=35" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -63,6 +63,18 @@
                             <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
                             <circle cx="12" cy="12" r="3" />
                             <line class="eye-slash" x1="3" y1="3" x2="21" y2="21" />
+                        </svg>
+                    </button>
+                    <button id="btn-tool-undo" class="btn-draw-tool" title="Undo (Ctrl+Z)" aria-label="Undo drawing" disabled>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M9 14 4 9l5-5" />
+                            <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11" />
+                        </svg>
+                    </button>
+                    <button id="btn-tool-redo" class="btn-draw-tool" title="Redo (Ctrl+Y)" aria-label="Redo drawing" disabled>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="m15 14 5-5-5-5" />
+                            <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13" />
                         </svg>
                     </button>
                 </div>
