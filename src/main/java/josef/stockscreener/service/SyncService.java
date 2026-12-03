@@ -29,7 +29,7 @@ import java.sql.Date;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalTime;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -74,7 +74,7 @@ public class SyncService {
     private volatile int completed = 0;
     private volatile int total = 0;
 
-    private static final DateTimeFormatter LOG_TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
+    private static final DateTimeFormatter LOG_TIME_FMT = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss");
 
     public List<SyncLogEntry> getLogs() {
         List<SyncLog> rows = syncLogRepository.findTop2000ByOrderByIdDesc();
@@ -91,7 +91,7 @@ public class SyncService {
     }
 
     private void addLog(String level, String text) {
-        String ts = LocalTime.now().format(LOG_TIME_FMT);
+        String ts = LocalDateTime.now().format(LOG_TIME_FMT);
         syncLogRepository.save(new SyncLog(null, ts, level, truncate(text, 500)));
     }
 
