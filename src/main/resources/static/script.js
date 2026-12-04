@@ -24,8 +24,10 @@ const el = {
     tabWatchlist: document.getElementById('tab-watchlist'),
     tabScreener: document.getElementById('tab-screener'),
     tabLogs: document.getElementById('tab-logs'),
+    tabDrawings: document.getElementById('tab-drawings'),
     watchlistCount: document.getElementById('watchlist-count'),
     screenerCount: document.getElementById('screener-count'),
+    drawingsCount: document.getElementById('drawings-count'),
     screenerFilters: document.getElementById('screener-filters'),
     btnUnmarkAll: document.getElementById('btn-unmark-all'),
     btnClearColors: document.getElementById('btn-clear-colors'),
@@ -36,6 +38,9 @@ const el = {
     syncLogPane: document.getElementById('sync-log-pane'),
     syncLogView: document.getElementById('sync-log-view'),
     btnClearLogs: document.getElementById('btn-clear-logs'),
+    drawingsPane: document.getElementById('drawings-pane'),
+    drawingsListView: document.getElementById('drawings-list-view'),
+    btnClearAllDrawings: document.getElementById('btn-clear-all-drawings'),
 
     syncStatusText: document.getElementById('sync-status-text'),
     toggleAutoSync: document.getElementById('toggle-auto-sync'),
@@ -269,7 +274,9 @@ function saveDrawings(symbol, strokes) {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ strokesJson: JSON.stringify(strokes) }),
-    }).catch(console.error);
+    })
+        .then(() => loadDrawingHistory())
+        .catch(console.error);
 }
 
 function clearCurrentDrawings() {
@@ -1237,12 +1244,15 @@ function applyTabUi(tab) {
     el.tabWatchlist.classList.toggle('active', tab === 'watchlist');
     el.tabScreener.classList.toggle('active', tab === 'screener');
     el.tabLogs.classList.toggle('active', tab === 'logs');
+    if (el.tabDrawings) el.tabDrawings.classList.toggle('active', tab === 'drawings');
 
     const isLogs = tab === 'logs';
+    const isDrawings = tab === 'drawings';
     el.screenerFilters.classList.toggle('hidden', tab !== 'screener');
     el.watchlistToolbar.classList.toggle('hidden', tab !== 'watchlist');
-    el.tickerList.classList.toggle('hidden', isLogs);
+    el.tickerList.classList.toggle('hidden', isLogs || isDrawings);
     el.syncLogPane.classList.toggle('hidden', !isLogs);
+    if (el.drawingsPane) el.drawingsPane.classList.toggle('hidden', !isDrawings);
     if (el.footerActionHint) {
         el.footerActionHint.innerHTML = tab === 'watchlist'
             ? '<kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>F</kbd><kbd>G</kbd> Color'
@@ -1258,6 +1268,10 @@ function switchTab(tab) {
         loadSyncLogs();
         return;
     }
+    if (tab === 'drawings') {
+        loadDrawingHistory();
+        return;
+    }
 
     const rows = getActiveRows();
     const matchIdx = state.activeSymbol ? rows.findIndex(r => r.symbol === state.activeSymbol) : -1;
@@ -1271,6 +1285,7 @@ function switchTab(tab) {
 el.tabWatchlist.addEventListener('click', () => switchTab('watchlist'));
 el.tabScreener.addEventListener('click', () => switchTab('screener'));
 el.tabLogs.addEventListener('click', () => switchTab('logs'));
+if (el.tabDrawings) el.tabDrawings.addEventListener('click', () => switchTab('drawings'));
 
 async function unmarkAllWatchlist() {
     if (state.watchlistRows.length === 0) return;
@@ -1644,6 +1659,108 @@ el.toggleAutoSync.addEventListener('change', async () => {
     pollSyncStatus();
 });
 
+function formatDrawingTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = n => String(n).padStart(2, '0');
+    return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+async function openSymbolChart(symbol) {
+    state.activeSymbol = symbol;
+    localStorage.setItem('cr_active_symbol', symbol);
+    if (el.drawingsListView) {
+        el.drawingsListView.querySelectorAll('.drawing-history-row').forEach(r => {
+            r.classList.toggle('selected', r.dataset.symbol === symbol);
+        });
+    }
+    updateHeader({ symbol });
+
+    if (state.activeFetchController) {
+        state.activeFetchController.abort();
+    }
+    const controller = new AbortController();
+    state.activeFetchController = controller;
+
+    try {
+        const data = await fetchChartData(symbol, controller.signal);
+        if (state.activeSymbol !== symbol) return;
+        renderChart({ symbol }, data);
+    } catch (err) {
+        if (err.name !== 'AbortError') {
+            console.error(err);
+        }
+    }
+}
+
+async function loadDrawingHistory() {
+    if (!el.drawingsListView) return;
+    try {
+        const res = await fetch('/api/drawings');
+        if (!res.ok) return;
+        const items = await res.json();
+        if (el.drawingsCount) el.drawingsCount.textContent = items.length;
+        if (el.btnClearAllDrawings) el.btnClearAllDrawings.disabled = items.length === 0;
+
+        if (items.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'drawing-history-empty';
+            empty.textContent = 'No saved drawings.';
+            el.drawingsListView.replaceChildren(empty);
+            return;
+        }
+
+        const frag = document.createDocumentFragment();
+        for (const item of items) {
+            const row = document.createElement('div');
+            row.className = 'drawing-history-row' + (item.symbol === state.activeSymbol ? ' selected' : '');
+            row.dataset.symbol = item.symbol;
+
+            const info = document.createElement('div');
+            info.className = 'drawing-history-info';
+
+            const sym = document.createElement('span');
+            sym.className = 'drawing-history-sym';
+            sym.textContent = item.symbol;
+
+            const meta = document.createElement('span');
+            meta.className = 'drawing-history-meta';
+            const n = item.strokeCount || 0;
+            const timeStr = formatDrawingTime(item.updatedAt);
+            meta.textContent = `${n} stroke${n === 1 ? '' : 's'}${timeStr ? ' · ' + timeStr : ''}`;
+
+            info.append(sym, meta);
+
+            const clearBtn = document.createElement('button');
+            clearBtn.className = 'drawing-history-clear';
+            clearBtn.textContent = 'Clear';
+            clearBtn.title = `Clear drawings for ${item.symbol}`;
+            clearBtn.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                const res = await fetch(`/api/drawings/${encodeURIComponent(item.symbol)}`, { method: 'DELETE' });
+                if (!res.ok) {
+                    console.error('Failed to clear drawings for', item.symbol, res.status);
+                    return;
+                }
+                state.drawingsCache.set(item.symbol, []);
+                state.redoCache.delete(item.symbol);
+                if (state.activeSymbol === item.symbol) {
+                    renderDrawings();
+                }
+                await loadDrawingHistory();
+            });
+
+            row.append(info, clearBtn);
+            row.addEventListener('click', () => openSymbolChart(item.symbol));
+            frag.appendChild(row);
+        }
+        el.drawingsListView.replaceChildren(frag);
+    } catch {
+        // ignore transient fetch error
+    }
+}
+
 el.btnClearLogs.addEventListener('click', async () => {
     if (!confirm('Are you sure you want to clear all sync logs?')) return;
     await fetch('/api/sync/logs', { method: 'DELETE' });
@@ -1653,6 +1770,21 @@ el.btnClearLogs.addEventListener('click', async () => {
     empty.innerHTML = '<span class="log-time">--:--:--</span><span class="log-msg INFO">No sync activity yet.</span>';
     el.syncLogView.replaceChildren(empty);
 });
+
+if (el.btnClearAllDrawings) {
+    el.btnClearAllDrawings.addEventListener('click', async () => {
+        if (!confirm('Clear all saved drawings across all symbols?')) return;
+        const res = await fetch('/api/drawings', { method: 'DELETE' });
+        if (!res.ok) {
+            console.error('Failed to clear all drawings:', res.status);
+            return;
+        }
+        state.drawingsCache.clear();
+        state.redoCache.clear();
+        renderDrawings();
+        await loadDrawingHistory();
+    });
+}
 
 // --- Init ---
 (async function init() {
@@ -1667,12 +1799,14 @@ el.btnClearLogs.addEventListener('click', async () => {
         })
         .catch(() => {});
     const savedTab = localStorage.getItem('cr_active_tab');
-    const initialTab = (savedTab === 'watchlist' || savedTab === 'screener' || savedTab === 'logs')
+    const initialTab = (savedTab === 'watchlist' || savedTab === 'screener' || savedTab === 'logs' || savedTab === 'drawings')
         ? savedTab
         : 'screener';
     applyTabUi(initialTab);
     if (initialTab === 'logs') {
         loadSyncLogs();
+    } else if (initialTab === 'drawings') {
+        loadDrawingHistory();
     }
 
     const savedSymbol = localStorage.getItem('cr_active_symbol');
@@ -1680,9 +1814,11 @@ el.btnClearLogs.addEventListener('click', async () => {
         state.activeSymbol = savedSymbol;
     }
 
-    await Promise.all([loadWatchlist(), loadScreener()]);
-    if (initialTab !== 'logs') {
+    await Promise.all([loadWatchlist(), loadScreener(), loadDrawingHistory()]);
+    if (initialTab !== 'logs' && initialTab !== 'drawings') {
         switchTab(initialTab);
+    } else if (initialTab === 'drawings' && state.activeSymbol) {
+        openSymbolChart(state.activeSymbol);
     }
     pollSyncStatus();
     setInterval(pollSyncStatus, 2000);

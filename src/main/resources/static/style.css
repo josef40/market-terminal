@@ -552,7 +552,7 @@ button:disabled {
 
 .panel-tabs {
     display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
 }
@@ -560,9 +560,8 @@ button:disabled {
 .tab-btn {
     background: transparent;
     border: none;
-    border-bottom: 2px solid transparent;
     color: var(--text-secondary);
-    padding: 11px 4px;
+    padding: 9px 4px;
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
@@ -570,6 +569,15 @@ button:disabled {
     align-items: center;
     justify-content: center;
     gap: 6px;
+    white-space: nowrap;
+}
+
+.tab-btn:nth-child(odd) {
+    border-right: 1px solid var(--border);
+}
+
+.tab-btn:nth-child(n+3) {
+    border-top: 1px solid var(--border);
 }
 
 .tab-btn:hover {
@@ -578,9 +586,8 @@ button:disabled {
 }
 
 .tab-btn.active {
-    color: var(--text-primary);
-    border-bottom-color: var(--accent);
-    background: rgba(41, 98, 255, 0.08);
+    color: #60a5fa;
+    background: rgba(59, 130, 246, 0.22);
 }
 
 .count-pill {
@@ -769,6 +776,73 @@ button:disabled {
 .log-msg.OK { color: var(--green); }
 .log-msg.WARN { color: var(--gold); }
 .log-msg.ERROR { color: var(--red); }
+
+.drawings-list-view {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.drawing-history-empty {
+    padding: 16px 12px;
+    font-size: 12px;
+    color: var(--text-muted);
+    text-align: center;
+}
+
+.drawing-history-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    border-bottom: 1px solid rgba(38, 43, 56, 0.45);
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.drawing-history-row:hover {
+    background: var(--bg-hover);
+}
+
+.drawing-history-row.selected {
+    background: rgba(41, 98, 255, 0.16);
+}
+
+.drawing-history-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.drawing-history-sym {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.drawing-history-meta {
+    font-size: 10.5px;
+    color: var(--text-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.drawing-history-clear {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-size: 10.5px;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.drawing-history-clear:hover {
+    color: var(--red);
+    border-color: var(--red);
+}
 
 .ticker-row {
     display: flex;

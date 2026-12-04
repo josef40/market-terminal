@@ -130,6 +130,59 @@ public class AppController {
         return ResponseEntity.ok(Map.of("symbol", sym, "saved", true));
     }
 
+    @GetMapping("/drawings")
+    public List<Map<String, Object>> getDrawingHistory() {
+        return chartDrawingRepository.findAllByOrderByUpdatedAtDesc().stream()
+            .map(d -> Map.<String, Object>of(
+                "symbol", d.getSymbol(),
+                "updatedAt", d.getUpdatedAt().toString(),
+                "strokeCount", countTopLevelArrayItems(d.getStrokesJson())
+            ))
+            .toList();
+    }
+
+    @DeleteMapping("/drawings")
+    public ResponseEntity<Map<String, Object>> clearAllDrawings() {
+        chartDrawingRepository.deleteAllInBatch();
+        return ResponseEntity.ok(Map.of("cleared", true));
+    }
+
+    @DeleteMapping("/drawings/{symbol}")
+    public ResponseEntity<Map<String, Object>> clearSymbolDrawings(@PathVariable String symbol) {
+        String sym = symbol.trim().toUpperCase(Locale.ROOT);
+        chartDrawingRepository.deleteById(sym);
+        return ResponseEntity.ok(Map.of("symbol", sym, "cleared", true));
+    }
+
+    private static int countTopLevelArrayItems(String json) {
+        if (json == null || json.isBlank()) return 0;
+        int depth = 0;
+        int count = 0;
+        boolean inString = false;
+        boolean escaped = false;
+        for (int i = 0; i < json.length(); i++) {
+            char c = json.charAt(i);
+            if (escaped) {
+                escaped = false;
+                continue;
+            }
+            if (inString) {
+                if (c == '\\') escaped = true;
+                else if (c == '"') inString = false;
+                continue;
+            }
+            if (c == '"') {
+                inString = true;
+            } else if (c == '[') {
+                if (depth == 1) count++;
+                depth++;
+            } else if (c == ']') {
+                depth--;
+            }
+        }
+        return count;
+    }
+
     @GetMapping("/watchlist")
     public List<ScreenerRow> getWatchlist() {
         return screenerService.getWatchlistRows();

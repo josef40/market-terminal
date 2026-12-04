@@ -8,10 +8,10 @@
     <title>Market Terminal</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="icon" href="favicon.png" type="image/png">
-    <link rel="stylesheet" href="style.css?v=24">
+    <link rel="stylesheet" href="style.css?v=25">
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
         defer></script>
-    <script src="script.js?v=37" defer></script>
+    <script src="script.js?v=38" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -113,6 +113,9 @@
                 <button id="tab-logs" class="tab-btn" data-tab="logs">
                     Sync Log
                 </button>
+                <button id="tab-drawings" class="tab-btn" data-tab="drawings">
+                    Drawing History <span id="drawings-count" class="count-pill">0</span>
+                </button>
             </div>
 
             <!-- Compact Read-Only Screener Filters -->
@@ -151,6 +154,14 @@
                     <button id="btn-clear-logs" class="btn-secondary btn-xs">Clear</button>
                 </div>
                 <div id="sync-log-view" class="sync-log-view"></div>
+            </div>
+
+            <div id="drawings-pane" class="sync-log-pane hidden">
+                <div class="sync-log-toolbar">
+                    <span>Drawing History</span>
+                    <button id="btn-clear-all-drawings" class="btn-secondary btn-xs">Clear All</button>
+                </div>
+                <div id="drawings-list-view" class="drawings-list-view"></div>
             </div>
 
             <footer class="panel-footer">
