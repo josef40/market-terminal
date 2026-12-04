@@ -84,7 +84,7 @@ public class AppController {
         Ticker ticker = tickerRepository.findById(sym).orElse(null);
         boolean inWatchlist = watchlistRepository.existsById(sym);
 
-        List<HourlyBar> descBars = hourlyBarRepository.findBySymbolOrderByBarTimeDesc(sym, PageRequest.of(0, 300));
+        List<HourlyBar> descBars = hourlyBarRepository.findBySymbolOrderByBarTimeDesc(sym, PageRequest.of(0, 4000));
         Collections.reverse(descBars);
 
         List<HourlyBarDto> bars = descBars.stream()

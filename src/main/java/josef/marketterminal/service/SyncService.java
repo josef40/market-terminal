@@ -749,7 +749,7 @@ public class SyncService {
         Ticker ticker = tickerRepository.findById(symbol).orElse(null);
 
         LocalDate fromDate = (forceFull || ticker == null || ticker.getLastHourlySyncDate() == null)
-                ? targetDate.minusDays(70)
+                ? targetDate.minusDays(730)
                 : ticker.getLastHourlySyncDate().minusDays(2);
 
         HourlyAggsResponse aggs = massiveClient.fetch30MinBars(symbol, fromDate, targetDate);
@@ -936,7 +936,7 @@ public class SyncService {
 
     private void pruneOldHourlyBars(String symbol) {
         List<Long> times = jdbcTemplate.queryForList(
-                "SELECT bar_time FROM hourly_bar WHERE symbol = ? ORDER BY bar_time DESC OFFSET 300 LIMIT 1",
+                "SELECT bar_time FROM hourly_bar WHERE symbol = ? ORDER BY bar_time DESC OFFSET 4000 LIMIT 1",
                 Long.class,
                 symbol);
         if (!times.isEmpty()) {
