@@ -94,17 +94,26 @@ public class MassiveClient {
     }
 
     public HourlyAggsResponse fetch30MinBars(String symbol, LocalDate from, LocalDate to) {
-        String url = String.format(
-            "%s/v2/aggs/ticker/%s/range/30/minute/%s/%s?adjusted=true&sort=asc&limit=50000&apiKey=%s",
-            baseUrl, symbol, from, to, apiKey
-        );
-        return getWithRateLimit(url, HourlyAggsResponse.class);
+        return fetchAggBars(symbol, 30, "minute", from, to, "asc");
     }
 
     public HourlyAggsResponse fetchDailyBars(String symbol, LocalDate from, LocalDate to) {
+        return fetchAggBars(symbol, 1, "day", from, to, "asc");
+    }
+
+    public HourlyAggsResponse fetch15MinBars(String symbol, LocalDate from, LocalDate to) {
+        return fetchAggBars(symbol, 15, "minute", from, to, "desc");
+    }
+
+    public HourlyAggsResponse fetch1MinBars(String symbol, LocalDate from, LocalDate to) {
+        return fetchAggBars(symbol, 1, "minute", from, to, "desc");
+    }
+
+    private HourlyAggsResponse fetchAggBars(
+            String symbol, int multiplier, String timespan, LocalDate from, LocalDate to, String sort) {
         String url = String.format(
-            "%s/v2/aggs/ticker/%s/range/1/day/%s/%s?adjusted=true&sort=asc&limit=50000&apiKey=%s",
-            baseUrl, symbol, from, to, apiKey
+            "%s/v2/aggs/ticker/%s/range/%d/%s/%s/%s?adjusted=true&sort=%s&limit=50000&apiKey=%s",
+            baseUrl, symbol, multiplier, timespan, from, to, sort, apiKey
         );
         return getWithRateLimit(url, HourlyAggsResponse.class);
     }

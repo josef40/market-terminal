@@ -12,9 +12,11 @@ const state = {
     activeSymbol: null,
     screenerSymbol: null,
     watchlistSymbol: null,
-    timeframe: localStorage.getItem('cr_timeframe') === 'D' ? 'D' : 'H',
+    timeframe: ['D', 'H', '15m', '1m'].includes(localStorage.getItem('cr_timeframe')) ? localStorage.getItem('cr_timeframe') : 'H',
     chartCache: new Map(), // symbol -> ChartResponse (Hourly)
     dailyChartCache: new Map(), // symbol -> ChartResponse (Daily)
+    chart15mCache: new Map(), // symbol -> ChartResponse (15m)
+    chart1mCache: new Map(), // symbol -> ChartResponse (1m)
     drawingsCache: new Map(), // symbol -> [[{ l, p, t }, ...], ...]
     redoCache: new Map(), // symbol -> [[{ l, p }, ...], ...]
     activeFetchController: null,
@@ -29,6 +31,8 @@ const el = {
     hdrDataHint: document.querySelector('.hdr-data-hint'),
     btnTfDaily: document.getElementById('btn-tf-daily'),
     btnTfHourly: document.getElementById('btn-tf-hourly'),
+    btnTf15m: document.getElementById('btn-tf-15m'),
+    btnTf1m: document.getElementById('btn-tf-1m'),
     hoverTimePill: document.getElementById('hover-time-pill'),
 
     tabWatchlist: document.getElementById('tab-watchlist'),
@@ -819,12 +823,30 @@ async function loadWatchlist(refreshActive = false) {
     }
 }
 
+function getCacheForTimeframe(tf) {
+    if (tf === 'D') return state.dailyChartCache;
+    if (tf === '15m') return state.chart15mCache;
+    if (tf === '1m') return state.chart1mCache;
+    return state.chartCache;
+}
+
+function getFetchEndpoint(symbol, tf) {
+    const enc = encodeURIComponent(symbol);
+    if (tf === 'D') return `/api/charts/${enc}/daily/fetch`;
+    if (tf === '15m') return `/api/charts/${enc}/15m/fetch`;
+    if (tf === '1m') return `/api/charts/${enc}/1m/fetch`;
+    return `/api/charts/${enc}/fetch`;
+}
+
 async function fetchChartData(symbol, signal) {
-    if (state.timeframe === 'D') {
-        if (state.dailyChartCache.has(symbol)) {
-            return state.dailyChartCache.get(symbol);
-        }
-        const updateDailyWaitText = () => {
+    const tf = state.timeframe;
+    const cache = getCacheForTimeframe(tf);
+    if (cache.has(symbol)) {
+        return cache.get(symbol);
+    }
+
+    if (tf !== 'H') {
+        const updateTfWaitText = () => {
             const waitMs = lastSyncStatus?.nextCallAtEpochMs ? (lastSyncStatus.nextCallAtEpochMs - Date.now()) : 0;
             if (waitMs > 500) {
                 setHeaderFetchStatus(`Fetching ${symbol} (${Math.ceil(waitMs / 1000)}s)...`, 'fetching');
@@ -832,20 +854,20 @@ async function fetchChartData(symbol, signal) {
                 setHeaderFetchStatus(`Fetching ${symbol}...`, 'fetching');
             }
         };
-        updateDailyWaitText();
+        updateTfWaitText();
         stopFetchWaitTimer();
-        fetchWaitTimer = setInterval(updateDailyWaitText, 500);
+        fetchWaitTimer = setInterval(updateTfWaitText, 500);
         try {
-            const res = await fetch(`/api/charts/${encodeURIComponent(symbol)}/daily/fetch`, {
+            const res = await fetch(getFetchEndpoint(symbol, tf), {
                 method: 'POST',
                 signal,
             });
             stopFetchWaitTimer();
-            if (!res.ok) throw new Error('Daily chart fetch failed');
+            if (!res.ok) throw new Error(`${tf} chart fetch failed`);
             const source = res.headers.get('X-Fetch-Source') || 'API';
             const data = await res.json();
             if (data.bars && data.bars.length > 0) {
-                state.dailyChartCache.set(symbol, data);
+                cache.set(symbol, data);
             }
             setHeaderFetchStatus('');
             if (source === 'API') {
@@ -863,14 +885,11 @@ async function fetchChartData(symbol, signal) {
         }
     }
 
-    if (state.chartCache.has(symbol)) {
-        return state.chartCache.get(symbol);
-    }
     const res = await fetch(`/api/charts/${encodeURIComponent(symbol)}`, { signal });
     if (!res.ok) throw new Error('Chart fetch failed');
     const data = await res.json();
     if (data.bars && data.bars.length > 0) {
-        state.chartCache.set(symbol, data);
+        cache.set(symbol, data);
     }
     return data;
 }
@@ -1598,31 +1617,35 @@ function openSymbolSearch() {
 function applyTimeframeUi(tf) {
     if (el.btnTfDaily) el.btnTfDaily.classList.toggle('active', tf === 'D');
     if (el.btnTfHourly) el.btnTfHourly.classList.toggle('active', tf === 'H');
+    if (el.btnTf15m) el.btnTf15m.classList.toggle('active', tf === '15m');
+    if (el.btnTf1m) el.btnTf1m.classList.toggle('active', tf === '1m');
     updateTimeframeFetchedIndicators();
 }
 
 function updateTimeframeFetchedIndicators() {
     const sym = state.activeSymbol;
-    let hasDaily = false;
-    let hasHourly = false;
-    if (sym) {
-        const d = state.dailyChartCache.get(sym);
-        hasDaily = Boolean(d && d.bars && d.bars.length > 0);
-        const h = state.chartCache.get(sym);
-        if (h && h.bars && h.bars.length > 0) {
-            hasHourly = true;
-        } else {
-            const row = state.screenerRows.find(r => r.symbol === sym)
-                || state.watchlistRows.find(r => r.symbol === sym);
-            hasHourly = Boolean(row && row.hasHourlyBars);
-        }
+    const hasBars = (cache) => {
+        if (!sym) return false;
+        const entry = cache.get(sym);
+        return Boolean(entry && entry.bars && entry.bars.length > 0);
+    };
+    const hasDaily = hasBars(state.dailyChartCache);
+    const has15m = hasBars(state.chart15mCache);
+    const has1m = hasBars(state.chart1mCache);
+    let hasHourly = hasBars(state.chartCache);
+    if (!hasHourly && sym) {
+        const row = state.screenerRows.find(r => r.symbol === sym)
+            || state.watchlistRows.find(r => r.symbol === sym);
+        hasHourly = Boolean(row && row.hasHourlyBars);
     }
     if (el.btnTfDaily) el.btnTfDaily.classList.toggle('fetched', hasDaily);
     if (el.btnTfHourly) el.btnTfHourly.classList.toggle('fetched', hasHourly);
+    if (el.btnTf15m) el.btnTf15m.classList.toggle('fetched', has15m);
+    if (el.btnTf1m) el.btnTf1m.classList.toggle('fetched', has1m);
 }
 
 async function setTimeframe(tf) {
-    if (tf !== 'D' && tf !== 'H') return;
+    if (!['D', 'H', '15m', '1m'].includes(tf)) return;
     if (state.timeframe === tf) return;
     state.timeframe = tf;
     localStorage.setItem('cr_timeframe', tf);
@@ -1639,6 +1662,8 @@ async function setTimeframe(tf) {
 
 if (el.btnTfDaily) el.btnTfDaily.addEventListener('click', () => setTimeframe('D'));
 if (el.btnTfHourly) el.btnTfHourly.addEventListener('click', () => setTimeframe('H'));
+if (el.btnTf15m) el.btnTf15m.addEventListener('click', () => setTimeframe('15m'));
+if (el.btnTf1m) el.btnTf1m.addEventListener('click', () => setTimeframe('1m'));
 
 async function loadCustomSymbol(symbol) {
     if (!symbol) return;
@@ -1658,7 +1683,7 @@ async function loadCustomSymbol(symbol) {
     const controller = new AbortController();
     state.activeFetchController = controller;
 
-    const cache = state.timeframe === 'D' ? state.dailyChartCache : state.chartCache;
+    const cache = getCacheForTimeframe(state.timeframe);
     if (cache.has(symbol)) {
         const cached = cache.get(symbol);
         const prevRow = el.tickerList.querySelector('.ticker-row.selected');
@@ -1689,9 +1714,7 @@ async function loadCustomSymbol(symbol) {
     fetchWaitTimer = setInterval(updateWaitText, 500);
 
     try {
-        const endpoint = state.timeframe === 'D'
-            ? `/api/charts/${encodeURIComponent(symbol)}/daily/fetch`
-            : `/api/charts/${encodeURIComponent(symbol)}/fetch`;
+        const endpoint = getFetchEndpoint(symbol, state.timeframe);
         const res = await fetch(endpoint, {
             method: 'POST',
             signal: controller.signal,

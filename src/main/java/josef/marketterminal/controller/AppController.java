@@ -115,6 +115,24 @@ public class AppController {
     public ResponseEntity<ChartResponse> fetchDailyChartOnDemand(@PathVariable String symbol) {
         String sym = symbol.trim().toUpperCase(Locale.ROOT);
         SyncService.DailyFetchResult result = syncService.fetchDailyChartForSymbolNow(sym);
+        return buildOnDemandResponse(sym, result);
+    }
+
+    @PostMapping("/charts/{symbol}/15m/fetch")
+    public ResponseEntity<ChartResponse> fetch15mChartOnDemand(@PathVariable String symbol) {
+        String sym = symbol.trim().toUpperCase(Locale.ROOT);
+        SyncService.DailyFetchResult result = syncService.fetchIntradayChartForSymbolNow(sym, 15);
+        return buildOnDemandResponse(sym, result);
+    }
+
+    @PostMapping("/charts/{symbol}/1m/fetch")
+    public ResponseEntity<ChartResponse> fetch1mChartOnDemand(@PathVariable String symbol) {
+        String sym = symbol.trim().toUpperCase(Locale.ROOT);
+        SyncService.DailyFetchResult result = syncService.fetchIntradayChartForSymbolNow(sym, 1);
+        return buildOnDemandResponse(sym, result);
+    }
+
+    private ResponseEntity<ChartResponse> buildOnDemandResponse(String sym, SyncService.DailyFetchResult result) {
         Ticker ticker = tickerRepository.findById(sym).orElse(null);
         boolean inWatchlist = watchlistRepository.existsById(sym);
         ChartResponse body = new ChartResponse(

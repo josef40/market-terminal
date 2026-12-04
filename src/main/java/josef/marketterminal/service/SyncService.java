@@ -35,6 +35,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -549,8 +550,48 @@ public class SyncService {
     }
 
     private final ConcurrentHashMap<String, CachedDailyBars> dailyChartCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, CachedDailyBars> chart15mCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, CachedDailyBars> chart1mCache = new ConcurrentHashMap<>();
 
     public record DailyFetchResult(String source, List<HourlyBarDto> bars) {
+    }
+
+    public DailyFetchResult fetchIntradayChartForSymbolNow(String symbol, int minutes) {
+        if (tickerRepository.count() > 0 && !tickerRepository.existsById(symbol)) {
+            return new DailyFetchResult("UNKNOWN", List.of());
+        }
+        LocalDate latestCompleted = previousTradingDay(LocalDate.now(ET_ZONE));
+        ConcurrentHashMap<String, CachedDailyBars> cache = (minutes == 15) ? chart15mCache : chart1mCache;
+        CachedDailyBars cached = cache.get(symbol);
+        if (cached != null && !cached.asOfDate().isBefore(latestCompleted)) {
+            return new DailyFetchResult("DB", cached.bars());
+        }
+        if (!massiveClient.isConfigured()) {
+            return new DailyFetchResult("DB", List.of());
+        }
+        LocalDate fromDate = latestCompleted.minusDays(minutes == 15 ? 180 : 14);
+        HourlyAggsResponse aggs = (minutes == 15)
+                ? massiveClient.fetch15MinBars(symbol, fromDate, latestCompleted)
+                : massiveClient.fetch1MinBars(symbol, fromDate, latestCompleted);
+
+        List<HourlyBarDto> bars = (aggs != null && aggs.results() != null)
+                ? aggs.results().stream()
+                    .filter(r -> r != null && r.t() > 0 && isRthBar(r.t()))
+                    .sorted(Comparator.comparingLong(HourlyAggBar::t))
+                    .map(r -> new HourlyBarDto(r.t() / 1000L, r.o(), r.h(), r.l(), r.c(), r.v()))
+                    .toList()
+                : List.of();
+        if (!bars.isEmpty()) {
+            cache.put(symbol, new CachedDailyBars(latestCompleted, bars));
+        }
+        return new DailyFetchResult("API", bars);
+    }
+
+    private boolean isRthBar(long epochMs) {
+        ZonedDateTime et = Instant.ofEpochMilli(epochMs).atZone(ET_ZONE);
+        int minuteOfDay = et.getHour() * 60 + et.getMinute();
+        int closeMinute = isEarlyClose(et.toLocalDate()) ? (13 * 60) : (16 * 60);
+        return minuteOfDay >= (9 * 60 + 30) && minuteOfDay < closeMinute;
     }
 
     public DailyFetchResult fetchDailyChartForSymbolNow(String symbol) {
