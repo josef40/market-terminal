@@ -138,7 +138,7 @@ function resetChartView() {
     candleSeries.priceScale().applyOptions({ autoScale: true });
     chart.timeScale().scrollToPosition(12, false);
     if (el.btnChartReset) {
-        el.btnChartReset.classList.add('hidden');
+        el.btnChartReset.disabled = true;
     }
     requestAnimationFrame(() => {
         ignoreRangeChange = false;
@@ -151,21 +151,21 @@ if (el.btnChartReset) {
 
 chart.timeScale().subscribeVisibleLogicalRangeChange(() => {
     if (!ignoreRangeChange && hasChartData && state.activeSymbol && el.btnChartReset) {
-        el.btnChartReset.classList.remove('hidden');
+        el.btnChartReset.disabled = false;
     }
     renderDrawings();
 });
 
 const resizeObserver = new ResizeObserver(() => {
-    const wasHidden = el.btnChartReset ? el.btnChartReset.classList.contains('hidden') : true;
-    if (wasHidden) ignoreRangeChange = true;
+    const wasAtDefault = el.btnChartReset ? el.btnChartReset.disabled : true;
+    if (wasAtDefault) ignoreRangeChange = true;
     chart.applyOptions({
         width: el.chartContainer.clientWidth,
         height: el.chartContainer.clientHeight,
     });
     resizeDrawCanvas();
     renderDrawings();
-    if (wasHidden) {
+    if (wasAtDefault) {
         requestAnimationFrame(() => {
             ignoreRangeChange = false;
         });
@@ -1231,7 +1231,7 @@ function clearChart() {
     updateHeader(null);
     ignoreRangeChange = true;
     candleSeries.setData([]);
-    if (el.btnChartReset) el.btnChartReset.classList.add('hidden');
+    if (el.btnChartReset) el.btnChartReset.disabled = true;
     requestAnimationFrame(() => {
         ignoreRangeChange = false;
     });
@@ -1247,7 +1247,7 @@ function renderChart(row, data) {
         hasChartData = false;
         ignoreRangeChange = true;
         candleSeries.setData([]);
-        if (el.btnChartReset) el.btnChartReset.classList.add('hidden');
+        if (el.btnChartReset) el.btnChartReset.disabled = true;
         requestAnimationFrame(() => {
             ignoreRangeChange = false;
         });
