@@ -103,7 +103,7 @@ const chart = LightweightCharts.createChart(el.chartContainer, {
     timeScale: {
         visible: true,
         borderVisible: false,
-        minimumHeight: 30,
+        minimumHeight: 28,
         timeVisible: false,
         secondsVisible: false,
         rightOffset: 10,
@@ -178,10 +178,19 @@ if (el.btnChartReset) {
     el.btnChartReset.addEventListener('click', resetChartView);
 }
 
+const chartOverlayRight = document.querySelector('.chart-overlay-right');
+
+function syncOverlayRightOffset() {
+    if (!chartOverlayRight) return;
+    const priceScaleWidth = chart.priceScale('right').width() || 0;
+    chartOverlayRight.style.right = `${priceScaleWidth + 10}px`;
+}
+
 chart.timeScale().subscribeVisibleLogicalRangeChange(() => {
     if (!ignoreRangeChange && hasChartData && state.activeSymbol && el.btnChartReset) {
         el.btnChartReset.disabled = false;
     }
+    syncOverlayRightOffset();
     renderDrawings();
 });
 
@@ -1316,6 +1325,7 @@ function renderChart(row, data) {
         close: b.close,
     })));
     resetChartView();
+    requestAnimationFrame(syncOverlayRightOffset);
     loadDrawings(row.symbol);
 }
 

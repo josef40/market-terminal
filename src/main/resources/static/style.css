@@ -53,7 +53,7 @@ body {
 
 .app-version {
     position: absolute;
-    bottom: 38px;
+    bottom: 36px;
     left: 12px;
     z-index: 10;
     pointer-events: none;
@@ -72,7 +72,7 @@ body {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 6px;
+    gap: 20px;
     pointer-events: none;
 }
 
@@ -93,14 +93,10 @@ body {
 .chart-overlay-right {
     position: absolute;
     top: 10px;
-    right: 10px;
+    right: 64px;
     max-width: calc(100% - 140px);
     z-index: 10;
-    background: rgba(19, 23, 34, 0.78);
-    border: 1px solid rgba(38, 43, 56, 0.85);
-    backdrop-filter: blur(6px);
-    padding: 4px 8px;
-    border-radius: 6px;
+    padding: 0;
 }
 
 .hdr-symbol {
@@ -342,7 +338,7 @@ button:disabled {
     position: absolute;
     left: 0;
     right: 0;
-    bottom: 29px;
+    bottom: 27px;
     height: 1px;
     background: var(--border);
     pointer-events: none;
@@ -374,11 +370,7 @@ button:disabled {
     flex-direction: column;
     align-items: center;
     gap: 4px;
-    background: rgba(19, 23, 34, 0.78);
-    border: 1px solid rgba(38, 43, 56, 0.85);
-    backdrop-filter: blur(6px);
-    padding: 4px;
-    border-radius: 6px;
+    padding: 0;
 }
 
 .btn-draw-tool {
@@ -1127,7 +1119,7 @@ button:disabled {
 }
 
 .panel-footer {
-    height: 30px;
+    height: 28px;
     padding: 0 12px;
     border-top: 1px solid var(--border);
     display: flex;
