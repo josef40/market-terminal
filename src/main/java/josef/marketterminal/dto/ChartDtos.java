@@ -67,7 +67,10 @@ public final class ChartDtos {
         boolean dailyUpToDate,
         LocalDate nextTradeDate,
         long nextFetchUnlockEpochMs,
-        boolean autoSyncEnabled
+        boolean autoSyncEnabled,
+        int callsInLastMinute,
+        int maxCallsPerMinute,
+        long nextSlotFreeEpochMs
     ) {
     }
 

@@ -44,7 +44,11 @@
 
                 <div class="chart-top-left">
                     <div class="chart-overlay-left">
-                        <span id="hdr-symbol" class="hdr-symbol">—</span>
+                        <span id="hdr-symbol" class="hdr-symbol" title="Click to enter ticker">—</span>
+                        <input id="hdr-symbol-input" class="hdr-symbol-input hidden" type="text" maxlength="12"
+                            autocomplete="off" spellcheck="false" aria-label="Enter ticker symbol" />
+                        <span id="hdr-fetch-status" class="hdr-fetch-status hidden"></span>
+                        <span class="hdr-data-hint" title="Ticker lookup checks your latest Sync Data list">Uses Sync Data list</span>
                     </div>
 
                     <div class="chart-draw-toolbar">

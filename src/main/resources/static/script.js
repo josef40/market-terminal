@@ -22,6 +22,8 @@ const el = {
     chartContainer: document.getElementById('chart-container'),
 
     hdrSymbol: document.getElementById('hdr-symbol'),
+    hdrSymbolInput: document.getElementById('hdr-symbol-input'),
+    hdrFetchStatus: document.getElementById('hdr-fetch-status'),
     hoverTimePill: document.getElementById('hover-time-pill'),
 
     tabWatchlist: document.getElementById('tab-watchlist'),
@@ -654,8 +656,19 @@ function formatPct(val) {
 
 function syncListSelection(rows, refreshActive) {
     if (rows.length === 0) {
+        if (!state.activeSymbol || refreshActive) {
+            renderList();
+            clearChart();
+        } else {
+            state.selectedIndex = -1;
+            renderList();
+        }
+        return;
+    }
+    if (state.activeSymbol && !refreshActive) {
+        const activeIdx = rows.findIndex(r => r.symbol === state.activeSymbol);
+        state.selectedIndex = activeIdx;
         renderList();
-        clearChart();
         return;
     }
     const tabSymbol = state.activeTab === 'watchlist' ? state.watchlistSymbol : state.screenerSymbol;
@@ -1340,8 +1353,208 @@ function updateNavPosition() {
         : '0 / 0';
 }
 
+let fetchStatusClearTimer = null;
+let fetchWaitTimer = null;
+let hasHeaderFetchOverride = false;
+
+function renderHeaderCallTimer() {
+    if (hasHeaderFetchOverride || !el.hdrFetchStatus) return;
+    const s = lastSyncStatus;
+    if (!s) {
+        el.hdrFetchStatus.classList.add('hidden');
+        return;
+    }
+    const max = s.maxCallsPerMinute || 5;
+    const used = Math.min(max, s.callsInLastMinute || 0);
+    const left = Math.max(0, max - used);
+    const refreshSec = (s.nextSlotFreeEpochMs && s.nextSlotFreeEpochMs > Date.now())
+        ? Math.ceil((s.nextSlotFreeEpochMs - Date.now()) / 1000)
+        : 0;
+    el.hdrFetchStatus.textContent = (left < max && refreshSec > 0)
+        ? `${left}/${max} · ${refreshSec}s`
+        : `${max}/${max} calls`;
+    el.hdrFetchStatus.className = `hdr-fetch-status${left < max && refreshSec > 0 ? ' fetching' : ' ok'}`;
+}
+
+function setHeaderFetchStatus(text, type = '', autoClearMs = 0) {
+    if (fetchStatusClearTimer) {
+        clearTimeout(fetchStatusClearTimer);
+        fetchStatusClearTimer = null;
+    }
+    if (!el.hdrFetchStatus) return;
+    if (!text) {
+        hasHeaderFetchOverride = false;
+        renderHeaderCallTimer();
+        return;
+    }
+    hasHeaderFetchOverride = true;
+    el.hdrFetchStatus.textContent = text;
+    el.hdrFetchStatus.className = `hdr-fetch-status${type ? ` ${type}` : ''}`;
+    if (autoClearMs > 0) {
+        fetchStatusClearTimer = setTimeout(() => {
+            setHeaderFetchStatus('');
+        }, autoClearMs);
+    }
+}
+
+function stopFetchWaitTimer() {
+    if (fetchWaitTimer) {
+        clearInterval(fetchWaitTimer);
+        fetchWaitTimer = null;
+    }
+}
+
 function updateHeader(row) {
     el.hdrSymbol.textContent = row ? row.symbol : '—';
+}
+
+function closeSymbolSearch() {
+    if (!el.hdrSymbolInput) return;
+    el.hdrSymbolInput.classList.add('hidden');
+    el.hdrSymbol.classList.remove('hidden');
+}
+
+const symbolMeasureCtx = document.createElement('canvas').getContext('2d');
+
+function syncSymbolInputWidth() {
+    if (!el.hdrSymbolInput) return;
+    const text = (el.hdrSymbolInput.value || '').toUpperCase() || 'AA';
+    symbolMeasureCtx.font = '700 28px Inter, sans-serif';
+    const textW = symbolMeasureCtx.measureText(text).width;
+    const trackingW = Math.max(0, text.length - 1) * (28 * 0.06);
+    el.hdrSymbolInput.style.width = `${Math.ceil(textW + trackingW + 6)}px`;
+}
+
+function openSymbolSearch() {
+    if (!el.hdrSymbolInput) return;
+    el.hdrSymbol.classList.add('hidden');
+    el.hdrSymbolInput.classList.remove('hidden');
+    el.hdrSymbolInput.value = state.activeSymbol || '';
+    syncSymbolInputWidth();
+    el.hdrSymbolInput.focus();
+    el.hdrSymbolInput.select();
+}
+
+async function loadCustomSymbol(symbol) {
+    if (!symbol) return;
+    const activeIdx = getActiveRows().findIndex(r => r.symbol === symbol);
+    if (activeIdx >= 0) {
+        setHeaderFetchStatus('');
+        selectIndex(activeIdx);
+        return;
+    }
+
+    const prevSymbol = state.activeSymbol;
+    const prevSelectedIndex = state.selectedIndex;
+
+    if (state.activeFetchController) {
+        state.activeFetchController.abort();
+    }
+    const controller = new AbortController();
+    state.activeFetchController = controller;
+
+    if (state.chartCache.has(symbol)) {
+        const cached = state.chartCache.get(symbol);
+        const prevRow = el.tickerList.querySelector('.ticker-row.selected');
+        if (prevRow) prevRow.classList.remove('selected');
+        state.selectedIndex = -1;
+        state.activeSymbol = symbol;
+        localStorage.setItem('cr_active_symbol', symbol);
+        updateNavPosition();
+        updateHeader({ symbol });
+        state.chartCache.set(symbol, cached);
+        renderChart({ symbol }, cached);
+        setHeaderFetchStatus('');
+        return;
+    }
+
+    el.hdrSymbol.classList.add('loading');
+    const updateWaitText = () => {
+        const waitMs = lastSyncStatus?.nextCallAtEpochMs ? (lastSyncStatus.nextCallAtEpochMs - Date.now()) : 0;
+        if (waitMs > 500) {
+            const secs = Math.ceil(waitMs / 1000);
+            setHeaderFetchStatus(`Fetching ${symbol} (${secs}s)...`, 'fetching');
+        } else {
+            setHeaderFetchStatus(`Fetching ${symbol}...`, 'fetching');
+        }
+    };
+    updateWaitText();
+    stopFetchWaitTimer();
+    fetchWaitTimer = setInterval(updateWaitText, 500);
+
+    try {
+        const res = await fetch(`/api/charts/${encodeURIComponent(symbol)}/fetch`, {
+            method: 'POST',
+            signal: controller.signal,
+        });
+        stopFetchWaitTimer();
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+        }
+        const source = res.headers.get('X-Fetch-Source') || 'API';
+        const data = await res.json();
+        if (!data.bars || data.bars.length === 0) {
+            const msg = source === 'UNKNOWN' ? `Unknown ticker: ${symbol} (run Sync Data if new)` : `No data for ${symbol}`;
+            setHeaderFetchStatus(msg, 'error');
+            if (!prevSymbol) {
+                state.activeSymbol = symbol;
+                updateHeader({ symbol });
+                renderChart({ symbol }, { bars: [] });
+            } else {
+                state.activeSymbol = prevSymbol;
+                state.selectedIndex = prevSelectedIndex;
+            }
+            return;
+        }
+
+        const prevRow = el.tickerList.querySelector('.ticker-row.selected');
+        if (prevRow) prevRow.classList.remove('selected');
+        state.selectedIndex = -1;
+        state.activeSymbol = symbol;
+        localStorage.setItem('cr_active_symbol', symbol);
+        updateNavPosition();
+        updateHeader({ symbol });
+        state.chartCache.set(symbol, data);
+        renderChart({ symbol }, data);
+        setHeaderFetchStatus('');
+        pollSyncStatus();
+    } catch (err) {
+        stopFetchWaitTimer();
+        if (err.name !== 'AbortError') {
+            console.error(err);
+            setHeaderFetchStatus(`Failed to fetch ${symbol}: ${err.message}`, 'error');
+        }
+    } finally {
+        stopFetchWaitTimer();
+        el.hdrSymbol.classList.remove('loading');
+    }
+}
+
+if (el.hdrSymbol) {
+    el.hdrSymbol.addEventListener('click', (e) => {
+        if (e.button !== 0) return;
+        openSymbolSearch();
+    });
+}
+
+if (el.hdrSymbolInput) {
+    el.hdrSymbolInput.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            const sym = el.hdrSymbolInput.value.trim().toUpperCase().replace(/[^A-Z0-9.\-]/g, '');
+            closeSymbolSearch();
+            if (sym) {
+                loadCustomSymbol(sym);
+            }
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            closeSymbolSearch();
+        }
+    });
+
+    el.hdrSymbolInput.addEventListener('input', syncSymbolInputWidth);
+    el.hdrSymbolInput.addEventListener('blur', closeSymbolSearch);
 }
 
 function setSmaMetric(node, pct) {
@@ -1357,6 +1570,7 @@ function setSmaMetric(node, pct) {
 async function selectIndex(index) {
     const rows = getActiveRows();
     if (index < 0 || index >= rows.length) return;
+    setHeaderFetchStatus('');
 
     const prevRow = el.tickerList.querySelector('.ticker-row.selected');
     if (prevRow) prevRow.classList.remove('selected');
@@ -1544,6 +1758,14 @@ function switchTab(tab) {
     }
 
     const rows = getActiveRows();
+    if (state.activeSymbol) {
+        const matchIdx = rows.findIndex(r => r.symbol === state.activeSymbol);
+        state.selectedIndex = matchIdx;
+        renderList();
+        updateNavPosition();
+        return;
+    }
+
     const tabSymbol = tab === 'watchlist' ? state.watchlistSymbol : state.screenerSymbol;
     const matchIdx = tabSymbol ? rows.findIndex(r => r.symbol === tabSymbol) : -1;
     state.selectedIndex = matchIdx >= 0 ? matchIdx : (rows.length > 0 ? 0 : -1);
@@ -1703,6 +1925,7 @@ function formatDuration(totalSec) {
 }
 
 function renderSyncStatusText() {
+    renderHeaderCallTimer();
     const s = lastSyncStatus;
     if (!s) return;
     el.syncStatusText.classList.remove('running', 'partial', 'complete', 'error', 'warn');
@@ -2114,7 +2337,15 @@ if (el.btnClearAllDrawings) {
     await Promise.all([loadWatchlist(), loadScreener(), loadDrawingHistory(), loadSyncLogs()]);
     if (initialTab !== 'logs' && initialTab !== 'drawings') {
         switchTab(initialTab);
-    } else if (initialTab === 'drawings' && state.activeSymbol) {
+        if (state.activeSymbol) {
+            const idx = getActiveRows().findIndex(r => r.symbol === state.activeSymbol);
+            if (idx >= 0) {
+                selectIndex(idx);
+            } else {
+                openSymbolChart(state.activeSymbol);
+            }
+        }
+    } else if (state.activeSymbol) {
         openSymbolChart(state.activeSymbol);
     }
     pollSyncStatus();

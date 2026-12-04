@@ -159,7 +159,7 @@ public class SyncService {
                 total,
                 latest,
                 tickerRepository.count(),
-                running.get() ? massiveClient.getNextAllowedCallEpochMs() : 0L,
+                massiveClient.getNextSlotEpochMs(),
                 dailyDays,
                 20,
                 hourlyFetched,
@@ -169,7 +169,10 @@ public class SyncService {
                 dailyUpToDate,
                 nextDate,
                 nextUnlockMs,
-                autoSync);
+                autoSync,
+                massiveClient.getCallsInLastMinute(),
+                massiveClient.getMaxCallsPerMinute(),
+                massiveClient.getNextSlotFreeEpochMs());
     }
 
     public void requestStop() {
@@ -540,13 +543,24 @@ public class SyncService {
         return false;
     }
 
-    public void fetchHourlyForSymbolNow(String symbol) {
+    public String fetchHourlyForSymbolNow(String symbol) {
+        if (tickerRepository.count() > 0 && !tickerRepository.existsById(symbol)) {
+            return "UNKNOWN";
+        }
         if (!massiveClient.isConfigured()) {
-            return;
+            return "DB";
         }
         LocalDate todayEt = LocalDate.now(ET_ZONE);
         LocalDate latestCompleted = previousTradingDay(todayEt);
+        Long maxBarTime = hourlyBarRepository.findMaxBarTimeBySymbol(symbol);
+        if (maxBarTime != null) {
+            LocalDate latestBarDate = Instant.ofEpochSecond(maxBarTime).atZone(ET_ZONE).toLocalDate();
+            if (!latestBarDate.isBefore(latestCompleted)) {
+                return "DB";
+            }
+        }
         syncSingleTickerHourlyAndDetails(symbol, latestCompleted, true);
+        return "API";
     }
 
     private void runDailySyncInternal() {

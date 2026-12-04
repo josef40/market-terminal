@@ -8,6 +8,7 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
 import java.time.LocalDate;
+import java.util.ArrayDeque;
 import java.util.List;
 
 @Service
@@ -19,11 +20,47 @@ public class MassiveClient {
     private final String baseUrl;
     private final long minIntervalMs;
 
+    private static final long WINDOW_MS = 60_000L;
+    private static final int MAX_CALLS_PER_MINUTE = 5;
+
     private long lastCallMs = 0L;
     private volatile long nextAllowedCallEpochMs = 0L;
+    private final ArrayDeque<Long> recentCallTimesMs = new ArrayDeque<>();
 
     public long getNextAllowedCallEpochMs() {
         return nextAllowedCallEpochMs;
+    }
+
+    public synchronized long getNextSlotFreeEpochMs() {
+        pruneExpiredCalls(System.currentTimeMillis());
+        if (recentCallTimesMs.isEmpty()) {
+            return 0L;
+        }
+        return recentCallTimesMs.peekFirst() + WINDOW_MS;
+    }
+
+    public synchronized long getNextSlotEpochMs() {
+        pruneExpiredCalls(System.currentTimeMillis());
+        if (recentCallTimesMs.size() < MAX_CALLS_PER_MINUTE) {
+            return nextAllowedCallEpochMs;
+        }
+        return Math.max(nextAllowedCallEpochMs, recentCallTimesMs.peekFirst() + WINDOW_MS);
+    }
+
+    public synchronized int getCallsInLastMinute() {
+        pruneExpiredCalls(System.currentTimeMillis());
+        return recentCallTimesMs.size();
+    }
+
+    public int getMaxCallsPerMinute() {
+        return MAX_CALLS_PER_MINUTE;
+    }
+
+    private void pruneExpiredCalls(long now) {
+        long cutoff = now - WINDOW_MS;
+        while (!recentCallTimesMs.isEmpty() && recentCallTimesMs.peekFirst() <= cutoff) {
+            recentCallTimesMs.removeFirst();
+        }
     }
 
     public MassiveClient(
@@ -105,10 +142,25 @@ public class MassiveClient {
     }
 
     private synchronized void waitForSlot() {
-        long now = System.currentTimeMillis();
-        long elapsed = now - lastCallMs;
-        if (lastCallMs > 0 && elapsed < minIntervalMs) {
-            long waitMs = minIntervalMs - elapsed;
+        if (minIntervalMs <= 0) {
+            lastCallMs = System.currentTimeMillis();
+            recentCallTimesMs.addLast(lastCallMs);
+            pruneExpiredCalls(lastCallMs);
+            return;
+        }
+        while (true) {
+            long now = System.currentTimeMillis();
+            pruneExpiredCalls(now);
+            if (recentCallTimesMs.size() < MAX_CALLS_PER_MINUTE) {
+                nextAllowedCallEpochMs = 0L;
+                lastCallMs = now;
+                recentCallTimesMs.addLast(now);
+                return;
+            }
+            long waitMs = (recentCallTimesMs.peekFirst() + WINDOW_MS) - now;
+            if (waitMs <= 0) {
+                continue;
+            }
             nextAllowedCallEpochMs = now + waitMs;
             try {
                 sleepQuietly(waitMs);
@@ -116,7 +168,6 @@ public class MassiveClient {
                 nextAllowedCallEpochMs = 0L;
             }
         }
-        lastCallMs = System.currentTimeMillis();
     }
 
     private void sleepQuietly(long ms) {

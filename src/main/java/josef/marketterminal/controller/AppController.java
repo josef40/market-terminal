@@ -103,10 +103,12 @@ public class AppController {
     }
 
     @PostMapping("/charts/{symbol}/fetch")
-    public ChartResponse fetchChartOnDemand(@PathVariable String symbol) {
+    public ResponseEntity<ChartResponse> fetchChartOnDemand(@PathVariable String symbol) {
         String sym = symbol.trim().toUpperCase(Locale.ROOT);
-        syncService.fetchHourlyForSymbolNow(sym);
-        return getChart(sym);
+        String fetchSource = syncService.fetchHourlyForSymbolNow(sym);
+        return ResponseEntity.ok()
+                .header("X-Fetch-Source", fetchSource)
+                .body(getChart(sym));
     }
 
     @GetMapping("/charts/{symbol}/drawings")
