@@ -377,7 +377,10 @@ function drawMeasureOverlay(ctx, ts) {
         timeText = `${days}d ${hours}h`;
     }
 
-    const label = `${pctText}  ·  ${timeText}`;
+    const barCount = Math.abs(Math.round(activeMeasure.endL) - Math.round(activeMeasure.startL));
+    const barsText = `${barCount} ${barCount === 1 ? 'bar' : 'bars'}`;
+
+    const label = `${pctText}  ·  ${barsText}  ·  ${timeText}`;
     ctx.font = '600 11px Inter, sans-serif';
     const textW = ctx.measureText(label).width;
     const padX = 8;
