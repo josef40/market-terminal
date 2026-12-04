@@ -379,8 +379,8 @@ button:disabled {
 }
 
 .btn-draw-tool {
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
     padding: 0;
     border-radius: 4px;
     border: 1px solid transparent;
@@ -390,6 +390,11 @@ button:disabled {
     align-items: center;
     justify-content: center;
     cursor: pointer;
+}
+
+.btn-draw-tool svg {
+    width: 18px;
+    height: 18px;
 }
 
 .btn-draw-tool:hover {
