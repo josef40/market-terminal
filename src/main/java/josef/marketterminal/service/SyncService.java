@@ -1,6 +1,7 @@
 package josef.marketterminal.service;
 
 import josef.marketterminal.dto.ChartDtos.ScreenerRow;
+import josef.marketterminal.dto.ChartDtos.HourlyBarDto;
 import josef.marketterminal.dto.ChartDtos.SyncLogEntry;
 import josef.marketterminal.dto.ChartDtos.SyncStatusDto;
 import josef.marketterminal.model.SyncLog;
@@ -39,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @Service
@@ -541,6 +543,40 @@ public class SyncService {
             log.info("Massive data not yet available for {}", targetDate);
         }
         return false;
+    }
+
+    private record CachedDailyBars(LocalDate asOfDate, List<HourlyBarDto> bars) {
+    }
+
+    private final ConcurrentHashMap<String, CachedDailyBars> dailyChartCache = new ConcurrentHashMap<>();
+
+    public record DailyFetchResult(String source, List<HourlyBarDto> bars) {
+    }
+
+    public DailyFetchResult fetchDailyChartForSymbolNow(String symbol) {
+        if (tickerRepository.count() > 0 && !tickerRepository.existsById(symbol)) {
+            return new DailyFetchResult("UNKNOWN", List.of());
+        }
+        LocalDate latestCompleted = previousTradingDay(LocalDate.now(ET_ZONE));
+        CachedDailyBars cached = dailyChartCache.get(symbol);
+        if (cached != null && !cached.asOfDate().isBefore(latestCompleted)) {
+            return new DailyFetchResult("DB", cached.bars());
+        }
+        if (!massiveClient.isConfigured()) {
+            return new DailyFetchResult("DB", List.of());
+        }
+        LocalDate fromDate = latestCompleted.minusDays(730);
+        HourlyAggsResponse aggs = massiveClient.fetchDailyBars(symbol, fromDate, latestCompleted);
+        List<HourlyBarDto> bars = (aggs != null && aggs.results() != null)
+                ? aggs.results().stream()
+                    .filter(r -> r != null && r.t() > 0)
+                    .map(r -> new HourlyBarDto(r.t() / 1000L, r.o(), r.h(), r.l(), r.c(), r.v()))
+                    .toList()
+                : List.of();
+        if (!bars.isEmpty()) {
+            dailyChartCache.put(symbol, new CachedDailyBars(latestCompleted, bars));
+        }
+        return new DailyFetchResult("API", bars);
     }
 
     public String fetchHourlyForSymbolNow(String symbol) {

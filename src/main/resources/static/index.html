@@ -8,10 +8,10 @@
     <title>Market Terminal</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="icon" href="favicon.png" type="image/png">
-    <link rel="stylesheet" href="style.css?v=30">
+    <link rel="stylesheet" href="style.css?v=31">
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
         defer></script>
-    <script src="script.js?v=39" defer></script>
+    <script src="script.js?v=40" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -47,8 +47,13 @@
                         <span id="hdr-symbol" class="hdr-symbol" title="Click to enter ticker">—</span>
                         <input id="hdr-symbol-input" class="hdr-symbol-input hidden" type="text" maxlength="12"
                             autocomplete="off" spellcheck="false" aria-label="Enter ticker symbol" />
-                        <span id="hdr-fetch-status" class="hdr-fetch-status hidden"></span>
+                        <span id="hdr-fetch-status" class="hdr-fetch-status ok">5/5 calls</span>
                         <span class="hdr-data-hint" title="Ticker lookup checks your latest Sync Data list">Uses Sync Data list</span>
+                    </div>
+
+                    <div class="chart-tf-toggle" role="group" aria-label="Chart timeframe">
+                        <button id="btn-tf-daily" class="btn-tf" data-tf="D" title="Daily">D</button>
+                        <button id="btn-tf-hourly" class="btn-tf active" data-tf="H" title="Hourly">H</button>
                     </div>
 
                     <div class="chart-draw-toolbar">

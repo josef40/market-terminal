@@ -101,6 +101,14 @@ public class MassiveClient {
         return getWithRateLimit(url, HourlyAggsResponse.class);
     }
 
+    public HourlyAggsResponse fetchDailyBars(String symbol, LocalDate from, LocalDate to) {
+        String url = String.format(
+            "%s/v2/aggs/ticker/%s/range/1/day/%s/%s?adjusted=true&sort=asc&limit=50000&apiKey=%s",
+            baseUrl, symbol, from, to, apiKey
+        );
+        return getWithRateLimit(url, HourlyAggsResponse.class);
+    }
+
     public TickerDetailsResponse fetchTickerDetails(String symbol) {
         String url = String.format(
             "%s/v3/reference/tickers/%s?apiKey=%s",

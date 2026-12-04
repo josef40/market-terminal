@@ -111,6 +111,26 @@ public class AppController {
                 .body(getChart(sym));
     }
 
+    @PostMapping("/charts/{symbol}/daily/fetch")
+    public ResponseEntity<ChartResponse> fetchDailyChartOnDemand(@PathVariable String symbol) {
+        String sym = symbol.trim().toUpperCase(Locale.ROOT);
+        SyncService.DailyFetchResult result = syncService.fetchDailyChartForSymbolNow(sym);
+        Ticker ticker = tickerRepository.findById(sym).orElse(null);
+        boolean inWatchlist = watchlistRepository.existsById(sym);
+        ChartResponse body = new ChartResponse(
+                sym,
+                ticker != null ? ticker.getName() : sym,
+                ticker != null ? ticker.getPrimaryExchange() : "",
+                ticker != null ? ticker.getSector() : null,
+                ticker != null ? ticker.getIndustry() : null,
+                inWatchlist,
+                result.bars()
+        );
+        return ResponseEntity.ok()
+                .header("X-Fetch-Source", result.source())
+                .body(body);
+    }
+
     @GetMapping("/charts/{symbol}/drawings")
     public Map<String, String> getChartDrawings(@PathVariable String symbol) {
         String sym = symbol.trim().toUpperCase(Locale.ROOT);

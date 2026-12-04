@@ -12,8 +12,10 @@ const state = {
     activeSymbol: null,
     screenerSymbol: null,
     watchlistSymbol: null,
-    chartCache: new Map(), // symbol -> ChartResponse
-    drawingsCache: new Map(), // symbol -> [[{ l, p }, ...], ...]
+    timeframe: localStorage.getItem('cr_timeframe') === 'D' ? 'D' : 'H',
+    chartCache: new Map(), // symbol -> ChartResponse (Hourly)
+    dailyChartCache: new Map(), // symbol -> ChartResponse (Daily)
+    drawingsCache: new Map(), // symbol -> [[{ l, p, t }, ...], ...]
     redoCache: new Map(), // symbol -> [[{ l, p }, ...], ...]
     activeFetchController: null,
 };
@@ -24,6 +26,9 @@ const el = {
     hdrSymbol: document.getElementById('hdr-symbol'),
     hdrSymbolInput: document.getElementById('hdr-symbol-input'),
     hdrFetchStatus: document.getElementById('hdr-fetch-status'),
+    hdrDataHint: document.querySelector('.hdr-data-hint'),
+    btnTfDaily: document.getElementById('btn-tf-daily'),
+    btnTfHourly: document.getElementById('btn-tf-hourly'),
     hoverTimePill: document.getElementById('hover-time-pill'),
 
     tabWatchlist: document.getElementById('tab-watchlist'),
@@ -178,6 +183,35 @@ function logicalToTimestamp(logical) {
         return chartTimeMeta.firstTime + idx * chartTimeMeta.stepSeconds;
     }
     return null;
+}
+
+function timestampToLogical(t) {
+    if (typeof t !== 'number' || !hasChartData || chartTimeMeta.lastIndex < 0) return null;
+    const bars = chartTimeMeta.bars;
+    if (t <= chartTimeMeta.firstTime) {
+        return (t - chartTimeMeta.firstTime) / chartTimeMeta.stepSeconds;
+    }
+    if (t >= chartTimeMeta.lastTime) {
+        return chartTimeMeta.lastIndex + (t - chartTimeMeta.lastTime) / chartTimeMeta.stepSeconds;
+    }
+    let lo = 0;
+    let hi = bars.length - 1;
+    while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const bt = bars[mid].time;
+        if (bt === t) return mid;
+        if (bt < t) lo = mid + 1;
+        else hi = mid - 1;
+    }
+    // lo is first bar > t, hi is last bar < t
+    if (hi >= 0 && lo < bars.length) {
+        const span = bars[lo].time - bars[hi].time;
+        if (span > 0) {
+            return hi + (t - bars[hi].time) / span;
+        }
+        return hi;
+    }
+    return lo;
 }
 
 function resetChartView() {
@@ -367,7 +401,8 @@ function renderDrawings() {
                 ctx.beginPath();
                 let started = false;
                 for (const pt of stroke) {
-                    const x = ts.logicalToCoordinate(pt.l);
+                    const logical = (typeof pt.t === 'number' ? timestampToLogical(pt.t) : null) ?? pt.l;
+                    const x = ts.logicalToCoordinate(logical);
                     const y = candleSeries.priceToCoordinate(pt.p);
                     if (x === null || y === null) continue;
                     if (!started) {
@@ -379,7 +414,8 @@ function renderDrawings() {
                 }
                 if (started) {
                     if (stroke.length === 1) {
-                        const x = ts.logicalToCoordinate(stroke[0].l);
+                        const logical = (typeof stroke[0].t === 'number' ? timestampToLogical(stroke[0].t) : null) ?? stroke[0].l;
+                        const x = ts.logicalToCoordinate(logical);
                         const y = candleSeries.priceToCoordinate(stroke[0].p);
                         if (x !== null && y !== null) ctx.lineTo(x + 0.1, y + 0.1);
                     }
@@ -457,7 +493,7 @@ if (el.drawCanvas) {
             return;
         }
 
-        activeStroke = [{ l, p }];
+        activeStroke = [{ l, p, t: logicalToTimestamp(l) }];
         activeStrokePx = { x, y };
         if (!drawingsVisible) {
             drawingsVisible = true;
@@ -488,7 +524,7 @@ if (el.drawCanvas) {
         const l = chart.timeScale().coordinateToLogical(x);
         const p = candleSeries.coordinateToPrice(y);
         if (l === null || p === null) return;
-        activeStroke.push({ l, p });
+        activeStroke.push({ l, p, t: logicalToTimestamp(l) });
         activeStrokePx = { x, y };
         renderDrawings();
     });
@@ -613,6 +649,35 @@ function resolveHoverTime(param) {
     return null;
 }
 
+function timestampToLogical(t) {
+    if (typeof t !== 'number' || !hasChartData || chartTimeMeta.lastIndex < 0) return null;
+    const bars = chartTimeMeta.bars;
+    if (t <= chartTimeMeta.firstTime) {
+        return (t - chartTimeMeta.firstTime) / chartTimeMeta.stepSeconds;
+    }
+    if (t >= chartTimeMeta.lastTime) {
+        return chartTimeMeta.lastIndex + (t - chartTimeMeta.lastTime) / chartTimeMeta.stepSeconds;
+    }
+    let lo = 0;
+    let hi = bars.length - 1;
+    while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const bt = bars[mid].time;
+        if (bt === t) return mid;
+        if (bt < t) lo = mid + 1;
+        else hi = mid - 1;
+    }
+    // lo is first bar > t, hi is last bar < t
+    if (hi >= 0 && lo < bars.length) {
+        const span = bars[lo].time - bars[hi].time;
+        if (span > 0) {
+            return hi + (t - bars[hi].time) / span;
+        }
+        return hi;
+    }
+    return lo;
+}
+
 chart.subscribeCrosshairMove((param) => {
     if (!param || !param.point) {
         el.hoverTimePill.classList.add('hidden');
@@ -707,6 +772,49 @@ async function loadWatchlist(refreshActive = false) {
 }
 
 async function fetchChartData(symbol, signal) {
+    if (state.timeframe === 'D') {
+        if (state.dailyChartCache.has(symbol)) {
+            return state.dailyChartCache.get(symbol);
+        }
+        const updateDailyWaitText = () => {
+            const waitMs = lastSyncStatus?.nextCallAtEpochMs ? (lastSyncStatus.nextCallAtEpochMs - Date.now()) : 0;
+            if (waitMs > 500) {
+                setHeaderFetchStatus(`Fetching ${symbol} (${Math.ceil(waitMs / 1000)}s)...`, 'fetching');
+            } else {
+                setHeaderFetchStatus(`Fetching ${symbol}...`, 'fetching');
+            }
+        };
+        updateDailyWaitText();
+        stopFetchWaitTimer();
+        fetchWaitTimer = setInterval(updateDailyWaitText, 500);
+        try {
+            const res = await fetch(`/api/charts/${encodeURIComponent(symbol)}/daily/fetch`, {
+                method: 'POST',
+                signal,
+            });
+            stopFetchWaitTimer();
+            if (!res.ok) throw new Error('Daily chart fetch failed');
+            const source = res.headers.get('X-Fetch-Source') || 'API';
+            const data = await res.json();
+            if (data.bars && data.bars.length > 0) {
+                state.dailyChartCache.set(symbol, data);
+            }
+            setHeaderFetchStatus('');
+            if (source === 'API') {
+                pollSyncStatus();
+            }
+            return data;
+        } catch (err) {
+            stopFetchWaitTimer();
+            if (err.name === 'AbortError') {
+                setHeaderFetchStatus('');
+            } else {
+                setHeaderFetchStatus(`Failed to fetch ${symbol}`, 'error');
+            }
+            throw err;
+        }
+    }
+
     if (state.chartCache.has(symbol)) {
         return state.chartCache.get(symbol);
     }
@@ -720,6 +828,7 @@ async function fetchChartData(symbol, signal) {
 }
 
 function prefetchNeighbors(index) {
+    if (state.timeframe !== 'H') return;
     const rows = getActiveRows();
     const offsets = [1, 2, 3, 4, -1];
     for (const offset of offsets) {
@@ -1370,10 +1479,12 @@ function renderHeaderCallTimer() {
     const refreshSec = (s.nextSlotFreeEpochMs && s.nextSlotFreeEpochMs > Date.now())
         ? Math.ceil((s.nextSlotFreeEpochMs - Date.now()) / 1000)
         : 0;
-    el.hdrFetchStatus.textContent = (left < max && refreshSec > 0)
+    const isCoolingDown = left < max && refreshSec > 0;
+    el.hdrFetchStatus.textContent = isCoolingDown
         ? `${left}/${max} · ${refreshSec}s`
         : `${max}/${max} calls`;
-    el.hdrFetchStatus.className = `hdr-fetch-status${left < max && refreshSec > 0 ? ' fetching' : ' ok'}`;
+    el.hdrFetchStatus.className = `hdr-fetch-status${isCoolingDown ? ' fetching' : ' ok'}`;
+    if (el.hdrDataHint) el.hdrDataHint.classList.toggle('active', isCoolingDown);
 }
 
 function setHeaderFetchStatus(text, type = '', autoClearMs = 0) {
@@ -1406,6 +1517,7 @@ function stopFetchWaitTimer() {
 
 function updateHeader(row) {
     el.hdrSymbol.textContent = row ? row.symbol : '—';
+    updateTimeframeFetchedIndicators();
 }
 
 function closeSymbolSearch() {
@@ -1435,6 +1547,51 @@ function openSymbolSearch() {
     el.hdrSymbolInput.select();
 }
 
+function applyTimeframeUi(tf) {
+    if (el.btnTfDaily) el.btnTfDaily.classList.toggle('active', tf === 'D');
+    if (el.btnTfHourly) el.btnTfHourly.classList.toggle('active', tf === 'H');
+    updateTimeframeFetchedIndicators();
+}
+
+function updateTimeframeFetchedIndicators() {
+    const sym = state.activeSymbol;
+    let hasDaily = false;
+    let hasHourly = false;
+    if (sym) {
+        const d = state.dailyChartCache.get(sym);
+        hasDaily = Boolean(d && d.bars && d.bars.length > 0);
+        const h = state.chartCache.get(sym);
+        if (h && h.bars && h.bars.length > 0) {
+            hasHourly = true;
+        } else {
+            const row = state.screenerRows.find(r => r.symbol === sym)
+                || state.watchlistRows.find(r => r.symbol === sym);
+            hasHourly = Boolean(row && row.hasHourlyBars);
+        }
+    }
+    if (el.btnTfDaily) el.btnTfDaily.classList.toggle('fetched', hasDaily);
+    if (el.btnTfHourly) el.btnTfHourly.classList.toggle('fetched', hasHourly);
+}
+
+async function setTimeframe(tf) {
+    if (tf !== 'D' && tf !== 'H') return;
+    if (state.timeframe === tf) return;
+    state.timeframe = tf;
+    localStorage.setItem('cr_timeframe', tf);
+    applyTimeframeUi(tf);
+
+    if (!state.activeSymbol) return;
+    const activeIdx = getActiveRows().findIndex(r => r.symbol === state.activeSymbol);
+    if (activeIdx >= 0) {
+        selectIndex(activeIdx);
+    } else {
+        openSymbolChart(state.activeSymbol);
+    }
+}
+
+if (el.btnTfDaily) el.btnTfDaily.addEventListener('click', () => setTimeframe('D'));
+if (el.btnTfHourly) el.btnTfHourly.addEventListener('click', () => setTimeframe('H'));
+
 async function loadCustomSymbol(symbol) {
     if (!symbol) return;
     const activeIdx = getActiveRows().findIndex(r => r.symbol === symbol);
@@ -1453,8 +1610,9 @@ async function loadCustomSymbol(symbol) {
     const controller = new AbortController();
     state.activeFetchController = controller;
 
-    if (state.chartCache.has(symbol)) {
-        const cached = state.chartCache.get(symbol);
+    const cache = state.timeframe === 'D' ? state.dailyChartCache : state.chartCache;
+    if (cache.has(symbol)) {
+        const cached = cache.get(symbol);
         const prevRow = el.tickerList.querySelector('.ticker-row.selected');
         if (prevRow) prevRow.classList.remove('selected');
         state.selectedIndex = -1;
@@ -1462,7 +1620,7 @@ async function loadCustomSymbol(symbol) {
         localStorage.setItem('cr_active_symbol', symbol);
         updateNavPosition();
         updateHeader({ symbol });
-        state.chartCache.set(symbol, cached);
+        cache.set(symbol, cached);
         renderChart({ symbol }, cached);
         setHeaderFetchStatus('');
         return;
@@ -1483,7 +1641,10 @@ async function loadCustomSymbol(symbol) {
     fetchWaitTimer = setInterval(updateWaitText, 500);
 
     try {
-        const res = await fetch(`/api/charts/${encodeURIComponent(symbol)}/fetch`, {
+        const endpoint = state.timeframe === 'D'
+            ? `/api/charts/${encodeURIComponent(symbol)}/daily/fetch`
+            : `/api/charts/${encodeURIComponent(symbol)}/fetch`;
+        const res = await fetch(endpoint, {
             method: 'POST',
             signal: controller.signal,
         });
@@ -1514,7 +1675,7 @@ async function loadCustomSymbol(symbol) {
         localStorage.setItem('cr_active_symbol', symbol);
         updateNavPosition();
         updateHeader({ symbol });
-        state.chartCache.set(symbol, data);
+        cache.set(symbol, data);
         renderChart({ symbol }, data);
         setHeaderFetchStatus('');
         pollSyncStatus();
@@ -1662,6 +1823,7 @@ function renderChart(row, data) {
     resetChartView();
     requestAnimationFrame(syncOverlayRightOffset);
     loadDrawings(row.symbol);
+    updateTimeframeFetchedIndicators();
 }
 
 // --- Watchlist Toggle (Instant Optimistic UI) ---
@@ -2303,6 +2465,7 @@ if (el.btnClearAllDrawings) {
 // --- Init ---
 (async function init() {
     resizeDrawCanvas();
+    applyTimeframeUi(state.timeframe);
     loadWatchlistSections();
     fetch('/api/version')
         .then(r => r.ok ? r.json() : null)
