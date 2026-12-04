@@ -59,6 +59,7 @@ const el = {
     drawCanvas: document.getElementById('draw-canvas'),
     btnToolCross: document.getElementById('btn-tool-cross'),
     btnToolDraw: document.getElementById('btn-tool-draw'),
+    btnToolMeasure: document.getElementById('btn-tool-measure'),
     btnToolEye: document.getElementById('btn-tool-eye'),
     btnToolUndo: document.getElementById('btn-tool-undo'),
     btnToolRedo: document.getElementById('btn-tool-redo'),
@@ -142,11 +143,11 @@ candleSeries.priceScale().applyOptions({
 
 let ignoreRangeChange = false;
 let hasChartData = false;
-let chartTimeMeta = { firstTime: 0, lastTime: 0, lastIndex: -1, stepSeconds: 3600 };
+let chartTimeMeta = { firstTime: 0, lastTime: 0, lastIndex: -1, stepSeconds: 3600, bars: [] };
 
 function computeChartTimeMeta(bars) {
     if (!bars || bars.length === 0) {
-        return { firstTime: 0, lastTime: 0, lastIndex: -1, stepSeconds: 3600 };
+        return { firstTime: 0, lastTime: 0, lastIndex: -1, stepSeconds: 3600, bars: [] };
     }
     let minStep = Infinity;
     for (let i = 1; i < bars.length; i++) {
@@ -158,7 +159,23 @@ function computeChartTimeMeta(bars) {
         lastTime: bars[bars.length - 1].time,
         lastIndex: bars.length - 1,
         stepSeconds: Number.isFinite(minStep) ? minStep : 3600,
+        bars,
     };
+}
+
+function logicalToTimestamp(logical) {
+    if (!hasChartData || chartTimeMeta.lastIndex < 0) return null;
+    const idx = Math.round(logical);
+    if (idx >= 0 && idx < chartTimeMeta.bars.length) {
+        return chartTimeMeta.bars[idx].time;
+    }
+    if (idx > chartTimeMeta.lastIndex) {
+        return chartTimeMeta.lastTime + (idx - chartTimeMeta.lastIndex) * chartTimeMeta.stepSeconds;
+    }
+    if (idx < 0) {
+        return chartTimeMeta.firstTime + idx * chartTimeMeta.stepSeconds;
+    }
+    return null;
 }
 
 function resetChartView() {
@@ -212,10 +229,11 @@ const resizeObserver = new ResizeObserver(() => {
 resizeObserver.observe(el.chartContainer);
 
 // --- Freehand Chart Drawing (Z = Crosshair, X = Draw, Eye = Hide/Show) ---
-let drawingMode = false;
+let activeTool = 'cross';
 let drawingsVisible = true;
 let activeStroke = null;
 let activeStrokePx = null;
+let activeMeasure = null;
 
 function resizeDrawCanvas() {
     if (!el.drawCanvas) return;
@@ -226,11 +244,17 @@ function resizeDrawCanvas() {
     el.drawCanvas.height = Math.max(1, Math.floor(h * dpr));
 }
 
-function setDrawingMode(enabled) {
-    drawingMode = enabled;
-    if (el.drawCanvas) el.drawCanvas.classList.toggle('drawing-mode', enabled);
-    if (el.btnToolCross) el.btnToolCross.classList.toggle('active', !enabled);
-    if (el.btnToolDraw) el.btnToolDraw.classList.toggle('active', enabled);
+function setTool(tool) {
+    activeTool = tool;
+    activeMeasure = null;
+    if (el.drawCanvas) {
+        el.drawCanvas.classList.toggle('drawing-mode', tool === 'draw');
+        el.drawCanvas.classList.toggle('measure-mode', tool === 'measure');
+    }
+    if (el.btnToolCross) el.btnToolCross.classList.toggle('active', tool === 'cross');
+    if (el.btnToolDraw) el.btnToolDraw.classList.toggle('active', tool === 'draw');
+    if (el.btnToolMeasure) el.btnToolMeasure.classList.toggle('active', tool === 'measure');
+    renderDrawings();
 }
 
 function toggleDrawingsVisibility() {
@@ -248,6 +272,74 @@ function updateUndoRedoButtons() {
     if (el.btnToolClear) el.btnToolClear.disabled = strokes.length === 0 && redo.length === 0;
 }
 
+function drawMeasureOverlay(ctx, ts) {
+    if (!activeMeasure) return;
+    const x1 = ts.logicalToCoordinate(activeMeasure.startL);
+    const y1 = candleSeries.priceToCoordinate(activeMeasure.startP);
+    const x2 = ts.logicalToCoordinate(activeMeasure.endL);
+    const y2 = candleSeries.priceToCoordinate(activeMeasure.endP);
+    if (x1 === null || y1 === null || x2 === null || y2 === null) return;
+
+    const isUp = activeMeasure.endP >= activeMeasure.startP;
+    const fillColor = isUp ? 'rgba(38, 166, 154, 0.16)' : 'rgba(239, 83, 80, 0.16)';
+    const strokeColor = isUp ? 'rgba(38, 166, 154, 0.9)' : 'rgba(239, 83, 80, 0.9)';
+    const badgeBg = isUp ? '#1e6f68' : '#b83835';
+
+    const rx = Math.min(x1, x2);
+    const ry = Math.min(y1, y2);
+    const rw = Math.abs(x2 - x1);
+    const rh = Math.abs(y2 - y1);
+
+    ctx.save();
+    ctx.fillStyle = fillColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 1;
+    ctx.fillRect(rx, ry, rw, rh);
+    ctx.strokeRect(rx, ry, rw, rh);
+
+    const pct = activeMeasure.startP !== 0
+        ? ((activeMeasure.endP - activeMeasure.startP) / Math.abs(activeMeasure.startP)) * 100
+        : 0;
+    const pctText = `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`;
+
+    const t1 = logicalToTimestamp(activeMeasure.startL);
+    const t2 = logicalToTimestamp(activeMeasure.endL);
+    let timeText = '0d 0h';
+    if (t1 !== null && t2 !== null) {
+        const totalHours = Math.round(Math.abs(t2 - t1) / 3600);
+        const days = Math.floor(totalHours / 24);
+        const hours = totalHours % 24;
+        timeText = `${days}d ${hours}h`;
+    }
+
+    const label = `${pctText}  ·  ${timeText}`;
+    ctx.font = '600 11px Inter, sans-serif';
+    const textW = ctx.measureText(label).width;
+    const padX = 8;
+    const boxW = textW + padX * 2;
+    const boxH = 22;
+
+    const dpr = window.devicePixelRatio || 1;
+    const maxW = el.drawCanvas.width / dpr;
+    const maxH = el.drawCanvas.height / dpr;
+    let bx = rx + rw / 2 - boxW / 2;
+    bx = Math.max(6, Math.min(maxW - boxW - 6, bx));
+    let by = isUp ? ry - boxH - 6 : ry + rh + 6;
+    if (by < 6) by = ry + rh + 6;
+    if (by + boxH > maxH - 34) by = ry - boxH - 6;
+
+    ctx.fillStyle = badgeBg;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, boxW, boxH, 4);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, bx + boxW / 2, by + boxH / 2 + 0.5);
+    ctx.restore();
+}
+
 function renderDrawings() {
     updateUndoRedoButtons();
     if (!el.drawCanvas) return;
@@ -256,42 +348,46 @@ function renderDrawings() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, el.drawCanvas.width, el.drawCanvas.height);
 
-    if (!drawingsVisible || !state.activeSymbol) return;
-    const strokes = state.drawingsCache.get(state.activeSymbol) || [];
-    const allStrokes = activeStroke ? [...strokes, activeStroke] : strokes;
-    if (allStrokes.length === 0) return;
-
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
     const ts = chart.timeScale();
-    for (const stroke of allStrokes) {
-        if (!stroke || stroke.length === 0) continue;
-        ctx.beginPath();
-        let started = false;
-        for (const pt of stroke) {
-            const x = ts.logicalToCoordinate(pt.l);
-            const y = candleSeries.priceToCoordinate(pt.p);
-            if (x === null || y === null) continue;
-            if (!started) {
-                ctx.moveTo(x, y);
-                started = true;
-            } else {
-                ctx.lineTo(x, y);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    if (drawingsVisible && state.activeSymbol) {
+        const strokes = state.drawingsCache.get(state.activeSymbol) || [];
+        const allStrokes = activeStroke ? [...strokes, activeStroke] : strokes;
+        if (allStrokes.length > 0) {
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            for (const stroke of allStrokes) {
+                if (!stroke || stroke.length === 0) continue;
+                ctx.beginPath();
+                let started = false;
+                for (const pt of stroke) {
+                    const x = ts.logicalToCoordinate(pt.l);
+                    const y = candleSeries.priceToCoordinate(pt.p);
+                    if (x === null || y === null) continue;
+                    if (!started) {
+                        ctx.moveTo(x, y);
+                        started = true;
+                    } else {
+                        ctx.lineTo(x, y);
+                    }
+                }
+                if (started) {
+                    if (stroke.length === 1) {
+                        const x = ts.logicalToCoordinate(stroke[0].l);
+                        const y = candleSeries.priceToCoordinate(stroke[0].p);
+                        if (x !== null && y !== null) ctx.lineTo(x + 0.1, y + 0.1);
+                    }
+                    ctx.stroke();
+                }
             }
-        }
-        if (started) {
-            if (stroke.length === 1) {
-                const x = ts.logicalToCoordinate(stroke[0].l);
-                const y = candleSeries.priceToCoordinate(stroke[0].p);
-                if (x !== null && y !== null) ctx.lineTo(x + 0.1, y + 0.1);
-            }
-            ctx.stroke();
         }
     }
+
+    drawMeasureOverlay(ctx, ts);
 }
 
 async function loadDrawings(symbol) {
@@ -333,8 +429,9 @@ function clearCurrentDrawings() {
     saveDrawings(sym, []);
 }
 
-if (el.btnToolCross) el.btnToolCross.addEventListener('click', () => setDrawingMode(false));
-if (el.btnToolDraw) el.btnToolDraw.addEventListener('click', () => setDrawingMode(true));
+if (el.btnToolCross) el.btnToolCross.addEventListener('click', () => setTool('cross'));
+if (el.btnToolDraw) el.btnToolDraw.addEventListener('click', () => setTool('draw'));
+if (el.btnToolMeasure) el.btnToolMeasure.addEventListener('click', () => setTool('measure'));
 if (el.btnToolEye) el.btnToolEye.addEventListener('click', toggleDrawingsVisibility);
 if (el.btnToolUndo) el.btnToolUndo.addEventListener('click', undoDrawing);
 if (el.btnToolRedo) el.btnToolRedo.addEventListener('click', redoDrawing);
@@ -342,7 +439,8 @@ if (el.btnToolClear) el.btnToolClear.addEventListener('click', clearCurrentDrawi
 
 if (el.drawCanvas) {
     el.drawCanvas.addEventListener('pointerdown', (e) => {
-        if (!drawingMode || e.button !== 0 || !state.activeSymbol) return;
+        if (e.button !== 0 || !state.activeSymbol) return;
+        if (activeTool !== 'draw' && activeTool !== 'measure') return;
         const rect = el.drawCanvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
@@ -351,6 +449,12 @@ if (el.drawCanvas) {
         if (l === null || p === null) return;
 
         el.drawCanvas.setPointerCapture(e.pointerId);
+        if (activeTool === 'measure') {
+            activeMeasure = { startL: l, startP: p, endL: l, endP: p };
+            renderDrawings();
+            return;
+        }
+
         activeStroke = [{ l, p }];
         activeStrokePx = { x, y };
         if (!drawingsVisible) {
@@ -361,10 +465,22 @@ if (el.drawCanvas) {
     });
 
     el.drawCanvas.addEventListener('pointermove', (e) => {
-        if (!activeStroke || !state.activeSymbol) return;
+        if (!state.activeSymbol) return;
         const rect = el.drawCanvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
+
+        if (activeMeasure) {
+            const l = chart.timeScale().coordinateToLogical(x);
+            const p = candleSeries.coordinateToPrice(y);
+            if (l === null || p === null) return;
+            activeMeasure.endL = l;
+            activeMeasure.endP = p;
+            renderDrawings();
+            return;
+        }
+
+        if (!activeStroke) return;
         if (activeStrokePx && Math.hypot(x - activeStrokePx.x, y - activeStrokePx.y) < 2) return;
 
         const l = chart.timeScale().coordinateToLogical(x);
@@ -375,7 +491,12 @@ if (el.drawCanvas) {
         renderDrawings();
     });
 
-    const finishStroke = () => {
+    const finishPointerAction = () => {
+        if (activeMeasure) {
+            activeMeasure = null;
+            renderDrawings();
+            return;
+        }
         if (!activeStroke || !state.activeSymbol) return;
         const sym = state.activeSymbol;
         const strokes = state.drawingsCache.get(sym) || [];
@@ -388,8 +509,8 @@ if (el.drawCanvas) {
         saveDrawings(sym, strokes);
     };
 
-    el.drawCanvas.addEventListener('pointerup', finishStroke);
-    el.drawCanvas.addEventListener('pointercancel', finishStroke);
+    el.drawCanvas.addEventListener('pointerup', finishPointerAction);
+    el.drawCanvas.addEventListener('pointercancel', finishPointerAction);
 }
 
 // --- Chart Right-Click Context Menu ---
@@ -1548,10 +1669,13 @@ document.addEventListener('keydown', (e) => {
         redoDrawing();
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'q' || e.key === 'Q')) {
         e.preventDefault();
-        setDrawingMode(false);
+        setTool('cross');
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'w' || e.key === 'W')) {
         e.preventDefault();
-        setDrawingMode(true);
+        setTool('draw');
+    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'e' || e.key === 'E')) {
+        e.preventDefault();
+        setTool('measure');
     } else if (state.activeTab === 'watchlist' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const colorIdx = ['a', 's', 'd', 'f', 'g'].indexOf(e.key.toLowerCase());
         if (colorIdx >= 0 && state.selectedIndex >= 0 && rows[state.selectedIndex]) {
