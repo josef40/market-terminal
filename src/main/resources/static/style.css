@@ -558,6 +558,7 @@ button:disabled {
 }
 
 .tab-btn {
+    position: relative;
     background: transparent;
     border: none;
     color: var(--text-secondary);
@@ -588,6 +589,15 @@ button:disabled {
 .tab-btn.active {
     color: #60a5fa;
     background: rgba(59, 130, 246, 0.22);
+}
+
+.tab-btn.list-active::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 1px solid rgba(255, 255, 255, 0.75);
+    border-radius: 4px;
+    pointer-events: none;
 }
 
 .count-pill {

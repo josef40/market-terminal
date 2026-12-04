@@ -1,7 +1,8 @@
 'use strict';
 
 const state = {
-    activeTab: 'screener', // 'watchlist' | 'screener' | 'logs'
+    activeTab: 'screener', // 'watchlist' | 'screener' | 'logs' | 'drawings'
+    activeListTab: 'screener', // 'watchlist' | 'screener'
     screenerRows: [],
     watchlistRows: [],
     watchlistSections: [], // [{ id, title, collapsed, index }]
@@ -1259,8 +1260,14 @@ async function toggleWatchlist(symbol) {
 // --- Tabs & Filters ---
 function applyTabUi(tab) {
     state.activeTab = tab;
+    if (tab === 'watchlist' || tab === 'screener') {
+        state.activeListTab = tab;
+        localStorage.setItem('cr_active_list_tab', tab);
+    }
     el.tabWatchlist.classList.toggle('active', tab === 'watchlist');
     el.tabScreener.classList.toggle('active', tab === 'screener');
+    el.tabWatchlist.classList.toggle('list-active', state.activeListTab === 'watchlist');
+    el.tabScreener.classList.toggle('list-active', state.activeListTab === 'screener');
     el.tabLogs.classList.toggle('active', tab === 'logs');
     if (el.tabDrawings) el.tabDrawings.classList.toggle('active', tab === 'drawings');
 
@@ -1822,6 +1829,10 @@ if (el.btnClearAllDrawings) {
             }
         })
         .catch(() => {});
+    const savedListTab = localStorage.getItem('cr_active_list_tab');
+    state.activeListTab = (savedListTab === 'watchlist' || savedListTab === 'screener')
+        ? savedListTab
+        : 'screener';
     const savedTab = localStorage.getItem('cr_active_tab');
     const initialTab = (savedTab === 'watchlist' || savedTab === 'screener' || savedTab === 'logs' || savedTab === 'drawings')
         ? savedTab
