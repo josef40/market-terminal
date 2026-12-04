@@ -1658,12 +1658,16 @@ async function pollSyncStatus() {
         const hourlyFull = s.hourlyTickersTotal > 0 && s.hourlyTickersFetched >= s.hourlyTickersTotal;
         const autoOn = Boolean(s.autoSyncEnabled);
         el.toggleAutoSync.checked = autoOn;
-        el.btnSyncStop.classList.toggle('hidden', !s.running);
+        el.btnSyncStop.classList.toggle('hidden', autoOn || !s.running);
         const isWaitingData = s.running && s.phase === 'WAITING_DATA';
         if (el.btnSyncCheck) {
+            el.btnSyncCheck.classList.toggle('hidden', autoOn);
             el.btnSyncCheck.textContent = isWaitingData ? 'Retry Now' : 'Sync Date';
             el.btnSyncCheck.disabled = (s.running && !isWaitingData) || (autoOn && Boolean(s.dailyUpToDate));
         }
+        el.btnSyncTickers.classList.toggle('hidden', autoOn);
+        el.btnSyncDaily.classList.toggle('hidden', autoOn);
+        el.btnSyncHourly.classList.toggle('hidden', autoOn);
         el.btnSyncTickers.disabled = autoOn || s.running || Boolean(s.universeSyncedToday);
         el.btnSyncDaily.disabled = autoOn || s.running || !s.universeSyncedToday || Boolean(s.dailyUpToDate);
         el.btnSyncHourly.disabled = autoOn || s.running || !s.universeSyncedToday || s.hourlyTickersTotal === 0 || hourlyFull;
