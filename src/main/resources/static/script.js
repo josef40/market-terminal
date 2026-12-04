@@ -1587,7 +1587,7 @@ async function loadSyncLogs() {
         const res = await fetch('/api/sync/logs');
         const logs = await res.json();
         if (el.logsCount) el.logsCount.textContent = logs.length;
-        if (el.syncLogCount) el.syncLogCount.textContent = `Count: ${logs.length} / 2000`;
+        if (el.syncLogCount) el.syncLogCount.textContent = `Count: ${logs.length} / 3000`;
         const keys = logs.map(e => `${e.time}|${e.level}|${e.message}`);
 
         if (keys.length === renderedLogKeys.length
@@ -1842,7 +1842,7 @@ el.btnClearLogs.addEventListener('click', async () => {
     await fetch('/api/sync/logs', { method: 'DELETE' });
     renderedLogKeys = [];
     if (el.logsCount) el.logsCount.textContent = '0';
-    if (el.syncLogCount) el.syncLogCount.textContent = 'Count: 0 / 2000';
+    if (el.syncLogCount) el.syncLogCount.textContent = 'Count: 0 / 3000';
     const empty = document.createElement('div');
     empty.className = 'log-entry';
     empty.innerHTML = '<span class="log-time">--:--:--</span><span class="log-msg INFO">No sync activity yet.</span>';

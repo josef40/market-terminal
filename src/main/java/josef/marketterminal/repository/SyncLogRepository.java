@@ -10,10 +10,10 @@ import java.util.List;
 
 public interface SyncLogRepository extends JpaRepository<SyncLog, Long> {
 
-    List<SyncLog> findTop2000ByOrderByIdDesc();
+    List<SyncLog> findTop3000ByOrderByIdDesc();
 
     @Modifying
     @Transactional
-    @Query(value = "DELETE FROM sync_log WHERE id < COALESCE((SELECT id FROM sync_log ORDER BY id DESC OFFSET 1999 LIMIT 1), 0)", nativeQuery = true)
-    void deleteOlderThanLatest2000();
+    @Query(value = "DELETE FROM sync_log WHERE id < COALESCE((SELECT id FROM sync_log ORDER BY id DESC OFFSET 2999 LIMIT 1), 0)", nativeQuery = true)
+    void deleteOlderThanLatest3000();
 }

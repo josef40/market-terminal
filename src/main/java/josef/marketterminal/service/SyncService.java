@@ -77,7 +77,7 @@ public class SyncService {
     private static final DateTimeFormatter LOG_TIME_FMT = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss");
 
     public List<SyncLogEntry> getLogs() {
-        List<SyncLog> rows = syncLogRepository.findTop2000ByOrderByIdDesc();
+        List<SyncLog> rows = syncLogRepository.findTop3000ByOrderByIdDesc();
         List<SyncLogEntry> result = new ArrayList<>(rows.size());
         for (int i = rows.size() - 1; i >= 0; i--) {
             SyncLog r = rows.get(i);
@@ -93,7 +93,7 @@ public class SyncService {
     private void addLog(String level, String text) {
         String ts = LocalDateTime.now().format(LOG_TIME_FMT);
         syncLogRepository.save(new SyncLog(null, ts, level, truncate(text, 500)));
-        syncLogRepository.deleteOlderThanLatest2000();
+        syncLogRepository.deleteOlderThanLatest3000();
     }
 
     public SyncStatusDto getStatus() {
