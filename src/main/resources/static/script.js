@@ -83,7 +83,7 @@ const chart = LightweightCharts.createChart(el.chartContainer, {
     crosshair: {
         mode: LightweightCharts.CrosshairMode.Normal,
         horzLine: {
-            labelVisible: false,
+            labelVisible: true,
             style: LightweightCharts.LineStyle.Solid,
         },
         vertLine: {
@@ -92,7 +92,7 @@ const chart = LightweightCharts.createChart(el.chartContainer, {
         },
     },
     rightPriceScale: {
-        visible: false,
+        visible: true,
         borderVisible: false,
         scaleMargins: { top: 0.06, bottom: 0.06 },
     },
@@ -101,10 +101,21 @@ const chart = LightweightCharts.createChart(el.chartContainer, {
         borderVisible: false,
     },
     timeScale: {
-        visible: false,
+        visible: true,
         borderVisible: false,
+        minimumHeight: 30,
+        timeVisible: false,
+        secondsVisible: false,
         rightOffset: 10,
         barSpacing: 6,
+        tickMarkFormatter: (time, tickMarkType) => {
+            if (tickMarkType !== LightweightCharts.TickMarkType.Month
+                && tickMarkType !== LightweightCharts.TickMarkType.Year) {
+                return '';
+            }
+            const d = new Date(time * 1000);
+            return d.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
+        },
     },
     handleScroll: {
         pressedMouseMove: true,
@@ -131,6 +142,24 @@ candleSeries.priceScale().applyOptions({
 
 let ignoreRangeChange = false;
 let hasChartData = false;
+let chartTimeMeta = { firstTime: 0, lastTime: 0, lastIndex: -1, stepSeconds: 3600 };
+
+function computeChartTimeMeta(bars) {
+    if (!bars || bars.length === 0) {
+        return { firstTime: 0, lastTime: 0, lastIndex: -1, stepSeconds: 3600 };
+    }
+    let minStep = Infinity;
+    for (let i = 1; i < bars.length; i++) {
+        const diff = bars[i].time - bars[i - 1].time;
+        if (diff > 0 && diff < minStep) minStep = diff;
+    }
+    return {
+        firstTime: bars[0].time,
+        lastTime: bars[bars.length - 1].time,
+        lastIndex: bars.length - 1,
+        stepSeconds: Number.isFinite(minStep) ? minStep : 3600,
+    };
+}
 
 function resetChartView() {
     ignoreRangeChange = true;
@@ -437,12 +466,32 @@ function redoDrawing() {
     saveDrawings(sym, strokes);
 }
 
+function resolveHoverTime(param) {
+    if (typeof param.time === 'number') return param.time;
+    if (!hasChartData || chartTimeMeta.lastIndex < 0) return null;
+    const logical = param.logical ?? chart.timeScale().coordinateToLogical(param.point.x);
+    if (logical === null || logical === undefined || Number.isNaN(logical)) return null;
+    const idx = Math.round(logical);
+    if (idx > chartTimeMeta.lastIndex) {
+        return chartTimeMeta.lastTime + (idx - chartTimeMeta.lastIndex) * chartTimeMeta.stepSeconds;
+    }
+    if (idx < 0) {
+        return chartTimeMeta.firstTime + idx * chartTimeMeta.stepSeconds;
+    }
+    return null;
+}
+
 chart.subscribeCrosshairMove((param) => {
-    if (!param || !param.time || !param.point) {
+    if (!param || !param.point) {
         el.hoverTimePill.classList.add('hidden');
         return;
     }
-    const d = new Date(param.time * 1000);
+    const hoverTime = resolveHoverTime(param);
+    if (!hoverTime) {
+        el.hoverTimePill.classList.add('hidden');
+        return;
+    }
+    const d = new Date(hoverTime * 1000);
     const yyyy = d.getFullYear();
     const mm = String(d.getMonth() + 1).padStart(2, '0');
     const dd = String(d.getDate()).padStart(2, '0');
@@ -450,6 +499,7 @@ chart.subscribeCrosshairMove((param) => {
     const min = String(d.getMinutes()).padStart(2, '0');
     el.hoverTimePill.innerHTML = `<span class="hover-date">${yyyy}-${mm}-${dd}</span><span class="hover-sep">|</span><span class="hover-time">${hh}:${min}</span>`;
     el.hoverTimePill.style.left = `${param.point.x}px`;
+    el.hoverTimePill.style.bottom = `${chart.timeScale().height() || 26}px`;
     el.hoverTimePill.classList.remove('hidden');
 });
 
@@ -1225,6 +1275,7 @@ function clearChart() {
         state.activeFetchController = null;
     }
     hasChartData = false;
+    chartTimeMeta = computeChartTimeMeta([]);
     state.selectedIndex = -1;
     state.activeSymbol = null;
     localStorage.removeItem('cr_active_symbol');
@@ -1245,6 +1296,7 @@ function renderChart(row, data) {
     const bars = data?.bars || [];
     if (bars.length === 0) {
         hasChartData = false;
+        chartTimeMeta = computeChartTimeMeta([]);
         ignoreRangeChange = true;
         candleSeries.setData([]);
         if (el.btnChartReset) el.btnChartReset.disabled = true;
@@ -1255,6 +1307,7 @@ function renderChart(row, data) {
     }
 
     hasChartData = true;
+    chartTimeMeta = computeChartTimeMeta(bars);
     candleSeries.setData(bars.map(b => ({
         time: b.time,
         open: b.open,
