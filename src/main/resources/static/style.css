@@ -657,19 +657,20 @@ button:disabled {
 }
 
 .btn-unmark-all {
-    background: transparent;
-    border: 1px solid var(--border);
-    color: var(--text-secondary);
+    background: rgba(59, 130, 246, 0.16);
+    border: 1px solid rgba(59, 130, 246, 0.45);
+    color: #93c5fd;
     border-radius: 4px;
-    padding: 2px 7px;
-    font-size: 10.5px;
-    font-weight: 500;
+    padding: 3px 9px;
+    font-size: 11px;
+    font-weight: 600;
     cursor: pointer;
 }
 
 .btn-unmark-all:hover {
-    border-color: var(--red);
-    color: var(--red);
+    background: rgba(59, 130, 246, 0.28);
+    border-color: #60a5fa;
+    color: #bfdbfe;
 }
 
 .watchlist-toolbar {
