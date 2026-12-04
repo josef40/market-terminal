@@ -131,7 +131,18 @@ const chart = LightweightCharts.createChart(el.chartContainer, {
         horzTouchDrag: false,
         vertTouchDrag: false,
     },
-    handleScale: false,
+    handleScale: {
+        mouseWheel: false,
+        pinch: true,
+        axisPressedMouseMove: {
+            time: true,
+            price: true,
+        },
+        axisDoubleClickReset: {
+            time: true,
+            price: true,
+        },
+    },
 });
 
 const candleSeries = chart.addCandlestickSeries({
@@ -229,6 +240,24 @@ function resetChartView() {
 
 if (el.btnChartReset) {
     el.btnChartReset.addEventListener('click', resetChartView);
+}
+
+function handleChartWheel(e) {
+    if (!hasChartData || e.deltaY === 0) return;
+    e.preventDefault();
+    const ts = chart.timeScale();
+    const rightPos = ts.scrollPosition();
+    const currentSpacing = ts.options().barSpacing || 6;
+    const factor = e.deltaY < 0 ? 1.12 : 0.89;
+    const nextSpacing = Math.max(1.5, Math.min(40, currentSpacing * factor));
+    if (Math.abs(nextSpacing - currentSpacing) < 0.01) return;
+    ts.applyOptions({ barSpacing: nextSpacing });
+    ts.scrollToPosition(rightPos, false);
+}
+
+el.chartContainer.addEventListener('wheel', handleChartWheel, { passive: false });
+if (el.drawCanvas) {
+    el.drawCanvas.addEventListener('wheel', handleChartWheel, { passive: false });
 }
 
 const chartOverlayRight = document.querySelector('.chart-overlay-right');
