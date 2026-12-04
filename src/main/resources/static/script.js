@@ -10,6 +10,8 @@ const state = {
     lastClickedWatchlistIndex: null,
     selectedIndex: -1,
     activeSymbol: null,
+    screenerSymbol: null,
+    watchlistSymbol: null,
     chartCache: new Map(), // symbol -> ChartResponse
     drawingsCache: new Map(), // symbol -> [[{ l, p }, ...], ...]
     redoCache: new Map(), // symbol -> [[{ l, p }, ...], ...]
@@ -473,7 +475,8 @@ function syncListSelection(rows, refreshActive) {
         clearChart();
         return;
     }
-    const idx = state.activeSymbol ? rows.findIndex(r => r.symbol === state.activeSymbol) : -1;
+    const tabSymbol = state.activeTab === 'watchlist' ? state.watchlistSymbol : state.screenerSymbol;
+    const idx = tabSymbol ? rows.findIndex(r => r.symbol === tabSymbol) : -1;
     const targetIdx = idx >= 0 ? idx : 0;
     const selectionChanged = state.selectedIndex < 0
         || state.selectedIndex >= rows.length
@@ -489,6 +492,10 @@ async function loadScreener(refreshActive = false) {
     const res = await fetch('/api/screener?minDollarVol=1000000&minAdrPct=4.0&maFilter=ABOVE_10_OR_20');
     state.screenerRows = await res.json();
     el.screenerCount.textContent = state.screenerRows.length;
+    if (refreshActive) {
+        state.screenerSymbol = null;
+        localStorage.removeItem('cr_screener_symbol');
+    }
     if (state.activeTab === 'screener') {
         syncListSelection(state.screenerRows, refreshActive);
     }
@@ -1148,6 +1155,13 @@ async function selectIndex(index) {
     const row = rows[index];
     state.activeSymbol = row.symbol;
     localStorage.setItem('cr_active_symbol', row.symbol);
+    if (state.activeTab === 'screener') {
+        state.screenerSymbol = row.symbol;
+        localStorage.setItem('cr_screener_symbol', row.symbol);
+    } else if (state.activeTab === 'watchlist') {
+        state.watchlistSymbol = row.symbol;
+        localStorage.setItem('cr_watchlist_symbol', row.symbol);
+    }
 
     const domRow = el.tickerList.querySelector(`.ticker-row[data-index="${index}"]`);
     if (domRow) {
@@ -1256,6 +1270,8 @@ async function toggleWatchlist(symbol) {
         if (state.selectedIndex >= 0) {
             selectIndex(state.selectedIndex);
         } else {
+            state.watchlistSymbol = null;
+            localStorage.removeItem('cr_watchlist_symbol');
             clearChart();
         }
     } else {
@@ -1313,7 +1329,8 @@ function switchTab(tab) {
     }
 
     const rows = getActiveRows();
-    const matchIdx = state.activeSymbol ? rows.findIndex(r => r.symbol === state.activeSymbol) : -1;
+    const tabSymbol = tab === 'watchlist' ? state.watchlistSymbol : state.screenerSymbol;
+    const matchIdx = tabSymbol ? rows.findIndex(r => r.symbol === tabSymbol) : -1;
     state.selectedIndex = matchIdx >= 0 ? matchIdx : (rows.length > 0 ? 0 : -1);
     renderList();
     if (state.selectedIndex >= 0) {
@@ -1333,6 +1350,8 @@ async function unmarkAllWatchlist() {
     if (!confirm('Are you sure you want to unmark all stocks from the watchlist?')) return;
     state.watchlistRows = [];
     state.watchlistSections = [];
+    state.watchlistSymbol = null;
+    localStorage.removeItem('cr_watchlist_symbol');
     saveWatchlistSections();
     state.screenerRows.forEach(r => { r.inWatchlist = false; });
     el.watchlistCount.textContent = '0';
@@ -1858,6 +1877,8 @@ if (el.btnClearAllDrawings) {
         loadDrawingHistory();
     }
 
+    state.screenerSymbol = localStorage.getItem('cr_screener_symbol');
+    state.watchlistSymbol = localStorage.getItem('cr_watchlist_symbol');
     const savedSymbol = localStorage.getItem('cr_active_symbol');
     if (savedSymbol) {
         state.activeSymbol = savedSymbol;
