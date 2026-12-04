@@ -467,8 +467,8 @@ function formatPct(val) {
 
 function syncListSelection(rows, refreshActive) {
     if (rows.length === 0) {
-        state.selectedIndex = -1;
         renderList();
+        clearChart();
         return;
     }
     const idx = state.activeSymbol ? rows.findIndex(r => r.symbol === state.activeSymbol) : -1;
@@ -1173,6 +1173,20 @@ async function selectIndex(index) {
     }
 }
 
+function clearChart() {
+    if (state.activeFetchController) {
+        state.activeFetchController.abort();
+        state.activeFetchController = null;
+    }
+    state.selectedIndex = -1;
+    state.activeSymbol = null;
+    localStorage.removeItem('cr_active_symbol');
+    updateHeader(null);
+    candleSeries.setData([]);
+    renderDrawings();
+    if (el.hoverTimePill) el.hoverTimePill.classList.add('hidden');
+}
+
 function renderChart(row, data) {
     updateHeader(row, data);
 
@@ -1224,7 +1238,11 @@ async function toggleWatchlist(symbol) {
             state.selectedIndex = rows.length - 1;
         }
         renderList();
-        if (state.selectedIndex >= 0) selectIndex(state.selectedIndex);
+        if (state.selectedIndex >= 0) {
+            selectIndex(state.selectedIndex);
+        } else {
+            clearChart();
+        }
     } else {
         const idx = state.screenerRows.findIndex(r => r.symbol === symbol);
         const domRow = idx >= 0 ? el.tickerList.querySelector(`.ticker-row[data-index="${idx}"]`) : null;
@@ -1279,6 +1297,8 @@ function switchTab(tab) {
     renderList();
     if (state.selectedIndex >= 0) {
         selectIndex(state.selectedIndex);
+    } else {
+        clearChart();
     }
 }
 
@@ -1296,6 +1316,9 @@ async function unmarkAllWatchlist() {
     state.screenerRows.forEach(r => { r.inWatchlist = false; });
     el.watchlistCount.textContent = '0';
     renderList();
+    if (state.activeTab === 'watchlist') {
+        clearChart();
+    }
     await fetch('/api/watchlist', { method: 'DELETE' });
 }
 
