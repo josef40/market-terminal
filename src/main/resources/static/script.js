@@ -1316,8 +1316,8 @@ function applyTabUi(tab) {
     if (el.drawingsPane) el.drawingsPane.classList.toggle('hidden', !isDrawings);
     if (el.footerActionHint) {
         el.footerActionHint.innerHTML = tab === 'watchlist'
-            ? '<kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>F</kbd><kbd>G</kbd> Color'
-            : '<kbd>Space</kbd> / <kbd>RShift</kbd> Mark';
+            ? 'Color: <kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>F</kbd><kbd>G</kbd>'
+            : 'Mark: <kbd>Space</kbd> / <kbd>RShift</kbd> / <kbd>LClick</kbd>';
     }
 }
 
