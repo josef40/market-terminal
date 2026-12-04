@@ -869,9 +869,10 @@ public class SyncService {
         if (tickerRepository.count() == 0) {
             return true;
         }
-        LocalDate todayEt = LocalDate.now(ET_ZONE);
+        LocalDate latestCompleted = previousTradingDay(LocalDate.now(ET_ZONE));
         return syncStateRepository.findById(STATE_UNIVERSE_SYNC)
-                .map(s -> s.getUpdatedAt() == null || !LocalDate.ofInstant(s.getUpdatedAt(), ET_ZONE).equals(todayEt))
+                .map(s -> s.getUpdatedAt() == null
+                        || LocalDate.ofInstant(s.getUpdatedAt(), ET_ZONE).isBefore(latestCompleted))
                 .orElse(true);
     }
 
