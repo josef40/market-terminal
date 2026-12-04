@@ -58,10 +58,13 @@ public class AppController {
     @GetMapping("/version")
     public Map<String, String> getVersion() {
         BuildProperties props = buildPropertiesProvider.getIfAvailable();
-        String ver = (props != null && props.getTime() != null)
+        String ver = (props != null && props.getVersion() != null)
+            ? "v" + props.getVersion()
+            : "v1.0.1";
+        String build = (props != null && props.getTime() != null)
             ? "build " + props.getTime().atZone(ZoneId.systemDefault()).format(BUILD_TIME_FMT)
             : "dev";
-        return Map.of("version", ver);
+        return Map.of("version", ver + "\n" + build);
     }
 
     @GetMapping("/screener")
