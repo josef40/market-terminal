@@ -242,15 +242,31 @@ if (el.btnChartReset) {
     el.btnChartReset.addEventListener('click', resetChartView);
 }
 
+const ZOOM_STEPS = [1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8, 9.5, 11, 13, 15.5, 18.5, 22, 26, 31, 37];
+
 function handleChartWheel(e) {
     if (!hasChartData || e.deltaY === 0) return;
     e.preventDefault();
     const ts = chart.timeScale();
     const rightPos = ts.scrollPosition();
     const currentSpacing = ts.options().barSpacing || 6;
-    const factor = e.deltaY < 0 ? 1.12 : 0.89;
-    const nextSpacing = Math.max(1.5, Math.min(40, currentSpacing * factor));
-    if (Math.abs(nextSpacing - currentSpacing) < 0.01) return;
+
+    let closestIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < ZOOM_STEPS.length; i++) {
+        const d = Math.abs(ZOOM_STEPS[i] - currentSpacing);
+        if (d < bestDist) {
+            bestDist = d;
+            closestIdx = i;
+        }
+    }
+
+    const nextIdx = e.deltaY < 0
+        ? Math.min(ZOOM_STEPS.length - 1, closestIdx + 1)
+        : Math.max(0, closestIdx - 1);
+    const nextSpacing = ZOOM_STEPS[nextIdx];
+    if (nextSpacing === currentSpacing) return;
+
     ts.applyOptions({ barSpacing: nextSpacing });
     ts.scrollToPosition(rightPos, false);
 }
