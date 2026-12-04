@@ -734,6 +734,20 @@ function closeColorPopover() {
 }
 
 document.addEventListener('click', closeColorPopover);
+document.addEventListener('contextmenu', closeColorPopover);
+
+const VALID_SAVED_COLORS = new Set(['amber', 'green', 'blue', 'red']);
+
+function getLastWatchlistColor() {
+    const saved = localStorage.getItem('cr_last_watchlist_color');
+    return VALID_SAVED_COLORS.has(saved) ? saved : 'amber';
+}
+
+function saveLastWatchlistColor(color) {
+    if (VALID_SAVED_COLORS.has(color)) {
+        localStorage.setItem('cr_last_watchlist_color', color);
+    }
+}
 
 function updateMultiSelectedDom() {
     el.tickerList.querySelectorAll('.ticker-row').forEach(r => {
@@ -756,6 +770,7 @@ function setWatchlistColor(row, newColor, squareEl, forceExact) {
 }
 
 function applyColorToSelection(color, fallbackRow, fallbackSquareEl) {
+    if (color) saveLastWatchlistColor(color);
     if (state.activeTab === 'watchlist' && state.multiSelectedIndices.size > 1) {
         const sorted = [...state.multiSelectedIndices].sort((a, b) => a - b);
         const firstRow = state.watchlistRows[sorted[0]];
@@ -1005,8 +1020,15 @@ function renderList() {
         if (isWatchlist) {
             const sq = document.createElement('span');
             sq.className = 'row-square' + (row.color ? ` c-${row.color}` : '');
-            sq.title = 'Assign color';
+            sq.title = 'Left-click: toggle color · Right-click: pick color';
             sq.addEventListener('click', (e) => {
+                e.stopPropagation();
+                closeColorPopover();
+                const targetColor = row.color ? null : getLastWatchlistColor();
+                applyColorToSelection(targetColor, row, sq);
+            });
+            sq.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
                 e.stopPropagation();
                 openColorPopover(sq, row, sq);
             });
