@@ -458,30 +458,39 @@ function formatPct(val) {
     return `${sign}${val.toFixed(1)}%`;
 }
 
+function syncListSelection(rows, refreshActive) {
+    if (rows.length === 0) {
+        state.selectedIndex = -1;
+        renderList();
+        return;
+    }
+    const idx = state.activeSymbol ? rows.findIndex(r => r.symbol === state.activeSymbol) : -1;
+    const targetIdx = idx >= 0 ? idx : 0;
+    const selectionChanged = state.selectedIndex < 0
+        || state.selectedIndex >= rows.length
+        || rows[state.selectedIndex]?.symbol !== state.activeSymbol;
+    renderList();
+    if (refreshActive || selectionChanged) {
+        selectIndex(targetIdx);
+    }
+}
+
 // --- Data Loading ---
-async function loadScreener() {
+async function loadScreener(refreshActive = false) {
     const res = await fetch('/api/screener?minDollarVol=1000000&minAdrPct=4.0&maFilter=ABOVE_10_OR_20');
     state.screenerRows = await res.json();
     el.screenerCount.textContent = state.screenerRows.length;
     if (state.activeTab === 'screener') {
-        renderList();
-        if (state.screenerRows.length > 0 && state.selectedIndex < 0) {
-            const idx = state.activeSymbol ? state.screenerRows.findIndex(r => r.symbol === state.activeSymbol) : -1;
-            selectIndex(idx >= 0 ? idx : 0);
-        }
+        syncListSelection(state.screenerRows, refreshActive);
     }
 }
 
-async function loadWatchlist() {
+async function loadWatchlist(refreshActive = false) {
     const res = await fetch('/api/watchlist');
     state.watchlistRows = await res.json();
     el.watchlistCount.textContent = state.watchlistRows.length;
     if (state.activeTab === 'watchlist') {
-        renderList();
-        if (state.watchlistRows.length > 0 && state.selectedIndex < 0) {
-            const idx = state.activeSymbol ? state.watchlistRows.findIndex(r => r.symbol === state.activeSymbol) : -1;
-            selectIndex(idx >= 0 ? idx : 0);
-        }
+        syncListSelection(state.watchlistRows, refreshActive);
     }
 }
 
@@ -1548,7 +1557,11 @@ async function pollSyncStatus() {
     try {
         const res = await fetch('/api/sync/status');
         const s = await res.json();
+        const prevStatus = lastSyncStatus;
         const finishedNow = wasSyncRunning && !s.running;
+        const enteredHourlyNow = s.running && s.phase === 'HOURLY' && prevStatus && prevStatus.phase !== 'HOURLY';
+        const hourlyProgressed = s.running && s.phase === 'HOURLY' && prevStatus
+            && s.hourlyTickersFetched > prevStatus.hourlyTickersFetched;
         wasSyncRunning = s.running;
         lastSyncStatus = s;
 
@@ -1570,9 +1583,16 @@ async function pollSyncStatus() {
             loadSyncLogs();
         }
 
-        if (finishedNow) {
+        if (finishedNow || enteredHourlyNow) {
             state.chartCache.clear();
-            await Promise.all([loadWatchlist(), loadScreener()]);
+            await Promise.all([loadWatchlist(true), loadScreener(true)]);
+        } else if (hourlyProgressed && state.activeTab !== 'logs' && state.selectedIndex >= 0 && state.activeSymbol) {
+            const activeJustFetched = !state.chartCache.has(state.activeSymbol)
+                || (s.message && s.message.includes(`(${state.activeSymbol})`));
+            if (activeJustFetched) {
+                state.chartCache.delete(state.activeSymbol);
+                selectIndex(state.selectedIndex);
+            }
         }
     } catch {
         // ignore transient poll error
