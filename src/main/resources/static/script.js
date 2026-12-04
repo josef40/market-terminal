@@ -1011,6 +1011,11 @@ function renderList() {
         } else {
             const markDot = document.createElement('span');
             markDot.className = 'row-circle' + (row.inWatchlist ? ' marked' : '');
+            markDot.title = row.inWatchlist ? 'Remove from watchlist' : 'Add to watchlist';
+            markDot.addEventListener('click', (e) => {
+                e.stopPropagation();
+                toggleWatchlist(row.symbol);
+            });
             symWrap.appendChild(markDot);
         }
 
@@ -1280,6 +1285,7 @@ async function toggleWatchlist(symbol) {
         const domCircle = domRow ? domRow.querySelector('.row-circle') : null;
         if (domCircle) {
             domCircle.classList.toggle('marked', nextMarked);
+            domCircle.title = nextMarked ? 'Remove from watchlist' : 'Add to watchlist';
         }
     }
 
