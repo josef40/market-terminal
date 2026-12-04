@@ -125,6 +125,7 @@ candleSeries.priceScale().applyOptions({
 });
 
 let ignoreRangeChange = false;
+let hasChartData = false;
 
 function resetChartView() {
     ignoreRangeChange = true;
@@ -144,7 +145,7 @@ if (el.btnChartReset) {
 }
 
 chart.timeScale().subscribeVisibleLogicalRangeChange(() => {
-    if (!ignoreRangeChange && el.btnChartReset) {
+    if (!ignoreRangeChange && hasChartData && state.activeSymbol && el.btnChartReset) {
         el.btnChartReset.classList.remove('hidden');
     }
     renderDrawings();
@@ -1179,11 +1180,17 @@ function clearChart() {
         state.activeFetchController.abort();
         state.activeFetchController = null;
     }
+    hasChartData = false;
     state.selectedIndex = -1;
     state.activeSymbol = null;
     localStorage.removeItem('cr_active_symbol');
     updateHeader(null);
+    ignoreRangeChange = true;
     candleSeries.setData([]);
+    if (el.btnChartReset) el.btnChartReset.classList.add('hidden');
+    requestAnimationFrame(() => {
+        ignoreRangeChange = false;
+    });
     renderDrawings();
     if (el.hoverTimePill) el.hoverTimePill.classList.add('hidden');
 }
@@ -1193,10 +1200,17 @@ function renderChart(row, data) {
 
     const bars = data?.bars || [];
     if (bars.length === 0) {
+        hasChartData = false;
+        ignoreRangeChange = true;
         candleSeries.setData([]);
+        if (el.btnChartReset) el.btnChartReset.classList.add('hidden');
+        requestAnimationFrame(() => {
+            ignoreRangeChange = false;
+        });
         return;
     }
 
+    hasChartData = true;
     candleSeries.setData(bars.map(b => ({
         time: b.time,
         open: b.open,
