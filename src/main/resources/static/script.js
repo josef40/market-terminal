@@ -30,6 +30,7 @@ const el = {
     tabDrawings: document.getElementById('tab-drawings'),
     watchlistCount: document.getElementById('watchlist-count'),
     screenerCount: document.getElementById('screener-count'),
+    logsCount: document.getElementById('logs-count'),
     drawingsCount: document.getElementById('drawings-count'),
     screenerFilters: document.getElementById('screener-filters'),
     btnUnmarkAll: document.getElementById('btn-unmark-all'),
@@ -1585,6 +1586,7 @@ async function loadSyncLogs() {
     try {
         const res = await fetch('/api/sync/logs');
         const logs = await res.json();
+        if (el.logsCount) el.logsCount.textContent = logs.length;
         if (el.syncLogCount) el.syncLogCount.textContent = `Count: ${logs.length} / 2000`;
         const keys = logs.map(e => `${e.time}|${e.level}|${e.message}`);
 
@@ -1666,7 +1668,7 @@ async function pollSyncStatus() {
         el.btnSyncDaily.disabled = autoOn || s.running || !s.universeSyncedToday || Boolean(s.dailyUpToDate);
         el.btnSyncHourly.disabled = autoOn || s.running || !s.universeSyncedToday || s.hourlyTickersTotal === 0 || hourlyFull;
 
-        if (state.activeTab === 'logs') {
+        if (state.activeTab === 'logs' || s.running || finishedNow) {
             loadSyncLogs();
         }
 
@@ -1839,6 +1841,7 @@ el.btnClearLogs.addEventListener('click', async () => {
     if (!confirm('Are you sure you want to clear all sync logs?')) return;
     await fetch('/api/sync/logs', { method: 'DELETE' });
     renderedLogKeys = [];
+    if (el.logsCount) el.logsCount.textContent = '0';
     if (el.syncLogCount) el.syncLogCount.textContent = 'Count: 0 / 2000';
     const empty = document.createElement('div');
     empty.className = 'log-entry';
@@ -1895,7 +1898,7 @@ if (el.btnClearAllDrawings) {
         state.activeSymbol = savedSymbol;
     }
 
-    await Promise.all([loadWatchlist(), loadScreener(), loadDrawingHistory()]);
+    await Promise.all([loadWatchlist(), loadScreener(), loadDrawingHistory(), loadSyncLogs()]);
     if (initialTab !== 'logs' && initialTab !== 'drawings') {
         switchTab(initialTab);
     } else if (initialTab === 'drawings' && state.activeSymbol) {
