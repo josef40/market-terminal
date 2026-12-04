@@ -40,9 +40,11 @@ const el = {
     tickerList: document.getElementById('ticker-list'),
     syncLogPane: document.getElementById('sync-log-pane'),
     syncLogView: document.getElementById('sync-log-view'),
+    syncLogCount: document.getElementById('sync-log-count'),
     btnClearLogs: document.getElementById('btn-clear-logs'),
     drawingsPane: document.getElementById('drawings-pane'),
     drawingsListView: document.getElementById('drawings-list-view'),
+    drawingsToolbarCount: document.getElementById('drawings-toolbar-count'),
     btnClearAllDrawings: document.getElementById('btn-clear-all-drawings'),
 
     syncStatusText: document.getElementById('sync-status-text'),
@@ -1583,6 +1585,7 @@ async function loadSyncLogs() {
     try {
         const res = await fetch('/api/sync/logs');
         const logs = await res.json();
+        if (el.syncLogCount) el.syncLogCount.textContent = `Count: ${logs.length} / 2000`;
         const keys = logs.map(e => `${e.time}|${e.level}|${e.message}`);
 
         if (keys.length === renderedLogKeys.length
@@ -1770,6 +1773,7 @@ async function loadDrawingHistory() {
         if (!res.ok) return;
         const items = await res.json();
         if (el.drawingsCount) el.drawingsCount.textContent = items.length;
+        if (el.drawingsToolbarCount) el.drawingsToolbarCount.textContent = `Ticker count: ${items.length}`;
         if (el.btnClearAllDrawings) el.btnClearAllDrawings.disabled = items.length === 0;
 
         if (items.length === 0) {
@@ -1835,6 +1839,7 @@ el.btnClearLogs.addEventListener('click', async () => {
     if (!confirm('Are you sure you want to clear all sync logs?')) return;
     await fetch('/api/sync/logs', { method: 'DELETE' });
     renderedLogKeys = [];
+    if (el.syncLogCount) el.syncLogCount.textContent = 'Count: 0 / 2000';
     const empty = document.createElement('div');
     empty.className = 'log-entry';
     empty.innerHTML = '<span class="log-time">--:--:--</span><span class="log-msg INFO">No sync activity yet.</span>';
