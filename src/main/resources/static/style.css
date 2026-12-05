@@ -1513,6 +1513,18 @@ button:disabled {
     flex-shrink: 0;
 }
 
+.panel-system-actions {
+    display: flex;
+    gap: 6px;
+    padding: 6px 12px;
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+}
+
+.panel-system-actions button {
+    flex: 1;
+}
+
 kbd {
     background: var(--bg-elevated);
     border: 1px solid var(--border);

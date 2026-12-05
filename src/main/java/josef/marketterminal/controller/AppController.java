@@ -13,16 +13,21 @@ import josef.marketterminal.model.HourlyBar;
 import josef.marketterminal.model.Ticker;
 import josef.marketterminal.model.WatchlistItem;
 import josef.marketterminal.repository.ChartDrawingRepository;
+import josef.marketterminal.repository.DailyBarRepository;
 import josef.marketterminal.repository.HourlyBarRepository;
+import josef.marketterminal.repository.SyncStateRepository;
 import josef.marketterminal.repository.TickerRepository;
 import josef.marketterminal.repository.WatchlistRepository;
 import josef.marketterminal.service.ScreenerService;
 import josef.marketterminal.service.SyncService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.SpringApplication;
 import org.springframework.boot.info.BuildProperties;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -49,10 +54,13 @@ public class AppController {
 
     private final ScreenerService screenerService;
     private final SyncService syncService;
+    private final DailyBarRepository dailyBarRepository;
     private final HourlyBarRepository hourlyBarRepository;
     private final TickerRepository tickerRepository;
     private final WatchlistRepository watchlistRepository;
     private final ChartDrawingRepository chartDrawingRepository;
+    private final SyncStateRepository syncStateRepository;
+    private final ConfigurableApplicationContext applicationContext;
     private final ObjectProvider<BuildProperties> buildPropertiesProvider;
 
     private static final DateTimeFormatter BUILD_TIME_FMT = DateTimeFormatter.ofPattern("MM-dd HH:mm");
@@ -368,5 +376,38 @@ public class AppController {
         boolean enabled = Boolean.TRUE.equals(body.get("enabled"));
         syncService.setAutoSyncEnabled(enabled);
         return ResponseEntity.ok(Map.of("autoSyncEnabled", syncService.isAutoSyncEnabled()));
+    }
+
+    @DeleteMapping("/database")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> clearDatabase() {
+        syncService.requestStop();
+        syncService.stopBatchFetch();
+        hourlyBarRepository.deleteAllInBatch();
+        dailyBarRepository.deleteAllInBatch();
+        watchlistRepository.deleteAllInBatch();
+        chartDrawingRepository.deleteAllInBatch();
+        tickerRepository.deleteAllInBatch();
+        syncStateRepository.deleteAllInBatch();
+        syncService.clearLogs();
+        return ResponseEntity.ok(Map.of("cleared", true));
+    }
+
+    @PostMapping("/shutdown")
+    public ResponseEntity<Map<String, Object>> shutdownServer() {
+        syncService.requestStop();
+        syncService.stopBatchFetch();
+        Thread t = new Thread(() -> {
+            try {
+                Thread.sleep(150);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+            int exitCode = SpringApplication.exit(applicationContext, () -> 0);
+            System.exit(exitCode);
+        }, "server-shutdown");
+        t.setDaemon(false);
+        t.start();
+        return ResponseEntity.ok(Map.of("shuttingDown", true));
     }
 }

@@ -106,6 +106,8 @@ const el = {
     btnToolClear: document.getElementById('btn-tool-clear'),
     appVersion: document.getElementById('app-version'),
     footerActionHint: document.getElementById('footer-action-hint'),
+    btnClearDb: document.getElementById('btn-clear-db'),
+    btnShutdownServer: document.getElementById('btn-shutdown-server'),
 };
 
 // --- Single Persistent Lightweight Charts Instance (Pure Candles: no grid, no volume, no price/date axis, no dotted line) ---
@@ -3259,6 +3261,40 @@ async function loadChartAvailability() {
     } catch {
         // ignore
     }
+}
+
+if (el.btnClearDb) {
+    el.btnClearDb.addEventListener('click', async () => {
+        if (!confirm('Clear the entire database? This will delete all tickers, bars, watchlist items, drawings, and sync logs.')) return;
+        el.btnClearDb.disabled = true;
+        try {
+            const res = await fetch('/api/database', { method: 'DELETE' });
+            if (!res.ok) {
+                console.error('Failed to clear database:', res.status);
+                return;
+            }
+            state.drawingsCache.clear();
+            state.redoCache.clear();
+            renderDrawings();
+            await Promise.all([loadWatchlist(), loadScreener(), loadDrawingHistory(), loadSyncLogs(), loadChartAvailability()]);
+        } finally {
+            el.btnClearDb.disabled = false;
+        }
+    });
+}
+
+if (el.btnShutdownServer) {
+    el.btnShutdownServer.addEventListener('click', async () => {
+        if (!confirm('Shut down the server?')) return;
+        el.btnShutdownServer.disabled = true;
+        el.btnShutdownServer.textContent = 'Shutting Down...';
+        try {
+            await fetch('/api/shutdown', { method: 'POST' });
+            el.btnShutdownServer.textContent = 'Server Stopped';
+        } catch {
+            el.btnShutdownServer.textContent = 'Server Stopped';
+        }
+    });
 }
 
 // --- Init ---
