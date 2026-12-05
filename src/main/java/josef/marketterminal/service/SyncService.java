@@ -588,7 +588,7 @@ public class SyncService {
             return false;
         }
         batchStopRequested.set(false);
-        LocalDate latestCompleted = previousTradingDay(LocalDate.now(ET_ZONE));
+        LocalDate latestCompleted = getLatestSyncedTradeDate();
 
         record BatchTask(String symbol, String tf) {}
         List<BatchTask> tasks = new ArrayList<>();
@@ -599,8 +599,9 @@ public class SyncService {
                 tasks.add(new BatchTask(sym, "D"));
             }
             Long maxHourly = hourlyBarRepository.findMaxBarTimeBySymbol(sym);
-            boolean hasHourly = maxHourly != null
-                    && !Instant.ofEpochSecond(maxHourly).atZone(ET_ZONE).toLocalDate().isBefore(latestCompleted);
+            boolean hasHourly = (maxHourly != null
+                    && !Instant.ofEpochSecond(maxHourly).atZone(ET_ZONE).toLocalDate().isBefore(latestCompleted))
+                    || isTickerHourlySyncedForDate(sym, latestCompleted);
             if (!hasHourly) {
                 tasks.add(new BatchTask(sym, "H"));
             }
@@ -671,7 +672,7 @@ public class SyncService {
     }
 
     public Map<String, List<String>> getCachedTimeframeSymbols() {
-        LocalDate latestCompleted = previousTradingDay(LocalDate.now(ET_ZONE));
+        LocalDate latestCompleted = getLatestSyncedTradeDate();
         return Map.of(
                 "D", cachedSymbolsFor(dailyChartCache, latestCompleted),
                 "15m", cachedSymbolsFor(chart15mCache, latestCompleted),
@@ -694,7 +695,7 @@ public class SyncService {
         if (tickerRepository.count() > 0 && !tickerRepository.existsById(symbol)) {
             return new DailyFetchResult("UNKNOWN", List.of());
         }
-        LocalDate latestCompleted = previousTradingDay(LocalDate.now(ET_ZONE));
+        LocalDate latestCompleted = getLatestSyncedTradeDate();
         ConcurrentHashMap<String, CachedDailyBars> cache = (minutes == 15) ? chart15mCache : chart1mCache;
         CachedDailyBars cached = cache.get(symbol);
         if (cached != null && !cached.asOfDate().isBefore(latestCompleted)) {
@@ -732,7 +733,7 @@ public class SyncService {
         if (tickerRepository.count() > 0 && !tickerRepository.existsById(symbol)) {
             return new DailyFetchResult("UNKNOWN", List.of());
         }
-        LocalDate latestCompleted = previousTradingDay(LocalDate.now(ET_ZONE));
+        LocalDate latestCompleted = getLatestSyncedTradeDate();
         CachedDailyBars cached = dailyChartCache.get(symbol);
         if (cached != null && !cached.asOfDate().isBefore(latestCompleted)) {
             return new DailyFetchResult("DB", cached.bars());
@@ -761,8 +762,7 @@ public class SyncService {
         if (!massiveClient.isConfigured()) {
             return "DB";
         }
-        LocalDate todayEt = LocalDate.now(ET_ZONE);
-        LocalDate latestCompleted = previousTradingDay(todayEt);
+        LocalDate latestCompleted = getLatestSyncedTradeDate();
         Long maxBarTime = hourlyBarRepository.findMaxBarTimeBySymbol(symbol);
         if (maxBarTime != null) {
             LocalDate latestBarDate = Instant.ofEpochSecond(maxBarTime).atZone(ET_ZONE).toLocalDate();
@@ -770,8 +770,26 @@ public class SyncService {
                 return "DB";
             }
         }
+        if (isTickerHourlySyncedForDate(symbol, latestCompleted)) {
+            return "DB";
+        }
         syncSingleTickerHourlyAndDetails(symbol, latestCompleted, true);
         return "API";
+    }
+
+    private LocalDate getLatestSyncedTradeDate() {
+        List<LocalDate> dates = dailyBarRepository.findDistinctTradeDatesDesc();
+        if (!dates.isEmpty()) {
+            return dates.getFirst();
+        }
+        return previousTradingDay(LocalDate.now(ET_ZONE));
+    }
+
+    private boolean isTickerHourlySyncedForDate(String symbol, LocalDate targetDate) {
+        return tickerRepository.findById(symbol)
+                .map(Ticker::getLastHourlySyncDate)
+                .map(d -> !d.isBefore(targetDate))
+                .orElse(false);
     }
 
     private void runDailySyncInternal() {
