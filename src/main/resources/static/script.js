@@ -55,6 +55,7 @@ const el = {
     tabLogs: document.getElementById('tab-logs'),
     tabDrawings: document.getElementById('tab-drawings'),
     tabFetching: document.getElementById('tab-fetching'),
+    tabFetchingLabel: document.getElementById('tab-fetching-label'),
     watchlistCount: document.getElementById('watchlist-count'),
     screenerCount: document.getElementById('screener-count'),
     logsCount: document.getElementById('logs-count'),
@@ -2282,6 +2283,9 @@ function renderSyncStatusText() {
         : `${s.universePagesFetched || 0}/?`;
     const dailyText = `${s.dailyDaysFetched}/${s.dailyDaysTarget}`;
     const hourlyText = `${s.hourlyTickersFetched}/${s.hourlyTickersTotal}`;
+    if (el.batchFetchCount) {
+        el.batchFetchCount.textContent = hourlyText;
+    }
 
     let statusValHtml;
     if (s.running && statusNote) {
@@ -2400,8 +2404,10 @@ async function pollSyncStatus() {
         renderSyncStatusText();
         const hourlyFull = s.hourlyTickersTotal > 0 && s.hourlyTickersFetched >= s.hourlyTickersTotal;
         const autoOn = Boolean(s.autoSyncEnabled);
+        const allDone = !s.running && Boolean(s.universeSyncedToday) && Boolean(s.dailyUpToDate) && hourlyFull;
         el.toggleAutoSync.checked = autoOn;
-        if (el.tabFetching) el.tabFetching.classList.toggle('auto-sync-on', autoOn);
+        if (el.tabFetchingLabel) el.tabFetchingLabel.textContent = allDone ? 'Fetching done' : 'Fetching';
+        if (el.tabFetching) el.tabFetching.classList.toggle('auto-sync-on', autoOn && !allDone);
         el.btnSyncStop.classList.toggle('hidden', autoOn || !s.running);
         const isWaitingData = s.running && s.phase === 'WAITING_DATA';
         if (el.btnSyncCheck) {
@@ -2645,7 +2651,6 @@ function clearBatchFetchQueue() {
 
 function renderBatchFetchQueue() {
     const queue = state.batchFetchQueue;
-    if (el.batchFetchCount) el.batchFetchCount.textContent = queue.length;
     renderBatchStatusText();
     if (el.btnBatchFetchRun) {
         el.btnBatchFetchRun.disabled = state.batchFetchRunning || queue.length === 0 || countPendingBatchCalls() === 0;
