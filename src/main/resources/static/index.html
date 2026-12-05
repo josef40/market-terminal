@@ -8,10 +8,10 @@
     <title>Market Terminal</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="icon" href="favicon.png" type="image/png">
-    <link rel="stylesheet" href="style.css?v=31">
+    <link rel="stylesheet" href="style.css?v=33">
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
         defer></script>
-    <script src="script.js?v=40" defer></script>
+    <script src="script.js?v=42" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -24,24 +24,6 @@
         <!-- Left: Full-Height Chart Workspace -->
         <section class="chart-pane">
             <div class="chart-stage">
-                <div class="chart-overlay-right sync-controls">
-                    <span id="sync-status-text" class="sync-status-text">Idle</span>
-                    <button id="btn-sync-check" class="btn-secondary hidden" title="Check Massive for latest trading date">Sync
-                        Date</button>
-                    <button id="btn-sync-tickers" class="btn-secondary hidden"
-                        title="Fetch US stock list (exchange &amp; type)">Sync Data</button>
-                    <button id="btn-sync-daily" class="btn-secondary hidden" title="Fetch daily bars for screener">Sync
-                        Daily</button>
-                    <button id="btn-sync-hourly" class="btn-primary hidden"
-                        title="Fetch 300 hourly bars for screened stocks">Sync Hourly</button>
-                    <button id="btn-sync-stop" class="btn-danger hidden">Stop</button>
-                    <label class="auto-sync-toggle" title="Automatically sync missing data on startup">
-                        <input type="checkbox" id="toggle-auto-sync" checked />
-                        <span class="toggle-slider"></span>
-                        <span class="toggle-label">Auto Sync</span>
-                    </label>
-                </div>
-
                 <div class="chart-top-left">
                     <div class="chart-overlay-left">
                         <span id="hdr-symbol" class="hdr-symbol" title="Click to enter ticker">—</span>
@@ -138,6 +120,9 @@
                 <button id="tab-drawings" class="tab-btn" data-tab="drawings">
                     Drawing History <span id="drawings-count" class="count-pill">0</span>
                 </button>
+                <button id="tab-fetching" class="tab-btn tab-fetching" data-tab="fetching">
+                    Fetching <span id="batch-fetch-count" class="count-pill">0</span>
+                </button>
             </div>
 
             <!-- Compact Read-Only Screener Filters -->
@@ -184,6 +169,45 @@
                     <button id="btn-clear-all-drawings" class="btn-clear-blue btn-xs">Clear</button>
                 </div>
                 <div id="drawings-list-view" class="drawings-list-view"></div>
+            </div>
+
+            <div id="fetching-pane" class="fetching-pane hidden">
+                <div class="fetching-sync-box">
+                    <div class="fetching-sync-top">
+                        <label class="auto-sync-toggle" title="Automatically sync missing data on startup">
+                            <input type="checkbox" id="toggle-auto-sync" checked />
+                            <span class="toggle-slider"></span>
+                            <span class="toggle-label">Auto Sync</span>
+                        </label>
+                        <div class="fetching-sync-buttons">
+                            <button id="btn-sync-check" class="btn-secondary hidden" title="Check Massive for latest trading date">Sync Date</button>
+                            <button id="btn-sync-tickers" class="btn-secondary hidden" title="Fetch US stock list (exchange &amp; type)">Sync Data</button>
+                            <button id="btn-sync-daily" class="btn-secondary hidden" title="Fetch daily bars for screener">Sync Daily</button>
+                            <button id="btn-sync-hourly" class="btn-primary hidden" title="Fetch hourly bars for screened stocks">Sync Hourly</button>
+                            <button id="btn-sync-stop" class="btn-danger hidden">Stop</button>
+                        </div>
+                    </div>
+                    <div id="sync-status-text" class="sync-status-text">Idle</div>
+                </div>
+
+                <div class="batch-fetch-toolbar">
+                    <span id="batch-fetch-status" class="pane-count">Batch queue: 0</span>
+                    <div class="batch-fetch-actions">
+                        <button id="btn-batch-fetch-run" class="btn-primary btn-xs" title="Fetch D, H, 15m, 1m" disabled>Fetch All</button>
+                        <button id="btn-batch-fetch-stop" class="btn-danger btn-xs hidden">Stop</button>
+                        <button id="btn-batch-fetch-clear" class="btn-secondary btn-xs" disabled>Clear</button>
+                    </div>
+                </div>
+                <div class="batch-progress-box">
+                    <div class="batch-progress-meta">
+                        <span id="batch-call-timer" class="batch-call-timer">0/0 calls</span>
+                        <span id="batch-pct-text" class="batch-pct-text">0%</span>
+                    </div>
+                    <div class="batch-progress-track">
+                        <div id="batch-progress-fill" class="batch-progress-fill"></div>
+                    </div>
+                </div>
+                <div id="batch-fetch-list" class="batch-fetch-list"></div>
             </div>
 
             <footer class="panel-footer">

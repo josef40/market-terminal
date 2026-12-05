@@ -17,6 +17,21 @@ const state = {
     dailyChartCache: new Map(), // symbol -> ChartResponse (Daily)
     chart15mCache: new Map(), // symbol -> ChartResponse (15m)
     chart1mCache: new Map(), // symbol -> ChartResponse (1m)
+    serverCachedTfs: {
+        D: new Set(),
+        '15m': new Set(),
+        '1m': new Set(),
+    },
+    batchFetchQueue: (() => {
+        try {
+            const raw = JSON.parse(localStorage.getItem('cr_batch_fetch_queue') || '[]');
+            return Array.isArray(raw) ? raw : [];
+        } catch {
+            return [];
+        }
+    })(),
+    batchFetchRunning: false,
+    batchFetchStopRequested: false,
     drawingsCache: new Map(), // symbol -> [[{ l, p, t }, ...], ...]
     redoCache: new Map(), // symbol -> [[{ l, p }, ...], ...]
     activeFetchController: null,
@@ -39,10 +54,21 @@ const el = {
     tabScreener: document.getElementById('tab-screener'),
     tabLogs: document.getElementById('tab-logs'),
     tabDrawings: document.getElementById('tab-drawings'),
+    tabFetching: document.getElementById('tab-fetching'),
     watchlistCount: document.getElementById('watchlist-count'),
     screenerCount: document.getElementById('screener-count'),
     logsCount: document.getElementById('logs-count'),
     drawingsCount: document.getElementById('drawings-count'),
+    batchFetchCount: document.getElementById('batch-fetch-count'),
+    fetchingPane: document.getElementById('fetching-pane'),
+    batchFetchStatus: document.getElementById('batch-fetch-status'),
+    batchCallTimer: document.getElementById('batch-call-timer'),
+    batchPctText: document.getElementById('batch-pct-text'),
+    batchProgressFill: document.getElementById('batch-progress-fill'),
+    batchFetchList: document.getElementById('batch-fetch-list'),
+    btnBatchFetchRun: document.getElementById('btn-batch-fetch-run'),
+    btnBatchFetchStop: document.getElementById('btn-batch-fetch-stop'),
+    btnBatchFetchClear: document.getElementById('btn-batch-fetch-clear'),
     screenerFilters: document.getElementById('screener-filters'),
     btnUnmarkAll: document.getElementById('btn-unmark-all'),
     btnClearColors: document.getElementById('btn-clear-colors'),
@@ -1419,6 +1445,46 @@ function renderList() {
         symWrap.appendChild(sym);
 
         div.appendChild(symWrap);
+        if (isWatchlist) {
+            div.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                closeChartContextMenu();
+                closeColorPopover();
+
+                let targetRows;
+                if (state.multiSelectedIndices.has(idx) && state.multiSelectedIndices.size > 1) {
+                    targetRows = Array.from(state.multiSelectedIndices)
+                        .sort((a, b) => a - b)
+                        .map(i => rows[i])
+                        .filter(Boolean);
+                } else {
+                    targetRows = [row];
+                }
+                const syms = targetRows.map(r => r.symbol);
+
+                const menu = document.createElement('div');
+                menu.className = 'chart-context-menu';
+
+                const addBtn = document.createElement('button');
+                addBtn.className = 'chart-context-item';
+                addBtn.textContent = syms.length > 1
+                    ? `Add ${syms.length} stocks to Batch Fetch`
+                    : `Add ${syms[0]} to Batch Fetch`;
+                addBtn.addEventListener('click', () => {
+                    closeChartContextMenu();
+                    addToBatchFetchQueue(syms);
+                });
+                menu.appendChild(addBtn);
+
+                document.body.appendChild(menu);
+                const maxLeft = window.innerWidth - menu.offsetWidth - 6;
+                const maxTop = window.innerHeight - menu.offsetHeight - 6;
+                menu.style.left = `${Math.max(6, Math.min(e.clientX, maxLeft))}px`;
+                menu.style.top = `${Math.max(6, Math.min(e.clientY, maxTop))}px`;
+                chartContextMenu = menu;
+            });
+        }
         div.addEventListener('click', (e) => {
             if (isWatchlist && e.shiftKey && state.lastClickedWatchlistIndex !== null) {
                 const anchorIdx = state.lastClickedWatchlistIndex;
@@ -1622,26 +1688,25 @@ function applyTimeframeUi(tf) {
     updateTimeframeFetchedIndicators();
 }
 
-function updateTimeframeFetchedIndicators() {
-    const sym = state.activeSymbol;
-    const hasBars = (cache) => {
-        if (!sym) return false;
-        const entry = cache.get(sym);
-        return Boolean(entry && entry.bars && entry.bars.length > 0);
-    };
-    const hasDaily = hasBars(state.dailyChartCache);
-    const has15m = hasBars(state.chart15mCache);
-    const has1m = hasBars(state.chart1mCache);
-    let hasHourly = hasBars(state.chartCache);
-    if (!hasHourly && sym) {
+function isTimeframeFetched(sym, tf) {
+    if (!sym) return false;
+    const cache = getCacheForTimeframe(tf);
+    const entry = cache.get(sym);
+    if (entry && entry.bars && entry.bars.length > 0) return true;
+    if (tf === 'H') {
         const row = state.screenerRows.find(r => r.symbol === sym)
             || state.watchlistRows.find(r => r.symbol === sym);
-        hasHourly = Boolean(row && row.hasHourlyBars);
+        return Boolean(row && row.hasHourlyBars);
     }
-    if (el.btnTfDaily) el.btnTfDaily.classList.toggle('fetched', hasDaily);
-    if (el.btnTfHourly) el.btnTfHourly.classList.toggle('fetched', hasHourly);
-    if (el.btnTf15m) el.btnTf15m.classList.toggle('fetched', has15m);
-    if (el.btnTf1m) el.btnTf1m.classList.toggle('fetched', has1m);
+    return Boolean(state.serverCachedTfs[tf] && state.serverCachedTfs[tf].has(sym));
+}
+
+function updateTimeframeFetchedIndicators() {
+    const sym = state.activeSymbol;
+    if (el.btnTfDaily) el.btnTfDaily.classList.toggle('fetched', isTimeframeFetched(sym, 'D'));
+    if (el.btnTfHourly) el.btnTfHourly.classList.toggle('fetched', isTimeframeFetched(sym, 'H'));
+    if (el.btnTf15m) el.btnTf15m.classList.toggle('fetched', isTimeframeFetched(sym, '15m'));
+    if (el.btnTf1m) el.btnTf1m.classList.toggle('fetched', isTimeframeFetched(sym, '1m'));
 }
 
 async function setTimeframe(tf) {
@@ -1962,14 +2027,17 @@ function applyTabUi(tab) {
     el.tabScreener.classList.toggle('list-active', state.activeListTab === 'screener');
     el.tabLogs.classList.toggle('active', tab === 'logs');
     if (el.tabDrawings) el.tabDrawings.classList.toggle('active', tab === 'drawings');
+    if (el.tabFetching) el.tabFetching.classList.toggle('active', tab === 'fetching');
 
     const isLogs = tab === 'logs';
     const isDrawings = tab === 'drawings';
+    const isFetching = tab === 'fetching';
     el.screenerFilters.classList.toggle('hidden', tab !== 'screener');
     el.watchlistToolbar.classList.toggle('hidden', tab !== 'watchlist');
-    el.tickerList.classList.toggle('hidden', isLogs || isDrawings);
+    el.tickerList.classList.toggle('hidden', isLogs || isDrawings || isFetching);
     el.syncLogPane.classList.toggle('hidden', !isLogs);
     if (el.drawingsPane) el.drawingsPane.classList.toggle('hidden', !isDrawings);
+    if (el.fetchingPane) el.fetchingPane.classList.toggle('hidden', !isFetching);
     if (el.footerActionHint) {
         el.footerActionHint.innerHTML = tab === 'watchlist'
             ? 'Color: <kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>F</kbd><kbd>G</kbd>'
@@ -1987,6 +2055,10 @@ function switchTab(tab) {
     }
     if (tab === 'drawings') {
         loadDrawingHistory();
+        return;
+    }
+    if (tab === 'fetching') {
+        renderBatchFetchQueue();
         return;
     }
 
@@ -2014,6 +2086,7 @@ el.tabWatchlist.addEventListener('click', () => switchTab('watchlist'));
 el.tabScreener.addEventListener('click', () => switchTab('screener'));
 el.tabLogs.addEventListener('click', () => switchTab('logs'));
 if (el.tabDrawings) el.tabDrawings.addEventListener('click', () => switchTab('drawings'));
+if (el.tabFetching) el.tabFetching.addEventListener('click', () => switchTab('fetching'));
 
 async function unmarkAllWatchlist() {
     if (state.watchlistRows.length === 0) return;
@@ -2159,6 +2232,7 @@ function formatDuration(totalSec) {
 
 function renderSyncStatusText() {
     renderHeaderCallTimer();
+    renderBatchStatusText();
     const s = lastSyncStatus;
     if (!s) return;
     el.syncStatusText.classList.remove('running', 'partial', 'complete', 'error', 'warn');
@@ -2201,29 +2275,30 @@ function renderSyncStatusText() {
     const hourlyFull = s.hourlyTickersTotal > 0 && s.hourlyTickersFetched >= s.hourlyTickersTotal;
 
     const dataText = dataOk
-        ? `${s.universePagesFetched || 1}/${s.universePagesFetched || 1} data`
-        : `${s.universePagesFetched || 0}/? data`;
-    const dailyText = `${s.dailyDaysFetched}/${s.dailyDaysTarget} daily`;
-    const hourlyText = `${s.hourlyTickersFetched}/${s.hourlyTickersTotal} hourly`;
+        ? `${s.universePagesFetched || 1}/${s.universePagesFetched || 1}`
+        : `${s.universePagesFetched || 0}/?`;
+    const dailyText = `${s.dailyDaysFetched}/${s.dailyDaysTarget}`;
+    const hourlyText = `${s.hourlyTickersFetched}/${s.hourlyTickersTotal}`;
 
-    let dateInfo = '';
-    if (s.lastDailySyncDate) {
-        dateInfo = s.phase === 'UP_TO_DATE'
-            ? `Latest date ${s.lastDailySyncDate} synced`
-            : `Synced date: ${s.lastDailySyncDate}`;
+    let statusValHtml;
+    if (s.running && statusNote) {
+        statusValHtml = statusNote.replace('<span class="sep">·</span>', '');
+    } else if (s.phase === 'ERROR' || s.phase === 'NO_NEW_DATA') {
+        statusValHtml = statusNote.replace('<span class="sep">·</span>', '');
+    } else if (s.lastDailySyncDate) {
+        const dateText = s.phase === 'UP_TO_DATE'
+            ? `${s.lastDailySyncDate} (synced)`
+            : `${s.lastDailySyncDate}`;
+        statusValHtml = `<span class="date-tag">${dateText}</span>`;
+    } else {
+        statusValHtml = `<span class="date-tag">Idle</span>`;
     }
-    const datePart = dateInfo
-        ? `<span class="date-tag">${dateInfo}</span><span class="sep">·</span>`
-        : '';
 
     el.syncStatusText.innerHTML =
-        statusNote +
-        datePart +
-        `<span class="${dataOk ? 'complete' : 'partial'}">${dataText}</span>` +
-        `<span class="sep">·</span>` +
-        `<span class="${dailyFull && s.dailyUpToDate ? 'complete' : 'partial'}">${dailyText}</span>` +
-        `<span class="sep">·</span>` +
-        `<span class="${hourlyFull ? 'complete' : 'partial'}">${hourlyText}</span>`;
+        `<div class="sync-stat-row"><span class="sync-stat-label">Date</span><span class="sync-stat-val">${statusValHtml}</span></div>` +
+        `<div class="sync-stat-row"><span class="sync-stat-label">Data</span><span class="sync-stat-val ${dataOk ? 'complete' : 'partial'}">${dataText}</span></div>` +
+        `<div class="sync-stat-row"><span class="sync-stat-label">Daily</span><span class="sync-stat-val ${dailyFull && s.dailyUpToDate ? 'complete' : 'partial'}">${dailyText}</span></div>` +
+        `<div class="sync-stat-row"><span class="sync-stat-label">Hourly</span><span class="sync-stat-val ${hourlyFull ? 'complete' : 'partial'}">${hourlyText}</span></div>`;
 }
 
 let renderedLogKeys = [];
@@ -2323,6 +2398,7 @@ async function pollSyncStatus() {
         const hourlyFull = s.hourlyTickersTotal > 0 && s.hourlyTickersFetched >= s.hourlyTickersTotal;
         const autoOn = Boolean(s.autoSyncEnabled);
         el.toggleAutoSync.checked = autoOn;
+        if (el.tabFetching) el.tabFetching.classList.toggle('auto-sync-on', autoOn);
         el.btnSyncStop.classList.toggle('hidden', autoOn || !s.running);
         const isWaitingData = s.running && s.phase === 'WAITING_DATA';
         if (el.btnSyncCheck) {
@@ -2533,11 +2609,252 @@ if (el.btnClearAllDrawings) {
     });
 }
 
+function saveBatchFetchQueue() {
+    localStorage.setItem('cr_batch_fetch_queue', JSON.stringify(state.batchFetchQueue));
+}
+
+function addToBatchFetchQueue(symbols) {
+    let added = 0;
+    for (const sym of symbols) {
+        if (sym && !state.batchFetchQueue.includes(sym)) {
+            state.batchFetchQueue.push(sym);
+            added++;
+        }
+    }
+    if (added > 0) {
+        saveBatchFetchQueue();
+    }
+    renderBatchFetchQueue();
+}
+
+function removeFromBatchFetchQueue(symbol) {
+    state.batchFetchQueue = state.batchFetchQueue.filter(s => s !== symbol);
+    saveBatchFetchQueue();
+    renderBatchFetchQueue();
+}
+
+function clearBatchFetchQueue() {
+    if (state.batchFetchRunning) return;
+    state.batchFetchQueue = [];
+    saveBatchFetchQueue();
+    renderBatchFetchQueue();
+}
+
+function renderBatchFetchQueue() {
+    const queue = state.batchFetchQueue;
+    if (el.batchFetchCount) el.batchFetchCount.textContent = queue.length;
+    renderBatchStatusText();
+    if (el.btnBatchFetchRun) {
+        el.btnBatchFetchRun.disabled = state.batchFetchRunning || queue.length === 0 || countPendingBatchCalls() === 0;
+    }
+    if (el.btnBatchFetchStop) {
+        el.btnBatchFetchStop.classList.toggle('hidden', !state.batchFetchRunning);
+    }
+    if (el.btnBatchFetchClear) {
+        el.btnBatchFetchClear.disabled = state.batchFetchRunning || queue.length === 0;
+    }
+    if (!el.batchFetchList) return;
+
+    if (queue.length === 0) {
+        el.batchFetchList.innerHTML = '<div class="log-entry"><span class="log-msg INFO">Right-click stocks in Watchlist to add them here.</span></div>';
+        return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const sym of queue) {
+        const row = document.createElement('div');
+        row.className = 'batch-fetch-row';
+
+        const symEl = document.createElement('span');
+        symEl.className = 'batch-fetch-sym';
+        symEl.textContent = sym;
+
+        const tfStates = [
+            { label: 'D', fetched: isTimeframeFetched(sym, 'D') },
+            { label: 'H', fetched: isTimeframeFetched(sym, 'H') },
+            { label: '15m', fetched: isTimeframeFetched(sym, '15m') },
+            { label: '1m', fetched: isTimeframeFetched(sym, '1m') },
+        ];
+        const tfCells = tfStates.map(tf => {
+            const item = document.createElement('span');
+            item.className = `batch-tf-item${tf.fetched ? ' fetched' : ''}`;
+            const dot = document.createElement('span');
+            dot.className = 'batch-tf-dot';
+            const txt = document.createElement('span');
+            txt.textContent = tf.label;
+            item.append(dot, txt);
+            return item;
+        });
+
+        const rmBtn = document.createElement('button');
+        rmBtn.className = 'batch-remove-btn';
+        rmBtn.title = `Remove ${sym}`;
+        rmBtn.setAttribute('aria-label', `Remove ${sym}`);
+        rmBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>`;
+        rmBtn.disabled = state.batchFetchRunning;
+        rmBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            removeFromBatchFetchQueue(sym);
+        });
+
+        row.append(symEl, ...tfCells, rmBtn);
+        row.addEventListener('click', () => openSymbolChart(sym));
+        frag.appendChild(row);
+    }
+    el.batchFetchList.replaceChildren(frag);
+}
+
+let lastBatchStatus = null;
+let batchPollTimer = null;
+
+function estimateBatchTimeSec(callsNeeded, forceZeroFree = false) {
+    if (callsNeeded <= 0) return 0;
+    const s = lastSyncStatus;
+    const max = s?.maxCallsPerMinute || 5;
+    const used = forceZeroFree ? max : Math.min(max, s?.callsInLastMinute || 0);
+    const left = Math.max(0, max - used);
+    if (callsNeeded <= left) return 0;
+    const refreshSec = (s?.nextSlotFreeEpochMs && s.nextSlotFreeEpochMs > Date.now())
+        ? Math.ceil((s.nextSlotFreeEpochMs - Date.now()) / 1000)
+        : 60;
+    const remainingAfterFree = callsNeeded - left;
+    return refreshSec + Math.floor((remainingAfterFree - 1) / max) * 60;
+}
+
+function countPendingBatchCalls() {
+    const tfs = ['D', 'H', '15m', '1m'];
+    let count = 0;
+    for (const sym of state.batchFetchQueue) {
+        for (const tf of tfs) {
+            if (!isTimeframeFetched(sym, tf)) count++;
+        }
+    }
+    return count;
+}
+
+function renderBatchStatusText() {
+    const s = lastBatchStatus;
+    const totalSlots = state.batchFetchQueue.length * 4;
+    const needed = countPendingBatchCalls();
+    const greenCount = Math.max(0, totalSlots - needed);
+    const pct = totalSlots > 0 ? Math.min(100, Math.round((greenCount / totalSlots) * 100)) : 0;
+
+    if (el.batchCallTimer) {
+        el.batchCallTimer.textContent = `${greenCount}/${totalSlots} calls`;
+        el.batchCallTimer.classList.toggle('cooling', Boolean(s && s.running));
+    }
+    if (el.batchPctText) el.batchPctText.textContent = `${pct}%`;
+    if (el.batchProgressFill) el.batchProgressFill.style.width = `${pct}%`;
+
+    if (!el.batchFetchStatus) return;
+    if (s && s.running) {
+        const remainingCalls = Math.max(0, (s.total || 0) - (s.completed || 0));
+        const waitSec = (s.nextCallAtEpochMs && s.nextCallAtEpochMs > Date.now())
+            ? Math.ceil((s.nextCallAtEpochMs - Date.now()) / 1000)
+            : 0;
+        const etaSec = estimateBatchTimeSec(remainingCalls, waitSec > 0);
+        const totalLeft = Math.max(etaSec, waitSec);
+        el.batchFetchStatus.textContent = totalLeft > 0 ? `~${formatDuration(totalLeft)} left` : 'Finishing...';
+    } else if (state.batchFetchQueue.length === 0) {
+        el.batchFetchStatus.textContent = 'Batch queue: 0';
+    } else if (needed === 0) {
+        el.batchFetchStatus.textContent = 'All fetched';
+    } else {
+        const etaSec = estimateBatchTimeSec(needed);
+        el.batchFetchStatus.textContent = etaSec > 0 ? `~${formatDuration(etaSec)}` : 'Instant';
+    }
+}
+
+async function pollBatchFetchStatus() {
+    try {
+        const res = await fetch('/api/batch-fetch/status');
+        if (!res.ok) return;
+        const s = await res.json();
+        const wasRunning = state.batchFetchRunning;
+        lastBatchStatus = s;
+        state.batchFetchRunning = Boolean(s.running);
+
+        if (s.availability) {
+            state.serverCachedTfs.D = new Set(s.availability.D || []);
+            state.serverCachedTfs['15m'] = new Set(s.availability['15m'] || []);
+            state.serverCachedTfs['1m'] = new Set(s.availability['1m'] || []);
+        }
+
+        renderBatchStatusText();
+        renderBatchFetchQueue();
+        updateTimeframeFetchedIndicators();
+
+        if (state.batchFetchRunning) {
+            pollSyncStatus();
+            if (!batchPollTimer) {
+                batchPollTimer = setInterval(pollBatchFetchStatus, 1000);
+            }
+        } else if (!state.batchFetchRunning && batchPollTimer) {
+            clearInterval(batchPollTimer);
+            batchPollTimer = null;
+            if (wasRunning) {
+                loadWatchlist();
+                loadScreener();
+                pollSyncStatus();
+            }
+        }
+    } catch {
+        // ignore
+    }
+}
+
+async function runBatchFetch() {
+    if (state.batchFetchRunning || state.batchFetchQueue.length === 0) return;
+    try {
+        const res = await fetch('/api/batch-fetch/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ symbols: state.batchFetchQueue }),
+        });
+        if (!res.ok) {
+            if (el.batchFetchStatus) el.batchFetchStatus.textContent = `Batch error: HTTP ${res.status}`;
+            return;
+        }
+        await pollBatchFetchStatus();
+    } catch (err) {
+        console.error('Failed to start batch fetch:', err);
+        if (el.batchFetchStatus) el.batchFetchStatus.textContent = `Batch error: ${err.message}`;
+    }
+}
+
+if (el.btnBatchFetchRun) el.btnBatchFetchRun.addEventListener('click', runBatchFetch);
+if (el.btnBatchFetchStop) el.btnBatchFetchStop.addEventListener('click', async () => {
+    try {
+        await fetch('/api/batch-fetch/stop', { method: 'POST' });
+        await pollBatchFetchStatus();
+    } catch (err) {
+        console.error('Failed to stop batch fetch:', err);
+    }
+});
+if (el.btnBatchFetchClear) el.btnBatchFetchClear.addEventListener('click', clearBatchFetchQueue);
+
+async function loadChartAvailability() {
+    try {
+        const res = await fetch('/api/charts/availability');
+        if (!res.ok) return;
+        const data = await res.json();
+        state.serverCachedTfs.D = new Set(data.D || []);
+        state.serverCachedTfs['15m'] = new Set(data['15m'] || []);
+        state.serverCachedTfs['1m'] = new Set(data['1m'] || []);
+        updateTimeframeFetchedIndicators();
+        renderBatchFetchQueue();
+    } catch {
+        // ignore
+    }
+}
+
 // --- Init ---
 (async function init() {
     resizeDrawCanvas();
     applyTimeframeUi(state.timeframe);
     loadWatchlistSections();
+    pollSyncStatus();
+    pollBatchFetchStatus();
     fetch('/api/version')
         .then(r => r.ok ? r.json() : null)
         .then(v => {
@@ -2551,10 +2868,11 @@ if (el.btnClearAllDrawings) {
         ? savedListTab
         : 'screener';
     const savedTab = localStorage.getItem('cr_active_tab');
-    const initialTab = (savedTab === 'watchlist' || savedTab === 'screener' || savedTab === 'logs' || savedTab === 'drawings')
+    const initialTab = (savedTab === 'watchlist' || savedTab === 'screener' || savedTab === 'logs' || savedTab === 'drawings' || savedTab === 'fetching')
         ? savedTab
         : 'screener';
     applyTabUi(initialTab);
+    renderBatchFetchQueue();
     if (initialTab === 'logs') {
         loadSyncLogs();
     } else if (initialTab === 'drawings') {
@@ -2568,8 +2886,10 @@ if (el.btnClearAllDrawings) {
         state.activeSymbol = savedSymbol;
     }
 
-    await Promise.all([loadWatchlist(), loadScreener(), loadDrawingHistory(), loadSyncLogs()]);
-    if (initialTab !== 'logs' && initialTab !== 'drawings') {
+    await Promise.all([loadWatchlist(), loadScreener(), loadDrawingHistory(), loadSyncLogs(), loadChartAvailability()]);
+    pollSyncStatus();
+    pollBatchFetchStatus();
+    if (initialTab !== 'logs' && initialTab !== 'drawings' && initialTab !== 'fetching') {
         switchTab(initialTab);
         if (state.activeSymbol) {
             const idx = getActiveRows().findIndex(r => r.symbol === state.activeSymbol);
@@ -2583,6 +2903,7 @@ if (el.btnClearAllDrawings) {
         openSymbolChart(state.activeSymbol);
     }
     pollSyncStatus();
+    pollBatchFetchStatus();
     setInterval(pollSyncStatus, 2000);
     setInterval(renderSyncStatusText, 1000);
 })();

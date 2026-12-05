@@ -714,6 +714,244 @@ button:disabled {
     pointer-events: none;
 }
 
+.tab-btn.tab-fetching {
+    grid-column: 1 / -1;
+    border-right: none;
+    border-top: 1px solid var(--border);
+}
+
+.tab-btn.tab-fetching.auto-sync-on {
+    color: var(--green);
+}
+
+.tab-btn.tab-fetching.auto-sync-on .count-pill {
+    color: #5eead4;
+}
+
+.tab-btn.tab-fetching.auto-sync-on.active {
+    color: #4ade80;
+    background: rgba(38, 166, 154, 0.22);
+}
+
+.fetching-pane {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.fetching-sync-box {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex-shrink: 0;
+    background: var(--bg-panel);
+}
+
+.fetching-sync-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.fetching-sync-buttons {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.fetching-sync-box .sync-status-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    white-space: normal;
+}
+
+.sync-stat-row {
+    display: grid;
+    grid-template-columns: 74px 1fr;
+    align-items: center;
+    font-size: 10.5px;
+    line-height: 1.4;
+    border: 1px solid var(--border);
+    border-bottom: none;
+}
+
+.sync-stat-row:first-child {
+    border-top-left-radius: 4px;
+    border-top-right-radius: 4px;
+}
+
+.sync-stat-row:last-child {
+    border-bottom: 1px solid var(--border);
+    border-bottom-left-radius: 4px;
+    border-bottom-right-radius: 4px;
+}
+
+.sync-stat-label {
+    color: #60a5fa;
+    font-weight: 500;
+    border-right: 1px solid var(--border);
+    padding: 4px 8px;
+    white-space: nowrap;
+}
+
+.sync-stat-val {
+    padding: 4px 8px;
+    text-align: left;
+    font-weight: 600;
+    word-break: break-word;
+    font-variant-numeric: tabular-nums;
+}
+
+.batch-fetch-toolbar {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.batch-fetch-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.batch-fetch-actions .btn-xs {
+    padding: 3px 8px;
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.batch-progress-box {
+    padding: 6px 12px 8px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    flex-shrink: 0;
+}
+
+.batch-progress-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
+.batch-call-timer {
+    color: var(--text-secondary);
+    font-weight: 500;
+}
+
+.batch-call-timer.cooling {
+    color: #93c5fd;
+}
+
+.batch-pct-text {
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
+.batch-progress-track {
+    width: 100%;
+    height: 4px;
+    background: var(--bg-elevated);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.batch-progress-fill {
+    width: 0%;
+    height: 100%;
+    background: var(--green);
+    border-radius: 999px;
+    transition: width 0.25s ease;
+}
+
+.batch-fetch-list {
+    flex: 1;
+    overflow-y: auto;
+    min-height: 0;
+}
+
+.batch-fetch-row {
+    display: grid;
+    grid-template-columns: 1fr 38px 38px 46px 40px 28px;
+    align-items: stretch;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+}
+
+.batch-fetch-row:hover {
+    background: var(--bg-hover);
+}
+
+.batch-fetch-sym {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-primary);
+    padding: 7px 10px;
+    display: flex;
+    align-items: center;
+}
+
+.batch-tf-item {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--text-secondary);
+    border-left: 1px solid var(--border);
+    padding: 7px 4px;
+}
+
+.batch-tf-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--red);
+    flex-shrink: 0;
+}
+
+.batch-tf-item.fetched .batch-tf-dot {
+    background: var(--green);
+}
+
+.batch-tf-item.fetched {
+    color: var(--text-primary);
+}
+
+.batch-remove-btn {
+    background: transparent;
+    border: none;
+    border-left: 1px solid var(--border);
+    color: var(--text-muted);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+}
+
+.batch-remove-btn:hover {
+    color: var(--red);
+    background: var(--bg-elevated);
+}
+
 .count-pill {
     font-size: 11px;
     color: #93c5fd;

@@ -1,5 +1,7 @@
 package josef.marketterminal.controller;
 
+import josef.marketterminal.dto.ChartDtos.BatchFetchRequest;
+import josef.marketterminal.dto.ChartDtos.BatchFetchStatusDto;
 import josef.marketterminal.dto.ChartDtos.ChartResponse;
 import josef.marketterminal.dto.ChartDtos.HourlyBarDto;
 import josef.marketterminal.dto.ChartDtos.ScreenerRow;
@@ -100,6 +102,28 @@ public class AppController {
             inWatchlist,
             bars
         );
+    }
+
+    @GetMapping("/charts/availability")
+    public Map<String, List<String>> getCachedChartAvailability() {
+        return syncService.getCachedTimeframeSymbols();
+    }
+
+    @GetMapping("/batch-fetch/status")
+    public BatchFetchStatusDto getBatchFetchStatus() {
+        return syncService.getBatchFetchStatus();
+    }
+
+    @PostMapping("/batch-fetch/start")
+    public ResponseEntity<Map<String, Object>> startBatchFetch(@RequestBody BatchFetchRequest req) {
+        boolean started = syncService.startBatchFetchAsync(req != null ? req.symbols() : List.of());
+        return ResponseEntity.ok(Map.of("started", started));
+    }
+
+    @PostMapping("/batch-fetch/stop")
+    public ResponseEntity<Map<String, Object>> stopBatchFetch() {
+        syncService.stopBatchFetch();
+        return ResponseEntity.ok(Map.of("stopped", true));
     }
 
     @PostMapping("/charts/{symbol}/fetch")

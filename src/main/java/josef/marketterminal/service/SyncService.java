@@ -1,6 +1,7 @@
 package josef.marketterminal.service;
 
 import josef.marketterminal.dto.ChartDtos.ScreenerRow;
+import josef.marketterminal.dto.ChartDtos.BatchFetchStatusDto;
 import josef.marketterminal.dto.ChartDtos.HourlyBarDto;
 import josef.marketterminal.dto.ChartDtos.SyncLogEntry;
 import josef.marketterminal.dto.ChartDtos.SyncStatusDto;
@@ -553,7 +554,140 @@ public class SyncService {
     private final ConcurrentHashMap<String, CachedDailyBars> chart15mCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, CachedDailyBars> chart1mCache = new ConcurrentHashMap<>();
 
+    private final AtomicBoolean batchRunning = new AtomicBoolean(false);
+    private final AtomicBoolean batchStopRequested = new AtomicBoolean(false);
+    private volatile Thread activeBatchThread;
+    private volatile String batchMessage = "";
+    private volatile int batchCompleted = 0;
+    private volatile int batchTotal = 0;
+
+    public BatchFetchStatusDto getBatchFetchStatus() {
+        return new BatchFetchStatusDto(
+                batchRunning.get(),
+                batchMessage,
+                batchCompleted,
+                batchTotal,
+                massiveClient.getNextSlotEpochMs(),
+                getCachedTimeframeSymbols()
+        );
+    }
+
+    public void stopBatchFetch() {
+        batchStopRequested.set(true);
+        Thread t = activeBatchThread;
+        if (t != null) {
+            t.interrupt();
+        }
+    }
+
+    public boolean startBatchFetchAsync(List<String> rawSymbols) {
+        if (rawSymbols == null || rawSymbols.isEmpty()) {
+            return false;
+        }
+        if (!batchRunning.compareAndSet(false, true)) {
+            return false;
+        }
+        batchStopRequested.set(false);
+        LocalDate latestCompleted = previousTradingDay(LocalDate.now(ET_ZONE));
+
+        record BatchTask(String symbol, String tf) {}
+        List<BatchTask> tasks = new ArrayList<>();
+        for (String raw : rawSymbols) {
+            if (raw == null || raw.isBlank()) continue;
+            String sym = raw.trim().toUpperCase();
+            if (!isCachedForDate(dailyChartCache, sym, latestCompleted)) {
+                tasks.add(new BatchTask(sym, "D"));
+            }
+            Long maxHourly = hourlyBarRepository.findMaxBarTimeBySymbol(sym);
+            boolean hasHourly = maxHourly != null
+                    && !Instant.ofEpochSecond(maxHourly).atZone(ET_ZONE).toLocalDate().isBefore(latestCompleted);
+            if (!hasHourly) {
+                tasks.add(new BatchTask(sym, "H"));
+            }
+            if (!isCachedForDate(chart15mCache, sym, latestCompleted)) {
+                tasks.add(new BatchTask(sym, "15m"));
+            }
+            if (!isCachedForDate(chart1mCache, sym, latestCompleted)) {
+                tasks.add(new BatchTask(sym, "1m"));
+            }
+        }
+
+        batchCompleted = 0;
+        batchTotal = tasks.size();
+        if (tasks.isEmpty()) {
+            batchMessage = "All timeframes already fetched";
+            batchRunning.set(false);
+            return true;
+        }
+
+        batchMessage = "Starting batch fetch...";
+        CompletableFuture.runAsync(() -> {
+            activeBatchThread = Thread.currentThread();
+            try {
+                for (BatchTask task : tasks) {
+                    if (batchStopRequested.get() || Thread.currentThread().isInterrupted()) {
+                        batchMessage = "Batch fetch stopped";
+                        return;
+                    }
+                    batchMessage = String.format("Fetching %s (%s) %d/%d",
+                            task.symbol(), task.tf(), batchCompleted + 1, batchTotal);
+                    try {
+                        switch (task.tf()) {
+                            case "D" -> fetchDailyChartForSymbolNow(task.symbol());
+                            case "H" -> fetchHourlyForSymbolNow(task.symbol());
+                            case "15m" -> fetchIntradayChartForSymbolNow(task.symbol(), 15);
+                            case "1m" -> fetchIntradayChartForSymbolNow(task.symbol(), 1);
+                            default -> {}
+                        }
+                        batchCompleted++;
+                    } catch (IllegalStateException interrupted) {
+                        if (batchStopRequested.get() || Thread.currentThread().isInterrupted()) {
+                            batchMessage = "Batch fetch stopped";
+                            return;
+                        }
+                        log.warn("Batch fetch error for {} {}: {}", task.symbol(), task.tf(), interrupted.getMessage());
+                    } catch (Exception e) {
+                        log.warn("Batch fetch failed for {} {}: {}", task.symbol(), task.tf(), e.getMessage());
+                    }
+                }
+                batchMessage = batchStopRequested.get()
+                        ? "Batch fetch stopped"
+                        : String.format("Batch complete (%d/%d)", batchCompleted, batchTotal);
+            } finally {
+                Thread.interrupted(); // clear interrupt flag
+                activeBatchThread = null;
+                batchRunning.set(false);
+            }
+        });
+        return true;
+    }
+
+    private boolean isCachedForDate(ConcurrentHashMap<String, CachedDailyBars> cache, String sym, LocalDate latestCompleted) {
+        CachedDailyBars v = cache.get(sym);
+        return v != null && v.bars() != null && !v.bars().isEmpty() && !v.asOfDate().isBefore(latestCompleted);
+    }
+
     public record DailyFetchResult(String source, List<HourlyBarDto> bars) {
+    }
+
+    public Map<String, List<String>> getCachedTimeframeSymbols() {
+        LocalDate latestCompleted = previousTradingDay(LocalDate.now(ET_ZONE));
+        return Map.of(
+                "D", cachedSymbolsFor(dailyChartCache, latestCompleted),
+                "15m", cachedSymbolsFor(chart15mCache, latestCompleted),
+                "1m", cachedSymbolsFor(chart1mCache, latestCompleted)
+        );
+    }
+
+    private List<String> cachedSymbolsFor(ConcurrentHashMap<String, CachedDailyBars> cache, LocalDate latestCompleted) {
+        List<String> out = new ArrayList<>();
+        for (Map.Entry<String, CachedDailyBars> e : cache.entrySet()) {
+            CachedDailyBars v = e.getValue();
+            if (v != null && v.bars() != null && !v.bars().isEmpty() && !v.asOfDate().isBefore(latestCompleted)) {
+                out.add(e.getKey());
+            }
+        }
+        return out;
     }
 
     public DailyFetchResult fetchIntradayChartForSymbolNow(String symbol, int minutes) {

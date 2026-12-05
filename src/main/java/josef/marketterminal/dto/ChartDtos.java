@@ -2,6 +2,7 @@ package josef.marketterminal.dto;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 public final class ChartDtos {
 
@@ -84,6 +85,21 @@ public final class ChartDtos {
         String time,
         String level,
         String message
+    ) {
+    }
+
+    public record BatchFetchRequest(
+        List<String> symbols
+    ) {
+    }
+
+    public record BatchFetchStatusDto(
+        boolean running,
+        String message,
+        int completed,
+        int total,
+        long nextCallAtEpochMs,
+        Map<String, List<String>> availability
     ) {
     }
 }
