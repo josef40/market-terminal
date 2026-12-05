@@ -276,12 +276,18 @@ function setChartPushedLeftUi(pushed) {
     el.btnChartPushLeft.setAttribute('aria-label', label);
 }
 
-function resetChartView() {
+function resetChartView(options) {
+    const preservePushLeft = options && options.preservePushLeft === true;
     ignoreRangeChange = true;
     chart.timeScale().applyOptions({ barSpacing: 6 });
     candleSeries.priceScale().applyOptions({ autoScale: true });
-    chart.timeScale().scrollToPosition(12, false);
-    setChartPushedLeftUi(false);
+    if (preservePushLeft && chartPushedLeft) {
+        pushedLeftPrevScrollPos = 12;
+        chart.timeScale().scrollToPosition(24, false);
+    } else {
+        chart.timeScale().scrollToPosition(12, false);
+        setChartPushedLeftUi(false);
+    }
     if (el.btnChartReset) {
         el.btnChartReset.disabled = true;
     }
@@ -1093,7 +1099,7 @@ if (chartStageEl) {
         resetBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>Reset</span>`;
         resetBtn.addEventListener('click', () => {
             closeChartContextMenu();
-            resetChartView();
+            resetChartView({ preservePushLeft: true });
         });
         menu.appendChild(resetBtn);
 
@@ -2531,7 +2537,7 @@ function renderChart(row, data) {
         low: b.low,
         close: b.close,
     })));
-    resetChartView();
+    resetChartView({ preservePushLeft: true });
     requestAnimationFrame(syncOverlayRightOffset);
     loadDrawings(row.symbol);
     updateTimeframeFetchedIndicators();
