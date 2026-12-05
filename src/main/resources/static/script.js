@@ -2204,6 +2204,9 @@ document.addEventListener('keydown', (e) => {
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'e' || e.key === 'E')) {
         e.preventDefault();
         setTool('measure');
+    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'Enter') {
+        e.preventDefault();
+        openSymbolSearch();
     } else if (state.activeTab === 'watchlist' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const colorIdx = ['a', 's', 'd', 'f', 'g'].indexOf(e.key.toLowerCase());
         if (colorIdx >= 0 && state.selectedIndex >= 0 && rows[state.selectedIndex]) {
