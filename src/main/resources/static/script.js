@@ -2715,6 +2715,18 @@ document.addEventListener('keydown', (e) => {
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 't' || e.key === 'T')) {
         e.preventDefault();
         setTool('trend');
+    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === '1') {
+        e.preventDefault();
+        setTimeframe('D');
+    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === '2') {
+        e.preventDefault();
+        setTimeframe('H');
+    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === '3') {
+        e.preventDefault();
+        setTimeframe('15m');
+    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === '4') {
+        e.preventDefault();
+        setTimeframe('1m');
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'Enter') {
         e.preventDefault();
         openSymbolSearch();
