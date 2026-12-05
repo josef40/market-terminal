@@ -12,12 +12,14 @@ import josef.marketterminal.model.ChartDrawing;
 import josef.marketterminal.model.HourlyBar;
 import josef.marketterminal.model.Ticker;
 import josef.marketterminal.model.WatchlistItem;
+import josef.marketterminal.model.WatchlistSection;
 import josef.marketterminal.repository.ChartDrawingRepository;
 import josef.marketterminal.repository.DailyBarRepository;
 import josef.marketterminal.repository.HourlyBarRepository;
 import josef.marketterminal.repository.SyncStateRepository;
 import josef.marketterminal.repository.TickerRepository;
 import josef.marketterminal.repository.WatchlistRepository;
+import josef.marketterminal.repository.WatchlistSectionRepository;
 import josef.marketterminal.service.ScreenerService;
 import josef.marketterminal.service.SyncService;
 import lombok.RequiredArgsConstructor;
@@ -58,6 +60,7 @@ public class AppController {
     private final HourlyBarRepository hourlyBarRepository;
     private final TickerRepository tickerRepository;
     private final WatchlistRepository watchlistRepository;
+    private final WatchlistSectionRepository watchlistSectionRepository;
     private final ChartDrawingRepository chartDrawingRepository;
     private final SyncStateRepository syncStateRepository;
     private final ConfigurableApplicationContext applicationContext;
@@ -276,9 +279,41 @@ public class AppController {
     }
 
     @DeleteMapping("/watchlist")
+    @Transactional
     public ResponseEntity<Map<String, Object>> clearWatchlist() {
         watchlistRepository.deleteAllInBatch();
+        watchlistSectionRepository.deleteAllInBatch();
         return ResponseEntity.ok(Map.of("cleared", true));
+    }
+
+    public record WatchlistSectionDto(String id, String title, boolean collapsed, int index) {}
+
+    @GetMapping("/watchlist/sections")
+    public List<WatchlistSectionDto> getWatchlistSections() {
+        return watchlistSectionRepository.findAllByOrderByIndexAscSortOrderAsc().stream()
+            .map(s -> new WatchlistSectionDto(s.getId(), s.getTitle(), s.isCollapsed(), s.getIndex()))
+            .toList();
+    }
+
+    @PutMapping("/watchlist/sections")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> saveWatchlistSections(@RequestBody List<WatchlistSectionDto> sections) {
+        watchlistSectionRepository.deleteAllInBatch();
+        if (sections != null) {
+            for (int i = 0; i < sections.size(); i++) {
+                WatchlistSectionDto dto = sections.get(i);
+                if (dto.id() == null || dto.id().isBlank()) continue;
+                String title = (dto.title() == null || dto.title().isBlank()) ? "Section" : dto.title().trim();
+                watchlistSectionRepository.save(new WatchlistSection(
+                    dto.id().trim(),
+                    title,
+                    dto.collapsed(),
+                    Math.max(0, dto.index()),
+                    i
+                ));
+            }
+        }
+        return ResponseEntity.ok(Map.of("saved", sections == null ? 0 : sections.size()));
     }
 
     @DeleteMapping("/watchlist/color/{color}")
@@ -386,6 +421,7 @@ public class AppController {
         hourlyBarRepository.deleteAllInBatch();
         dailyBarRepository.deleteAllInBatch();
         watchlistRepository.deleteAllInBatch();
+        watchlistSectionRepository.deleteAllInBatch();
         chartDrawingRepository.deleteAllInBatch();
         tickerRepository.deleteAllInBatch();
         syncStateRepository.deleteAllInBatch();

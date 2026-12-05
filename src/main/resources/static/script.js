@@ -1457,18 +1457,47 @@ let dragSectionId = null;
 const WATCHLIST_COLORS = ['amber', 'green', 'blue', 'red', 'none'];
 let activeColorPopover = null;
 
-function loadWatchlistSections() {
+function normalizeWatchlistSections(list) {
+    if (!Array.isArray(list)) return [];
+    return list.map(s => ({
+        id: String(s.id || ('sec_' + Math.random().toString(36).slice(2, 8))),
+        title: String(s.title || 'Section'),
+        collapsed: Boolean(s.collapsed),
+        index: Math.max(0, Number(s.index) || 0),
+    })).sort((a, b) => a.index - b.index);
+}
+
+function persistWatchlistSections() {
+    localStorage.setItem('cr_watchlist_sections', JSON.stringify(state.watchlistSections));
+    fetch('/api/watchlist/sections', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(state.watchlistSections),
+    }).catch(console.error);
+}
+
+async function loadWatchlistSections() {
+    try {
+        const res = await fetch('/api/watchlist/sections');
+        if (res.ok) {
+            const serverSections = normalizeWatchlistSections(await res.json());
+            if (serverSections.length > 0) {
+                state.watchlistSections = serverSections;
+                localStorage.setItem('cr_watchlist_sections', JSON.stringify(serverSections));
+                return;
+            }
+        }
+    } catch (err) {
+        console.error('Failed to load watchlist sections from server', err);
+    }
+
     try {
         const raw = localStorage.getItem('cr_watchlist_sections');
         const parsed = raw ? JSON.parse(raw) : [];
-        state.watchlistSections = Array.isArray(parsed)
-            ? parsed.map(s => ({
-                id: String(s.id || ('sec_' + Math.random().toString(36).slice(2, 8))),
-                title: String(s.title || 'Section'),
-                collapsed: Boolean(s.collapsed),
-                index: Math.max(0, Number(s.index) || 0),
-            })).sort((a, b) => a.index - b.index)
-            : [];
+        state.watchlistSections = normalizeWatchlistSections(parsed);
+        if (state.watchlistSections.length > 0) {
+            persistWatchlistSections();
+        }
     } catch {
         state.watchlistSections = [];
     }
@@ -1480,7 +1509,7 @@ function saveWatchlistSections() {
         s.index = Math.max(0, Math.min(maxIdx, s.index));
     });
     state.watchlistSections.sort((a, b) => a.index - b.index);
-    localStorage.setItem('cr_watchlist_sections', JSON.stringify(state.watchlistSections));
+    persistWatchlistSections();
 }
 
 function getSectionForRow(idx) {
@@ -1548,7 +1577,7 @@ function commitWatchlistItems(items, movedRowsToSelect) {
     }
     state.watchlistRows = newRows;
     state.watchlistSections = newSections;
-    localStorage.setItem('cr_watchlist_sections', JSON.stringify(state.watchlistSections));
+    persistWatchlistSections();
 
     if (movedRowsToSelect && movedRowsToSelect.length > 0) {
         state.multiSelectedIndices.clear();
@@ -3502,8 +3531,9 @@ if (el.btnClearDb) {
             state.chartDailyCache.clear();
             state.chart15mCache.clear();
             state.chart1mCache.clear();
+            localStorage.removeItem('cr_watchlist_sections');
             renderDrawings();
-            await Promise.all([loadWatchlist(), loadScreener(), loadDrawingHistory(), loadSyncLogs(), loadChartAvailability()]);
+            await Promise.all([loadWatchlist(), loadWatchlistSections(), loadScreener(), loadDrawingHistory(), loadSyncLogs(), loadChartAvailability()]);
         } finally {
             el.btnClearDb.disabled = false;
         }
@@ -3528,7 +3558,6 @@ if (el.btnShutdownServer) {
 (async function init() {
     resizeDrawCanvas();
     applyTimeframeUi(state.timeframe);
-    loadWatchlistSections();
     pollSyncStatus();
     pollBatchFetchStatus();
     fetch('/api/version')
@@ -3562,7 +3591,7 @@ if (el.btnShutdownServer) {
         state.activeSymbol = savedSymbol;
     }
 
-    await Promise.all([loadWatchlist(), loadScreener(), loadDrawingHistory(), loadSyncLogs(), loadChartAvailability()]);
+    await Promise.all([loadWatchlist(), loadWatchlistSections(), loadScreener(), loadDrawingHistory(), loadSyncLogs(), loadChartAvailability()]);
     pollSyncStatus();
     pollBatchFetchStatus();
     if (initialTab !== 'logs' && initialTab !== 'drawings' && initialTab !== 'fetching') {
