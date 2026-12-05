@@ -65,4 +65,3 @@ market-terminal/
    ```
 3. Run `App.java`
 4. Open **http://localhost:8080**
-5. Wait for it to fetch data
