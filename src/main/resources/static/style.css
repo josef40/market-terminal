@@ -897,6 +897,12 @@ button:disabled {
     min-height: 0;
 }
 
+.batch-fetch-list .log-entry {
+    padding: 12px;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
 .batch-fetch-row {
     display: grid;
     grid-template-columns: 1fr 38px 38px 46px 40px 28px;
