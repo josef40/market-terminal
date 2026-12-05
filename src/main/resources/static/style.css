@@ -185,6 +185,25 @@ body {
     gap: 6px;
 }
 
+.chart-clock {
+    position: absolute;
+    top: 38px;
+    right: 64px;
+    padding-right: 6px;
+    z-index: 10;
+    pointer-events: none;
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+    opacity: 0.9;
+}
+
+.chart-clock-sep {
+    display: inline-block;
+    margin: 0 2px;
+}
+
 .btn-tf {
     height: 22px;
     padding: 0 6px;
@@ -353,16 +372,16 @@ body {
     transition: transform 0.15s ease, background 0.15s ease;
 }
 
-.auto-sync-toggle input:checked + .toggle-slider {
+.auto-sync-toggle input:checked+.toggle-slider {
     background: #10b981;
 }
 
-.auto-sync-toggle input:checked + .toggle-slider::after {
+.auto-sync-toggle input:checked+.toggle-slider::after {
     transform: translateX(12px);
     background: #ffffff;
 }
 
-.auto-sync-toggle input:checked ~ .toggle-label {
+.auto-sync-toggle input:checked~.toggle-label {
     color: #e2e8f0;
     font-weight: 600;
 }
@@ -1003,7 +1022,7 @@ button:disabled {
     border-bottom-right-radius: 4px;
 }
 
-.filters-box > .filter-spec + .filter-spec {
+.filters-box>.filter-spec+.filter-spec {
     margin-top: -6px;
 }
 
@@ -1098,11 +1117,30 @@ button:disabled {
     transform: scale(1.15);
 }
 
-.btn-color-unmark.c-amber { background: #f59e0b; border-color: #f59e0b; }
-.btn-color-unmark.c-green { background: #26a69a; border-color: #26a69a; }
-.btn-color-unmark.c-blue { background: #3b82f6; border-color: #3b82f6; }
-.btn-color-unmark.c-red { background: #ef5350; border-color: #ef5350; }
-.btn-color-unmark.c-none { background: transparent; border-color: var(--text-muted); }
+.btn-color-unmark.c-amber {
+    background: #f59e0b;
+    border-color: #f59e0b;
+}
+
+.btn-color-unmark.c-green {
+    background: #26a69a;
+    border-color: #26a69a;
+}
+
+.btn-color-unmark.c-blue {
+    background: #3b82f6;
+    border-color: #3b82f6;
+}
+
+.btn-color-unmark.c-red {
+    background: #ef5350;
+    border-color: #ef5350;
+}
+
+.btn-color-unmark.c-none {
+    background: transparent;
+    border-color: var(--text-muted);
+}
 
 .ticker-list {
     flex: 1;
@@ -1160,10 +1198,21 @@ button:disabled {
     flex-shrink: 0;
 }
 
-.log-msg.INFO { color: #93c5fd; }
-.log-msg.OK { color: var(--green); }
-.log-msg.WARN { color: var(--gold); }
-.log-msg.ERROR { color: var(--red); }
+.log-msg.INFO {
+    color: #93c5fd;
+}
+
+.log-msg.OK {
+    color: var(--green);
+}
+
+.log-msg.WARN {
+    color: var(--gold);
+}
+
+.log-msg.ERROR {
+    color: var(--red);
+}
 
 .drawings-list-view {
     flex: 1;
@@ -1327,10 +1376,25 @@ button:disabled {
     position: relative;
 }
 
-.row-square.c-amber { background: #f59e0b; border-right-color: #f59e0b; }
-.row-square.c-green { background: #26a69a; border-right-color: #26a69a; }
-.row-square.c-blue { background: #3b82f6; border-right-color: #3b82f6; }
-.row-square.c-red { background: #ef5350; border-right-color: #ef5350; }
+.row-square.c-amber {
+    background: #f59e0b;
+    border-right-color: #f59e0b;
+}
+
+.row-square.c-green {
+    background: #26a69a;
+    border-right-color: #26a69a;
+}
+
+.row-square.c-blue {
+    background: #3b82f6;
+    border-right-color: #3b82f6;
+}
+
+.row-square.c-red {
+    background: #ef5350;
+    border-right-color: #ef5350;
+}
 
 .color-popover {
     position: fixed;
@@ -1358,11 +1422,30 @@ button:disabled {
     transform: scale(1.12);
 }
 
-.color-swatch.c-amber { background: #f59e0b; border-color: #f59e0b; }
-.color-swatch.c-green { background: #26a69a; border-color: #26a69a; }
-.color-swatch.c-blue { background: #3b82f6; border-color: #3b82f6; }
-.color-swatch.c-red { background: #ef5350; border-color: #ef5350; }
-.color-swatch.c-none { background: transparent; border-color: var(--text-muted); }
+.color-swatch.c-amber {
+    background: #f59e0b;
+    border-color: #f59e0b;
+}
+
+.color-swatch.c-green {
+    background: #26a69a;
+    border-color: #26a69a;
+}
+
+.color-swatch.c-blue {
+    background: #3b82f6;
+    border-color: #3b82f6;
+}
+
+.color-swatch.c-red {
+    background: #ef5350;
+    border-color: #ef5350;
+}
+
+.color-swatch.c-none {
+    background: transparent;
+    border-color: var(--text-muted);
+}
 
 /* Watchlist Collapsible Sections */
 .section-insert-zone {

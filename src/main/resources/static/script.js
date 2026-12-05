@@ -50,6 +50,7 @@ const el = {
     btnTf15m: document.getElementById('btn-tf-15m'),
     btnTf1m: document.getElementById('btn-tf-1m'),
     hoverTimePill: document.getElementById('hover-time-pill'),
+    chartClock: document.getElementById('chart-clock'),
 
     tabWatchlist: document.getElementById('tab-watchlist'),
     tabScreener: document.getElementById('tab-screener'),
@@ -3464,4 +3465,15 @@ if (el.btnShutdownServer) {
     pollBatchFetchStatus();
     setInterval(pollSyncStatus, 2000);
     setInterval(renderSyncStatusText, 1000);
+    updateChartClock();
+    setInterval(updateChartClock, 1000);
 })();
+
+function updateChartClock() {
+    if (!el.chartClock) return;
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const ss = String(now.getSeconds()).padStart(2, '0');
+    el.chartClock.innerHTML = `${hh}<span class="chart-clock-sep">:</span>${mm}<span class="chart-clock-sep">:</span>${ss}`;
+}
