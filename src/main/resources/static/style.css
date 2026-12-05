@@ -538,7 +538,6 @@ button:disabled {
     position: fixed;
     z-index: 120;
     min-width: 150px;
-    min-height: 200px;
     background: #131c31;
     border: 1px solid rgba(59, 130, 246, 0.35);
     border-radius: 6px;
