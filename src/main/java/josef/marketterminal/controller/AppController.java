@@ -8,11 +8,13 @@ import josef.marketterminal.dto.ChartDtos.ScreenerRow;
 import josef.marketterminal.dto.ChartDtos.SyncLogEntry;
 import josef.marketterminal.dto.ChartDtos.SyncStatusDto;
 import josef.marketterminal.dto.ChartDtos.WatchlistToggleResponse;
+import josef.marketterminal.model.BatchFetchQueueItem;
 import josef.marketterminal.model.ChartDrawing;
 import josef.marketterminal.model.HourlyBar;
 import josef.marketterminal.model.Ticker;
 import josef.marketterminal.model.WatchlistItem;
 import josef.marketterminal.model.WatchlistSection;
+import josef.marketterminal.repository.BatchFetchQueueRepository;
 import josef.marketterminal.repository.ChartBarCacheRepository;
 import josef.marketterminal.repository.ChartDrawingRepository;
 import josef.marketterminal.repository.DailyBarRepository;
@@ -62,6 +64,7 @@ public class AppController {
     private final TickerRepository tickerRepository;
     private final WatchlistRepository watchlistRepository;
     private final WatchlistSectionRepository watchlistSectionRepository;
+    private final BatchFetchQueueRepository batchFetchQueueRepository;
     private final ChartDrawingRepository chartDrawingRepository;
     private final ChartBarCacheRepository chartBarCacheRepository;
     private final SyncStateRepository syncStateRepository;
@@ -301,6 +304,7 @@ public class AppController {
     @Transactional
     public ResponseEntity<Map<String, Object>> saveWatchlistSections(@RequestBody List<WatchlistSectionDto> sections) {
         watchlistSectionRepository.deleteAllInBatch();
+        batchFetchQueueRepository.deleteAllInBatch();
         if (sections != null) {
             for (int i = 0; i < sections.size(); i++) {
                 WatchlistSectionDto dto = sections.get(i);
@@ -415,6 +419,31 @@ public class AppController {
         return ResponseEntity.ok(Map.of("autoSyncEnabled", syncService.isAutoSyncEnabled()));
     }
 
+    @GetMapping("/batch-fetch/queue")
+    public List<String> getBatchFetchQueue() {
+        return batchFetchQueueRepository.findAllByOrderBySortOrderAsc().stream()
+            .map(BatchFetchQueueItem::getSymbol)
+            .toList();
+    }
+
+    @PutMapping("/batch-fetch/queue")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> saveBatchFetchQueue(@RequestBody List<String> symbols) {
+        batchFetchQueueRepository.deleteAllInBatch();
+        int count = 0;
+        if (symbols != null) {
+            java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<>();
+            for (String raw : symbols) {
+                if (raw == null || raw.isBlank()) continue;
+                String sym = raw.trim().toUpperCase(Locale.ROOT);
+                if (seen.add(sym)) {
+                    batchFetchQueueRepository.save(new BatchFetchQueueItem(sym, count++));
+                }
+            }
+        }
+        return ResponseEntity.ok(Map.of("saved", count));
+    }
+
     @DeleteMapping("/database")
     @Transactional
     public ResponseEntity<Map<String, Object>> clearDatabase() {
@@ -424,6 +453,7 @@ public class AppController {
         dailyBarRepository.deleteAllInBatch();
         watchlistRepository.deleteAllInBatch();
         watchlistSectionRepository.deleteAllInBatch();
+        batchFetchQueueRepository.deleteAllInBatch();
         chartDrawingRepository.deleteAllInBatch();
         chartBarCacheRepository.deleteAllInBatch();
         syncService.clearChartCaches();
