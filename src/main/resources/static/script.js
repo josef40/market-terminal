@@ -1279,6 +1279,7 @@ function syncListSelection(rows, refreshActive) {
         const activeIdx = rows.findIndex(r => r.symbol === state.activeSymbol);
         state.selectedIndex = activeIdx;
         renderList();
+        restoreListScroll();
         return;
     }
     const tabSymbol = state.activeTab === 'watchlist' ? state.watchlistSymbol : state.screenerSymbol;
@@ -1288,6 +1289,7 @@ function syncListSelection(rows, refreshActive) {
         || state.selectedIndex >= rows.length
         || rows[state.selectedIndex]?.symbol !== state.activeSymbol;
     renderList();
+    restoreListScroll();
     if (refreshActive || selectionChanged) {
         selectIndex(targetIdx);
     }
@@ -2358,6 +2360,7 @@ async function selectIndex(index) {
     if (domRow) {
         domRow.classList.add('selected');
         domRow.scrollIntoView({ block: 'nearest' });
+        saveListScroll();
     }
     updateNavPosition();
     updateHeader(row, state.chartCache.get(row.symbol));
@@ -2516,7 +2519,35 @@ function applyTabUi(tab) {
     }
 }
 
+let isListScrollInitialized = false;
+
+function getScrollStorageKey(tab) {
+    return tab === 'watchlist' ? 'cr_scroll_watchlist' : 'cr_scroll_screener';
+}
+
+function saveListScroll(tab = state.activeTab) {
+    if (!isListScrollInitialized || !el.tickerList) return;
+    if (tab !== 'screener' && tab !== 'watchlist') return;
+    localStorage.setItem(getScrollStorageKey(tab), String(el.tickerList.scrollTop));
+}
+
+function restoreListScroll(tab = state.activeTab) {
+    if (!el.tickerList) return;
+    if (tab !== 'screener' && tab !== 'watchlist') return;
+    const raw = localStorage.getItem(getScrollStorageKey(tab));
+    if (raw === null) return;
+    const saved = Number(raw);
+    if (Number.isFinite(saved) && saved >= 0) {
+        el.tickerList.scrollTop = saved;
+    }
+}
+
+if (el.tickerList) {
+    el.tickerList.addEventListener('scroll', () => saveListScroll(), { passive: true });
+}
+
 function switchTab(tab) {
+    saveListScroll(state.activeTab);
     localStorage.setItem('cr_active_tab', tab);
     applyTabUi(tab);
 
@@ -2538,6 +2569,7 @@ function switchTab(tab) {
         const matchIdx = rows.findIndex(r => r.symbol === state.activeSymbol);
         state.selectedIndex = matchIdx;
         renderList();
+        restoreListScroll(tab);
         updateNavPosition();
         return;
     }
@@ -2546,6 +2578,7 @@ function switchTab(tab) {
     const matchIdx = tabSymbol ? rows.findIndex(r => r.symbol === tabSymbol) : -1;
     state.selectedIndex = matchIdx >= 0 ? matchIdx : (rows.length > 0 ? 0 : -1);
     renderList();
+    restoreListScroll(tab);
     if (state.selectedIndex >= 0) {
         selectIndex(state.selectedIndex);
     } else {
@@ -3414,6 +3447,7 @@ if (el.btnShutdownServer) {
     pollBatchFetchStatus();
     if (initialTab !== 'logs' && initialTab !== 'drawings' && initialTab !== 'fetching') {
         switchTab(initialTab);
+        restoreListScroll(initialTab);
         if (state.activeSymbol) {
             const idx = getActiveRows().findIndex(r => r.symbol === state.activeSymbol);
             if (idx >= 0) {
@@ -3425,6 +3459,7 @@ if (el.btnShutdownServer) {
     } else if (state.activeSymbol) {
         openSymbolChart(state.activeSymbol);
     }
+    isListScrollInitialized = true;
     pollSyncStatus();
     pollBatchFetchStatus();
     setInterval(pollSyncStatus, 2000);
