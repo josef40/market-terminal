@@ -82,7 +82,7 @@ market-terminal/
 | `T` | Trend Line tool |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / Redo drawing |
 
-## 🚀 Getting Started
+## 📝 Instructions
 1. Create a PostgreSQL database called `marketterminal` and get an API key from [Massive](https://massive.com).
 2. Create a `.env` file in the root folder and add your credentials:
    ```env
