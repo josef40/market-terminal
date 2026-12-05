@@ -835,7 +835,29 @@ function findHitDrawing(clientX, clientY) {
     let best = null;
     let bestDist = 6;
     for (const stroke of strokes) {
-        if (!stroke || Array.isArray(stroke)) continue;
+        if (!stroke) continue;
+        if (Array.isArray(stroke)) {
+            if (stroke.length === 0) continue;
+            const pts = [];
+            for (const pt of stroke) {
+                const px = ts.logicalToCoordinate(resolveTrendLogical(pt));
+                const py = candleSeries.priceToCoordinate(pt.p);
+                if (px !== null && py !== null) pts.push({ x: px, y: py });
+            }
+            if (pts.length === 0) continue;
+            let dist = pts.length === 1
+                ? Math.hypot(x - pts[0].x, y - pts[0].y)
+                : Infinity;
+            for (let i = 0; i < pts.length - 1; i++) {
+                const d = pointToSegmentDist(x, y, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y);
+                if (d < dist) dist = d;
+            }
+            if (dist <= bestDist) {
+                bestDist = dist;
+                best = stroke;
+            }
+            continue;
+        }
         if (stroke.type === 'hline' && typeof stroke.p === 'number') {
             const lineY = candleSeries.priceToCoordinate(stroke.p);
             if (lineY === null) continue;
@@ -879,23 +901,35 @@ if (el.chartContainer) {
         if (hit.type === 'hline') {
             draggingDrawing = { type: 'hline', sym: state.activeSymbol, stroke: hit, startP: hit.p };
             el.chartContainer.classList.add('hline-hover');
-        } else if (hit.type === 'trend') {
+        } else {
             const rect = el.chartContainer.getBoundingClientRect();
             const startL = chart.timeScale().coordinateToLogical(e.clientX - rect.left);
             const startP = candleSeries.coordinateToPrice(e.clientY - rect.top);
             if (startL === null || startP === null) return;
-            draggingDrawing = {
-                type: 'trend',
-                sym: state.activeSymbol,
-                stroke: hit,
-                startL,
-                startP,
-                origL1: resolveTrendLogical(hit.p1),
-                origP1: hit.p1.p,
-                origL2: resolveTrendLogical(hit.p2),
-                origP2: hit.p2.p,
-                moved: false,
-            };
+            if (Array.isArray(hit)) {
+                draggingDrawing = {
+                    type: 'freehand',
+                    sym: state.activeSymbol,
+                    stroke: hit,
+                    startL,
+                    startP,
+                    origPts: hit.map(pt => ({ l: resolveTrendLogical(pt), p: pt.p })),
+                    moved: false,
+                };
+            } else if (hit.type === 'trend') {
+                draggingDrawing = {
+                    type: 'trend',
+                    sym: state.activeSymbol,
+                    stroke: hit,
+                    startL,
+                    startP,
+                    origL1: resolveTrendLogical(hit.p1),
+                    origP1: hit.p1.p,
+                    origL2: resolveTrendLogical(hit.p2),
+                    origP2: hit.p2.p,
+                    moved: false,
+                };
+            }
             el.chartContainer.classList.add('trend-hover');
         }
 
@@ -908,7 +942,7 @@ if (el.chartContainer) {
         if (draggingDrawing || activeTool !== 'cross') return;
         const hit = findHitDrawing(e.clientX, e.clientY);
         el.chartContainer.classList.toggle('hline-hover', hit?.type === 'hline');
-        el.chartContainer.classList.toggle('trend-hover', hit?.type === 'trend');
+        el.chartContainer.classList.toggle('trend-hover', Boolean(hit) && hit.type !== 'hline');
     });
 
     el.chartContainer.addEventListener('pointerleave', () => {
@@ -928,15 +962,23 @@ window.addEventListener('pointermove', (e) => {
 
     if (draggingDrawing.type === 'hline') {
         draggingDrawing.stroke.p = newPrice;
-    } else if (draggingDrawing.type === 'trend') {
+    } else {
         const newLogical = chart.timeScale().coordinateToLogical(x);
         if (newLogical === null) return;
         const deltaL = newLogical - draggingDrawing.startL;
         const deltaP = newPrice - draggingDrawing.startP;
-        const l1 = draggingDrawing.origL1 + deltaL;
-        const l2 = draggingDrawing.origL2 + deltaL;
-        draggingDrawing.stroke.p1 = { l: l1, p: draggingDrawing.origP1 + deltaP, t: logicalToTimestamp(l1) };
-        draggingDrawing.stroke.p2 = { l: l2, p: draggingDrawing.origP2 + deltaP, t: logicalToTimestamp(l2) };
+        if (draggingDrawing.type === 'trend') {
+            const l1 = draggingDrawing.origL1 + deltaL;
+            const l2 = draggingDrawing.origL2 + deltaL;
+            draggingDrawing.stroke.p1 = { l: l1, p: draggingDrawing.origP1 + deltaP, t: logicalToTimestamp(l1) };
+            draggingDrawing.stroke.p2 = { l: l2, p: draggingDrawing.origP2 + deltaP, t: logicalToTimestamp(l2) };
+        } else if (draggingDrawing.type === 'freehand') {
+            for (let i = 0; i < draggingDrawing.origPts.length; i++) {
+                const orig = draggingDrawing.origPts[i];
+                const nl = orig.l + deltaL;
+                draggingDrawing.stroke[i] = { l: nl, p: orig.p + deltaP, t: logicalToTimestamp(nl) };
+            }
+        }
         if (deltaL !== 0 || deltaP !== 0) draggingDrawing.moved = true;
     }
 
@@ -987,6 +1029,26 @@ if (chartStageEl) {
         const menu = document.createElement('div');
         menu.className = 'chart-context-menu';
 
+        const sym = state.activeSymbol;
+        const hitDrawing = activeTool === 'cross' ? findHitDrawing(e.clientX, e.clientY) : null;
+        if (hitDrawing && sym) {
+            const delBtn = document.createElement('button');
+            delBtn.className = 'chart-context-item';
+            delBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span>Delete Drawing</span>';
+            delBtn.addEventListener('click', () => {
+                closeChartContextMenu();
+                const currentStrokes = state.drawingsCache.get(sym) || [];
+                const idx = currentStrokes.indexOf(hitDrawing);
+                if (idx >= 0) {
+                    currentStrokes.splice(idx, 1);
+                    state.drawingsCache.set(sym, currentStrokes);
+                    renderDrawings();
+                    saveDrawings(sym, currentStrokes);
+                }
+            });
+            menu.appendChild(delBtn);
+        } else {
+
         const resetBtn = document.createElement('button');
         resetBtn.className = 'chart-context-item';
         resetBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>Reset</span>`;
@@ -1029,7 +1091,6 @@ if (chartStageEl) {
             menu.appendChild(btn);
         }
 
-        const sym = state.activeSymbol;
         const strokes = sym ? (state.drawingsCache.get(sym) || []) : [];
         const redo = sym ? (state.redoCache.get(sym) || []) : [];
 
@@ -1076,6 +1137,8 @@ if (chartStageEl) {
                 clearCurrentDrawings();
             });
             menu.appendChild(clearDrawBtn);
+        }
+
         }
 
         document.body.appendChild(menu);
