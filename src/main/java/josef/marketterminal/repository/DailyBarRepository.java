@@ -15,6 +15,9 @@ public interface DailyBarRepository extends JpaRepository<DailyBar, Long> {
     @Query("SELECT DISTINCT d.tradeDate FROM DailyBar d ORDER BY d.tradeDate DESC")
     List<LocalDate> findDistinctTradeDatesDesc();
 
+    @Query("SELECT MAX(d.tradeDate) FROM DailyBar d")
+    LocalDate findMaxTradeDate();
+
     boolean existsByTradeDate(LocalDate tradeDate);
 
     @Modifying

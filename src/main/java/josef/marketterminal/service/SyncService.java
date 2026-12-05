@@ -763,6 +763,9 @@ public class SyncService {
             return "DB";
         }
         LocalDate latestCompleted = getLatestSyncedTradeDate();
+        if (isTickerHourlySyncedForDate(symbol, latestCompleted)) {
+            return "DB";
+        }
         Long maxBarTime = hourlyBarRepository.findMaxBarTimeBySymbol(symbol);
         if (maxBarTime != null) {
             LocalDate latestBarDate = Instant.ofEpochSecond(maxBarTime).atZone(ET_ZONE).toLocalDate();
@@ -770,17 +773,14 @@ public class SyncService {
                 return "DB";
             }
         }
-        if (isTickerHourlySyncedForDate(symbol, latestCompleted)) {
-            return "DB";
-        }
         syncSingleTickerHourlyAndDetails(symbol, latestCompleted, true);
         return "API";
     }
 
     private LocalDate getLatestSyncedTradeDate() {
-        List<LocalDate> dates = dailyBarRepository.findDistinctTradeDatesDesc();
-        if (!dates.isEmpty()) {
-            return dates.getFirst();
+        LocalDate maxDate = dailyBarRepository.findMaxTradeDate();
+        if (maxDate != null) {
+            return maxDate;
         }
         return previousTradingDay(LocalDate.now(ET_ZONE));
     }
