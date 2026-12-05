@@ -1060,8 +1060,11 @@ public class SyncService {
      * 1-hour bars anchored at 09:30, 10:30, ..., 15:30 ET (matching TradingView).
      */
     private List<HourlyAggBar> aggregateRthHourly(List<HourlyAggBar> bars30m) {
+        List<HourlyAggBar> sorted = bars30m.stream()
+                .sorted(Comparator.comparingLong(HourlyAggBar::t))
+                .toList();
         Map<Long, HourlyAggBar> buckets = new LinkedHashMap<>();
-        for (HourlyAggBar bar : bars30m) {
+        for (HourlyAggBar bar : sorted) {
             ZonedDateTime et = Instant.ofEpochMilli(bar.t()).atZone(ET_ZONE);
             int minuteOfDay = et.getHour() * 60 + et.getMinute();
             int marketOpen = 9 * 60 + 30; // 09:30 ET

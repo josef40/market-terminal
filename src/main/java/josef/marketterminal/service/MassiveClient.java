@@ -94,7 +94,7 @@ public class MassiveClient {
     }
 
     public HourlyAggsResponse fetch30MinBars(String symbol, LocalDate from, LocalDate to) {
-        return fetchAggBars(symbol, 30, "minute", from, to, "asc");
+        return fetchAggBars(symbol, 30, "minute", from, to, "desc");
     }
 
     public HourlyAggsResponse fetchDailyBars(String symbol, LocalDate from, LocalDate to) {
