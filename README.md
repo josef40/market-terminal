@@ -1,15 +1,26 @@
 # 📊 Market Terminal
 
-Market terminal built with Spring Boot and Massive API. Featuring charting, screening, watchlist sorting, fast chart switching, and more.
+Market terminal built with Spring Boot and Massive API. Featuring multi-timeframe charting, screening, watchlist management, interactive drawing tools, and more.
+
+## ✨ Features
+* Multi-Timeframe Charting `1m` `15m` `H` `D`
+* Tools: Crosshair, Pencil, Measure, Horizontal Line, Trend Line
+* Watchlist
+* Screener
+* Daily Syncing
+* Batch Fetching
+* Sync Logs
+* Drawing History
 
 ## 🧬 Architecture
-* **Frontend:** HTML, CSS, JavaScript
+* **Frontend:** HTML, CSS, JavaScript, LightweightCharts 4.2.3
 * **Backend:** Spring Boot 4.2.0
 * **Database:** PostgreSQL
 
 ## 🔧 Prerequisites
 * `JDK 25+`
-* `Maven 3.x`
+* `PostgreSQL`
+* `Massive API key`
 
 ## 📐 Project Structure
 ```
@@ -57,6 +68,20 @@ market-terminal/
 └── README.md
 ```
 
+## ⌨️ Keyboard Shortcuts
+| Shortcut | Action |
+| :--- | :--- |
+| `↑` / `↓` or `J` / `K` | Flip through Screener / Watchlist rows |
+| `Space` / `RShift` | Mark or unmark stock in Watchlist (Screener tab) |
+| `A` `S` `D` `F` `G` | Color-tag selected row (Watchlist tab) |
+| `Enter` | Open symbol search |
+| `Q` | Crosshair tool (drag drawings to move, right-click to delete) |
+| `W` | Freehand Pencil tool |
+| `E` | Measure tool |
+| `R` | Horizontal Line tool |
+| `T` | Trend Line tool |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / Redo drawing |
+
 ## 🚀 Getting Started
 1. Create a PostgreSQL database called `marketterminal` and get an API key from [Massive](https://massive.com).
 2. Create a `.env` file in the root folder and add your credentials:
@@ -65,5 +90,16 @@ market-terminal/
    DB_USER=your_postgres_username
    DB_PASSWORD=your_postgres_password
    ```
-3. Run `App.java`
+   > Optional: `massive.api.min-interval-ms` in `src/main/resources/application.properties` defaults to `12500` ms for free-tier rate limits and can be lowered for higher-tier plans.
+3. Start the application using any of these options:
+   * Run `App.java` from your IDE
+   * Run via the Maven wrapper:
+     ```powershell
+     .\mvnw.cmd spring-boot:run
+     ```
+   * Build and run the JAR:
+     ```powershell
+     .\mvnw.cmd package
+     java -jar target/market-terminal.jar
+     ```
 4. Open **http://localhost:8080**
