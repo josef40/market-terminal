@@ -632,6 +632,16 @@ if (el.drawCanvas) {
 
     el.drawCanvas.addEventListener('pointerup', finishPointerAction);
     el.drawCanvas.addEventListener('pointercancel', finishPointerAction);
+    el.drawCanvas.addEventListener('contextmenu', (e) => {
+        if (activeTool === 'draw' || activeTool === 'measure') {
+            e.preventDefault();
+            e.stopPropagation();
+            activeStroke = null;
+            activeStrokePx = null;
+            activeMeasure = null;
+            setTool('cross');
+        }
+    });
 }
 
 // --- Chart Right-Click Context Menu ---
