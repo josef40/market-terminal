@@ -98,6 +98,7 @@ const el = {
     btnToolCross: document.getElementById('btn-tool-cross'),
     btnToolDraw: document.getElementById('btn-tool-draw'),
     btnToolMeasure: document.getElementById('btn-tool-measure'),
+    btnToolHline: document.getElementById('btn-tool-hline'),
     btnToolEye: document.getElementById('btn-tool-eye'),
     btnToolUndo: document.getElementById('btn-tool-undo'),
     btnToolRedo: document.getElementById('btn-tool-redo'),
@@ -346,6 +347,8 @@ let drawingsVisible = true;
 let activeStroke = null;
 let activeStrokePx = null;
 let activeMeasure = null;
+let hlineHoverPrice = null;
+let draggingHline = null;
 
 function resizeDrawCanvas() {
     if (!el.drawCanvas) return;
@@ -359,13 +362,20 @@ function resizeDrawCanvas() {
 function setTool(tool) {
     activeTool = tool;
     activeMeasure = null;
+    hlineHoverPrice = null;
+    draggingHline = null;
+    if (el.chartContainer) {
+        el.chartContainer.classList.remove('hline-hover');
+    }
     if (el.drawCanvas) {
         el.drawCanvas.classList.toggle('drawing-mode', tool === 'draw');
         el.drawCanvas.classList.toggle('measure-mode', tool === 'measure');
+        el.drawCanvas.classList.toggle('hline-mode', tool === 'hline');
     }
     if (el.btnToolCross) el.btnToolCross.classList.toggle('active', tool === 'cross');
     if (el.btnToolDraw) el.btnToolDraw.classList.toggle('active', tool === 'draw');
     if (el.btnToolMeasure) el.btnToolMeasure.classList.toggle('active', tool === 'measure');
+    if (el.btnToolHline) el.btnToolHline.classList.toggle('active', tool === 'hline');
     renderDrawings();
 }
 
@@ -455,6 +465,42 @@ function drawMeasureOverlay(ctx, ts) {
     ctx.restore();
 }
 
+function drawHorizontalLine(ctx, price, plotW, totalW, totalH, isPreview) {
+    const y = candleSeries.priceToCoordinate(price);
+    if (y === null || y < 0 || y > totalH - 28) return;
+
+    const lineY = Math.round(y) + 0.5;
+    ctx.save();
+    ctx.strokeStyle = isPreview ? 'rgba(255, 255, 255, 0.5)' : '#ffffff';
+    ctx.lineWidth = 1;
+    if (isPreview) ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(0, lineY);
+    ctx.lineTo(plotW, lineY);
+    ctx.stroke();
+
+    if (totalW > plotW + 12) {
+        const label = price >= 1 ? price.toFixed(2) : price.toFixed(4);
+        const boxX = plotW + 2;
+        const boxW = totalW - plotW - 4;
+        const boxH = 18;
+        const boxY = Math.max(2, Math.min(totalH - 28 - boxH, y - boxH / 2));
+
+        ctx.setLineDash([]);
+        ctx.fillStyle = isPreview ? 'rgba(48, 54, 61, 0.85)' : '#2b3139';
+        ctx.beginPath();
+        ctx.roundRect(boxX, boxY, boxW, boxH, 3);
+        ctx.fill();
+
+        ctx.fillStyle = isPreview ? 'rgba(255, 255, 255, 0.8)' : '#ffffff';
+        ctx.font = '500 11px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, boxX + boxW / 2, boxY + boxH / 2 + 0.5);
+    }
+    ctx.restore();
+}
+
 function renderDrawings() {
     updateUndoRedoButtons();
     if (!el.drawCanvas) return;
@@ -464,6 +510,9 @@ function renderDrawings() {
     ctx.clearRect(0, 0, el.drawCanvas.width, el.drawCanvas.height);
 
     const ts = chart.timeScale();
+    const totalW = el.drawCanvas.width / dpr;
+    const totalH = el.drawCanvas.height / dpr;
+    const plotW = typeof ts.width === 'function' && ts.width() > 0 ? ts.width() : totalW;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     if (drawingsVisible && state.activeSymbol) {
@@ -476,7 +525,14 @@ function renderDrawings() {
             ctx.lineJoin = 'round';
 
             for (const stroke of allStrokes) {
-                if (!stroke || stroke.length === 0) continue;
+                if (!stroke) continue;
+                if (!Array.isArray(stroke)) {
+                    if (stroke.type === 'hline' && typeof stroke.p === 'number') {
+                        drawHorizontalLine(ctx, stroke.p, plotW, totalW, totalH, false);
+                    }
+                    continue;
+                }
+                if (stroke.length === 0) continue;
                 const pts = [];
                 for (const pt of stroke) {
                     const logical = (typeof pt.t === 'number' ? timestampToLogical(pt.t) : null) ?? pt.l;
@@ -506,6 +562,10 @@ function renderDrawings() {
                 ctx.stroke();
             }
         }
+    }
+
+    if (activeTool === 'hline' && hlineHoverPrice !== null && state.activeSymbol) {
+        drawHorizontalLine(ctx, hlineHoverPrice, plotW, totalW, totalH, true);
     }
 
     drawMeasureOverlay(ctx, ts);
@@ -553,6 +613,7 @@ function clearCurrentDrawings() {
 if (el.btnToolCross) el.btnToolCross.addEventListener('click', () => setTool('cross'));
 if (el.btnToolDraw) el.btnToolDraw.addEventListener('click', () => setTool('draw'));
 if (el.btnToolMeasure) el.btnToolMeasure.addEventListener('click', () => setTool('measure'));
+if (el.btnToolHline) el.btnToolHline.addEventListener('click', () => setTool('hline'));
 if (el.btnToolEye) el.btnToolEye.addEventListener('click', toggleDrawingsVisibility);
 if (el.btnToolUndo) el.btnToolUndo.addEventListener('click', undoDrawing);
 if (el.btnToolRedo) el.btnToolRedo.addEventListener('click', redoDrawing);
@@ -561,13 +622,30 @@ if (el.btnToolClear) el.btnToolClear.addEventListener('click', clearCurrentDrawi
 if (el.drawCanvas) {
     el.drawCanvas.addEventListener('pointerdown', (e) => {
         if (e.button !== 0 || !state.activeSymbol) return;
-        if (activeTool !== 'draw' && activeTool !== 'measure') return;
+        if (activeTool !== 'draw' && activeTool !== 'measure' && activeTool !== 'hline') return;
         const rect = el.drawCanvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
-        const l = chart.timeScale().coordinateToLogical(x);
         const p = candleSeries.coordinateToPrice(y);
-        if (l === null || p === null) return;
+        if (p === null) return;
+
+        if (activeTool === 'hline') {
+            const sym = state.activeSymbol;
+            const strokes = state.drawingsCache.get(sym) || [];
+            strokes.push({ type: 'hline', p });
+            state.drawingsCache.set(sym, strokes);
+            state.redoCache.set(sym, []);
+            if (!drawingsVisible) {
+                drawingsVisible = true;
+                if (el.btnToolEye) el.btnToolEye.classList.remove('eye-hidden');
+            }
+            renderDrawings();
+            saveDrawings(sym, strokes);
+            return;
+        }
+
+        const l = chart.timeScale().coordinateToLogical(x);
+        if (l === null) return;
 
         el.drawCanvas.setPointerCapture(e.pointerId);
         if (activeTool === 'measure') {
@@ -590,6 +668,12 @@ if (el.drawCanvas) {
         const rect = el.drawCanvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
+
+        if (activeTool === 'hline') {
+            hlineHoverPrice = candleSeries.coordinateToPrice(y);
+            renderDrawings();
+            return;
+        }
 
         if (activeMeasure) {
             const l = chart.timeScale().coordinateToLogical(x);
@@ -632,17 +716,113 @@ if (el.drawCanvas) {
 
     el.drawCanvas.addEventListener('pointerup', finishPointerAction);
     el.drawCanvas.addEventListener('pointercancel', finishPointerAction);
+    el.drawCanvas.addEventListener('pointerleave', () => {
+        if (hlineHoverPrice !== null) {
+            hlineHoverPrice = null;
+            renderDrawings();
+        }
+    });
     el.drawCanvas.addEventListener('contextmenu', (e) => {
-        if (activeTool === 'draw' || activeTool === 'measure') {
+        if (activeTool === 'draw' || activeTool === 'measure' || activeTool === 'hline') {
             e.preventDefault();
             e.stopPropagation();
             activeStroke = null;
             activeStrokePx = null;
             activeMeasure = null;
+            hlineHoverPrice = null;
             setTool('cross');
         }
     });
 }
+
+function findHitHline(clientX, clientY) {
+    if (!drawingsVisible || !state.activeSymbol || !el.chartContainer) return null;
+    const rect = el.chartContainer.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    const ts = chart.timeScale();
+    const plotW = typeof ts.width === 'function' && ts.width() > 0 ? ts.width() : rect.width;
+    if (x < 0 || x > plotW || y < 0 || y > rect.height - 28) return null;
+
+    const strokes = state.drawingsCache.get(state.activeSymbol) || [];
+    let best = null;
+    let bestDist = 6;
+    for (const stroke of strokes) {
+        if (!stroke || Array.isArray(stroke) || stroke.type !== 'hline' || typeof stroke.p !== 'number') continue;
+        const lineY = candleSeries.priceToCoordinate(stroke.p);
+        if (lineY === null) continue;
+        const dist = Math.abs(y - lineY);
+        if (dist <= bestDist) {
+            bestDist = dist;
+            best = stroke;
+        }
+    }
+    return best;
+}
+
+if (el.chartContainer) {
+    el.chartContainer.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || activeTool !== 'cross') return;
+        const hit = findHitHline(e.clientX, e.clientY);
+        if (!hit) return;
+        e.preventDefault();
+        e.stopPropagation();
+    }, { capture: true });
+
+    el.chartContainer.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || activeTool !== 'cross') return;
+        const hit = findHitHline(e.clientX, e.clientY);
+        if (!hit) return;
+        e.preventDefault();
+        e.stopPropagation();
+        draggingHline = { sym: state.activeSymbol, stroke: hit, startP: hit.p };
+        el.chartContainer.classList.add('hline-hover');
+        if (typeof chart.clearCrosshairPosition === 'function') {
+            chart.clearCrosshairPosition();
+        }
+    }, { capture: true });
+
+    el.chartContainer.addEventListener('pointermove', (e) => {
+        if (draggingHline || activeTool !== 'cross') return;
+        const hit = findHitHline(e.clientX, e.clientY);
+        el.chartContainer.classList.toggle('hline-hover', Boolean(hit));
+    });
+
+    el.chartContainer.addEventListener('pointerleave', () => {
+        if (!draggingHline) {
+            el.chartContainer.classList.remove('hline-hover');
+        }
+    });
+}
+
+window.addEventListener('pointermove', (e) => {
+    if (!draggingHline || !el.chartContainer) return;
+    const rect = el.chartContainer.getBoundingClientRect();
+    const y = Math.max(0, Math.min(rect.height - 28, e.clientY - rect.top));
+    const newPrice = candleSeries.coordinateToPrice(y);
+    if (newPrice === null) return;
+    draggingHline.stroke.p = newPrice;
+    if (typeof chart.clearCrosshairPosition === 'function') {
+        chart.clearCrosshairPosition();
+    }
+    renderDrawings();
+});
+
+const finishHlineDrag = () => {
+    if (!draggingHline) return;
+    const { sym, stroke, startP } = draggingHline;
+    draggingHline = null;
+    if (el.chartContainer) {
+        el.chartContainer.classList.remove('hline-hover');
+    }
+    if (sym && stroke.p !== startP) {
+        const strokes = state.drawingsCache.get(sym) || [];
+        saveDrawings(sym, strokes);
+    }
+};
+
+window.addEventListener('pointerup', finishHlineDrag);
+window.addEventListener('pointercancel', finishHlineDrag);
 
 // --- Chart Right-Click Context Menu ---
 let chartContextMenu = null;
@@ -687,6 +867,11 @@ if (chartStageEl) {
                 id: 'measure',
                 label: 'Measure (E)',
                 icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/></svg>',
+            },
+            {
+                id: 'hline',
+                label: 'Horizontal Line (R)',
+                icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="12" x2="21" y2="12"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>',
             },
         ];
         for (const item of toolItems) {
@@ -2278,6 +2463,9 @@ document.addEventListener('keydown', (e) => {
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'e' || e.key === 'E')) {
         e.preventDefault();
         setTool('measure');
+    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'r' || e.key === 'R')) {
+        e.preventDefault();
+        setTool('hline');
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'Enter') {
         e.preventDefault();
         openSymbolSearch();

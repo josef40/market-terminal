@@ -240,10 +240,10 @@ public class AppController {
             }
             if (c == '"') {
                 inString = true;
-            } else if (c == '[') {
+            } else if (c == '[' || c == '{') {
                 if (depth == 1) count++;
                 depth++;
-            } else if (c == ']') {
+            } else if (c == ']' || c == '}') {
                 depth--;
             }
         }
