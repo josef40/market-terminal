@@ -175,32 +175,30 @@ body {
 }
 
 .chart-tf-toggle {
+    position: absolute;
+    top: 12px;
+    right: 64px;
+    z-index: 10;
     pointer-events: auto;
     display: inline-flex;
-    align-items: stretch;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    overflow: hidden;
-    background: var(--bg-panel);
+    align-items: center;
+    gap: 6px;
 }
 
 .btn-tf {
     height: 22px;
-    padding: 0 8px;
+    padding: 0 6px;
     border: none;
     background: transparent;
-    color: var(--text-secondary);
-    font-size: 11px;
-    font-weight: 700;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 5px;
-}
-
-.btn-tf + .btn-tf {
-    border-left: 1px solid var(--border);
+    transition: color 0.12s;
 }
 
 .btn-tf::before {
@@ -217,13 +215,12 @@ body {
 }
 
 .btn-tf:hover {
-    background: var(--bg-hover);
     color: var(--text-primary);
 }
 
 .btn-tf.active {
-    background: var(--bg-active);
     color: var(--text-primary);
+    font-weight: 700;
 }
 
 .hdr-hover-time {

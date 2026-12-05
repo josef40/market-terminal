@@ -33,13 +33,6 @@
                         <span class="hdr-data-hint" title="Ticker lookup checks your latest Sync Data list">Uses Sync Data list</span>
                     </div>
 
-                    <div class="chart-tf-toggle" role="group" aria-label="Chart timeframe">
-                        <button id="btn-tf-daily" class="btn-tf" data-tf="D" title="Daily">D</button>
-                        <button id="btn-tf-hourly" class="btn-tf active" data-tf="H" title="Hourly">H</button>
-                        <button id="btn-tf-15m" class="btn-tf" data-tf="15m" title="15 Minutes">15m</button>
-                        <button id="btn-tf-1m" class="btn-tf" data-tf="1m" title="1 Minute">1m</button>
-                    </div>
-
                     <div class="chart-draw-toolbar">
                     <button id="btn-tool-cross" class="btn-draw-tool active" title="Crosshair (Q)" aria-label="Crosshair mode">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -109,6 +102,13 @@
                         </svg>
                     </button>
                     </div>
+                </div>
+
+                <div class="chart-tf-toggle" role="group" aria-label="Chart timeframe">
+                    <button id="btn-tf-1m" class="btn-tf" data-tf="1m" title="1 Minute">1m</button>
+                    <button id="btn-tf-15m" class="btn-tf" data-tf="15m" title="15 Minutes">15m</button>
+                    <button id="btn-tf-hourly" class="btn-tf active" data-tf="H" title="Hourly">H</button>
+                    <button id="btn-tf-daily" class="btn-tf" data-tf="D" title="Daily">D</button>
                 </div>
 
                 <div id="chart-container" class="chart-container"></div>
