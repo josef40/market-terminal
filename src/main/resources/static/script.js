@@ -1535,6 +1535,11 @@ function moveSectionToTarget(sectionId, targetType, targetKey, placeAfter) {
     while (endItemIdx < items.length && items[endItemIdx].type !== 'section') {
         endItemIdx++;
     }
+    if (targetType === 'section' && targetKey === sectionId) return;
+    if (targetType === 'row') {
+        const rawRowIdx = items.findIndex(it => it.type === 'row' && it.rowIdx === targetKey);
+        if (rawRowIdx >= startItemIdx && rawRowIdx < endItemIdx) return;
+    }
     const block = items.slice(startItemIdx, endItemIdx);
     const remaining = [...items.slice(0, startItemIdx), ...items.slice(endItemIdx)];
 
@@ -1577,16 +1582,24 @@ function moveWatchlistRowsToTarget(targetType, targetKey, placeAfter) {
     const movedItems = movedRows.map(row => ({ type: 'row', row }));
 
     let insertItemIdx = remaining.length;
+    let rawInsertIdx = -1;
     if (targetType === 'section') {
-        const tIdx = remaining.findIndex(it => it.type === 'section' && it.sec.id === targetKey);
+        const tIdx = items.findIndex(it => it.type === 'section' && it.sec.id === targetKey);
         if (tIdx >= 0) {
-            insertItemIdx = placeAfter ? tIdx + 1 : tIdx;
+            rawInsertIdx = placeAfter ? tIdx + 1 : tIdx;
         }
     } else if (targetType === 'row') {
-        const tIdx = remaining.findIndex(it => it.type === 'row' && it.rowIdx === targetKey);
+        const tIdx = items.findIndex(it => it.type === 'row' && it.rowIdx === targetKey);
         if (tIdx >= 0) {
-            insertItemIdx = placeAfter ? tIdx + 1 : tIdx;
+            rawInsertIdx = placeAfter ? tIdx + 1 : tIdx;
         }
+    }
+    if (rawInsertIdx >= 0) {
+        let removedBefore = 0;
+        for (let i = 0; i < rawInsertIdx; i++) {
+            if (items[i].type === 'row' && indexSet.has(items[i].rowIdx)) removedBefore++;
+        }
+        insertItemIdx = rawInsertIdx - removedBefore;
     }
 
     dragSourceIndex = null;
@@ -1772,6 +1785,7 @@ function createInsertZone(insertIdx) {
 function createSectionEl(sec) {
     const header = document.createElement('div');
     header.className = 'watchlist-section';
+    header.dataset.sectionId = sec.id;
     header.draggable = true;
 
     const chev = document.createElement('span');
@@ -1821,18 +1835,14 @@ function createSectionEl(sec) {
         e.dataTransfer.dropEffect = 'move';
         const rect = header.getBoundingClientRect();
         const after = e.clientY > rect.top + rect.height / 2;
-        header.classList.toggle('drag-over', !after);
-        header.classList.toggle('drag-over-bottom', after);
-    });
-    header.addEventListener('dragleave', () => {
-        header.classList.remove('drag-over', 'drag-over-bottom');
+        setWatchlistDragIndicator(header, after);
     });
     header.addEventListener('drop', (e) => {
         e.preventDefault();
         e.stopPropagation();
         const rect = header.getBoundingClientRect();
         const after = e.clientY > rect.top + rect.height / 2;
-        header.classList.remove('drag-over', 'drag-over-bottom');
+        clearWatchlistDragIndicators();
         if (dragSectionId) {
             const id = dragSectionId;
             dragSectionId = null;
@@ -1846,7 +1856,8 @@ function createSectionEl(sec) {
     });
     header.addEventListener('dragend', () => {
         dragSectionId = null;
-        header.classList.remove('dragging', 'drag-over', 'drag-over-bottom');
+        header.classList.remove('dragging');
+        clearWatchlistDragIndicators();
     });
 
     header.append(chev, title, del);
@@ -1999,18 +2010,14 @@ function renderList() {
                 e.dataTransfer.dropEffect = 'move';
                 const rect = div.getBoundingClientRect();
                 const after = e.clientY > rect.top + rect.height / 2;
-                div.classList.toggle('drag-over', !after);
-                div.classList.toggle('drag-over-bottom', after);
-            });
-            div.addEventListener('dragleave', () => {
-                div.classList.remove('drag-over', 'drag-over-bottom');
+                setWatchlistDragIndicator(div, after);
             });
             div.addEventListener('drop', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
                 const rect = div.getBoundingClientRect();
                 const after = e.clientY > rect.top + rect.height / 2;
-                div.classList.remove('drag-over', 'drag-over-bottom');
+                clearWatchlistDragIndicators();
                 if (dragSectionId) {
                     const id = dragSectionId;
                     dragSectionId = null;
@@ -2022,7 +2029,8 @@ function renderList() {
             });
             div.addEventListener('dragend', () => {
                 dragSourceIndex = null;
-                div.classList.remove('dragging', 'drag-over', 'drag-over-bottom');
+                div.classList.remove('dragging');
+                clearWatchlistDragIndicators();
             });
         }
 
@@ -2040,25 +2048,81 @@ function renderList() {
     updateNavPosition();
 }
 
+function clearWatchlistDragIndicators() {
+    el.tickerList.querySelectorAll('.drag-over, .drag-over-bottom').forEach(node => {
+        node.classList.remove('drag-over', 'drag-over-bottom');
+    });
+}
+
+function setWatchlistDragIndicator(targetEl, after) {
+    clearWatchlistDragIndicators();
+    if (!targetEl) return;
+    if (!after) {
+        targetEl.classList.add('drag-over');
+        return;
+    }
+    let next = targetEl.nextElementSibling;
+    while (next && (next.classList.contains('hidden') || (!next.classList.contains('ticker-row') && !next.classList.contains('watchlist-section')))) {
+        next = next.nextElementSibling;
+    }
+    if (next) {
+        next.classList.add('drag-over');
+    } else {
+        targetEl.classList.add('drag-over-bottom');
+    }
+}
+
+function resolveWatchlistDropTarget(clientY) {
+    let lastVisible = null;
+    for (const child of el.tickerList.children) {
+        if (child.classList.contains('hidden')) continue;
+        if (!child.classList.contains('watchlist-section') && !child.classList.contains('ticker-row')) continue;
+        const rect = child.getBoundingClientRect();
+        if (rect.height === 0) continue;
+        lastVisible = child;
+        if (clientY <= rect.bottom) {
+            const after = clientY > rect.top + rect.height / 2;
+            if (child.classList.contains('watchlist-section') && child.dataset.sectionId) {
+                return { el: child, targetType: 'section', targetKey: child.dataset.sectionId, placeAfter: after };
+            }
+            if (child.classList.contains('ticker-row') && child.dataset.index !== undefined) {
+                return { el: child, targetType: 'row', targetKey: Number(child.dataset.index), placeAfter: after };
+            }
+        }
+    }
+    return { el: lastVisible, targetType: 'end', targetKey: null, placeAfter: true };
+}
+
 el.tickerList.addEventListener('dragover', (e) => {
     if (state.activeTab === 'watchlist' && (dragSourceIndex !== null || dragSectionId !== null)) {
         e.preventDefault();
         e.dataTransfer.dropEffect = 'move';
+        const target = resolveWatchlistDropTarget(e.clientY);
+        setWatchlistDragIndicator(target.el, target.placeAfter);
+    }
+});
+
+el.tickerList.addEventListener('dragleave', (e) => {
+    if (!e.relatedTarget || !el.tickerList.contains(e.relatedTarget)) {
+        clearWatchlistDragIndicators();
     }
 });
 
 el.tickerList.addEventListener('drop', (e) => {
     if (state.activeTab !== 'watchlist') return;
+    clearWatchlistDragIndicators();
     if (dragSectionId !== null) {
         e.preventDefault();
         const id = dragSectionId;
         dragSectionId = null;
-        moveSectionToTarget(id, 'end', null, true);
+        const target = resolveWatchlistDropTarget(e.clientY);
+        moveSectionToTarget(id, target.targetType, target.targetKey, target.placeAfter);
         return;
     }
     if (dragSourceIndex === null) return;
     e.preventDefault();
-    moveWatchlistRowsToTarget('end', null, true);
+    const target = resolveWatchlistDropTarget(e.clientY);
+    moveWatchlistRowsToTarget(target.targetType, target.targetKey, target.placeAfter);
 });
 
 function updateNavPosition() {
@@ -3201,7 +3265,7 @@ function renderBatchFetchQueue() {
 
         const tfStates = [
             { label: 'D', fetched: isTimeframeFetched(sym, 'D') },
-            { label: 'H', fetched: isTimeframeFetched(sym, 'H') },
+            { label: '1h', fetched: isTimeframeFetched(sym, 'H') },
             { label: '15m', fetched: isTimeframeFetched(sym, '15m') },
             { label: '1m', fetched: isTimeframeFetched(sym, '1m') },
         ];

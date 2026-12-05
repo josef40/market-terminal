@@ -1285,6 +1285,7 @@ button:disabled {
 }
 
 .ticker-row {
+    position: relative;
     display: flex;
     align-items: center;
     padding: 6px 12px;
@@ -1322,12 +1323,30 @@ button:disabled {
     opacity: 0.45;
 }
 
-.ticker-row.drag-over {
-    border-top: 2px solid var(--accent);
+.ticker-row.drag-over::before,
+.watchlist-section.drag-over::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -1px;
+    height: 2px;
+    background: var(--accent);
+    pointer-events: none;
+    z-index: 3;
 }
 
-.ticker-row.drag-over-bottom {
-    border-bottom: 2px solid var(--accent);
+.ticker-row.drag-over-bottom::after,
+.watchlist-section.drag-over-bottom::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    background: var(--accent);
+    pointer-events: none;
+    z-index: 3;
 }
 
 .row-sym-wrap {
@@ -1487,6 +1506,7 @@ button:disabled {
 }
 
 .watchlist-section {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -1505,14 +1525,6 @@ button:disabled {
 .watchlist-section:hover {
     background: rgba(59, 130, 246, 0.1);
     color: var(--text-primary);
-}
-
-.watchlist-section.drag-over {
-    border-top: 2px solid #3b82f6;
-}
-
-.watchlist-section.drag-over-bottom {
-    border-bottom: 2px solid #3b82f6;
 }
 
 .section-chevron {
