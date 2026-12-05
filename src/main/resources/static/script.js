@@ -34,6 +34,7 @@ const state = {
     batchFetchStopRequested: false,
     drawingsCache: new Map(), // symbol -> [[{ l, p, t }, ...], ...]
     redoCache: new Map(), // symbol -> [[{ l, p }, ...], ...]
+    freshHourlySymbols: new Set(),
     activeFetchController: null,
 };
 
@@ -1330,14 +1331,14 @@ function getFetchEndpoint(symbol, tf) {
     return `/api/charts/${enc}/fetch`;
 }
 
-async function fetchChartData(symbol, signal) {
+async function fetchChartData(symbol, signal, { prefetch = false } = {}) {
     const tf = state.timeframe;
     const cache = getCacheForTimeframe(tf);
-    if (cache.has(symbol)) {
+    if (cache.has(symbol) && (tf !== 'H' || prefetch || state.freshHourlySymbols.has(symbol))) {
         return cache.get(symbol);
     }
 
-    if (tf !== 'H') {
+    if (!prefetch) {
         const updateTfWaitText = () => {
             const waitMs = lastSyncStatus?.nextCallAtEpochMs ? (lastSyncStatus.nextCallAtEpochMs - Date.now()) : 0;
             if (waitMs > 500) {
@@ -1358,6 +1359,9 @@ async function fetchChartData(symbol, signal) {
             if (!res.ok) throw new Error(`${tf} chart fetch failed`);
             const source = res.headers.get('X-Fetch-Source') || 'API';
             const data = await res.json();
+            if (tf === 'H') {
+                state.freshHourlySymbols.add(symbol);
+            }
             if (data.bars && data.bars.length > 0) {
                 cache.set(symbol, data);
             }
@@ -1395,7 +1399,7 @@ function prefetchNeighbors(index) {
         if (idx >= 0 && idx < rows.length) {
             const sym = rows[idx].symbol;
             if (!state.chartCache.has(sym) && rows[idx].hasHourlyBars) {
-                fetchChartData(sym).catch(() => { });
+                fetchChartData(sym, undefined, { prefetch: true }).catch(() => { });
             }
         }
     }
@@ -3340,6 +3344,11 @@ if (el.btnClearDb) {
             }
             state.drawingsCache.clear();
             state.redoCache.clear();
+            state.freshHourlySymbols.clear();
+            state.chartCache.clear();
+            state.chartDailyCache.clear();
+            state.chart15mCache.clear();
+            state.chart1mCache.clear();
             renderDrawings();
             await Promise.all([loadWatchlist(), loadScreener(), loadDrawingHistory(), loadSyncLogs(), loadChartAvailability()]);
         } finally {
