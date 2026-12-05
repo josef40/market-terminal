@@ -473,6 +473,11 @@ button:disabled {
     cursor: ns-resize !important;
 }
 
+.chart-container.trend-hover,
+.chart-container.trend-hover * {
+    cursor: move !important;
+}
+
 .draw-canvas {
     position: absolute;
     inset: 0;
@@ -488,7 +493,8 @@ button:disabled {
 }
 
 .draw-canvas.measure-mode,
-.draw-canvas.hline-mode {
+.draw-canvas.hline-mode,
+.draw-canvas.trend-mode {
     pointer-events: auto;
     cursor: crosshair;
 }
