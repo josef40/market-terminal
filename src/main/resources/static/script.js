@@ -477,29 +477,33 @@ function renderDrawings() {
 
             for (const stroke of allStrokes) {
                 if (!stroke || stroke.length === 0) continue;
-                ctx.beginPath();
-                let started = false;
+                const pts = [];
                 for (const pt of stroke) {
                     const logical = (typeof pt.t === 'number' ? timestampToLogical(pt.t) : null) ?? pt.l;
                     const x = ts.logicalToCoordinate(logical);
                     const y = candleSeries.priceToCoordinate(pt.p);
-                    if (x === null || y === null) continue;
-                    if (!started) {
-                        ctx.moveTo(x, y);
-                        started = true;
-                    } else {
-                        ctx.lineTo(x, y);
-                    }
+                    if (x !== null && y !== null) pts.push({ x, y });
                 }
-                if (started) {
-                    if (stroke.length === 1) {
-                        const logical = (typeof stroke[0].t === 'number' ? timestampToLogical(stroke[0].t) : null) ?? stroke[0].l;
-                        const x = ts.logicalToCoordinate(logical);
-                        const y = candleSeries.priceToCoordinate(stroke[0].p);
-                        if (x !== null && y !== null) ctx.lineTo(x + 0.1, y + 0.1);
+                if (pts.length === 0) continue;
+
+                ctx.beginPath();
+                if (pts.length === 1) {
+                    ctx.moveTo(pts[0].x, pts[0].y);
+                    ctx.lineTo(pts[0].x + 0.1, pts[0].y + 0.1);
+                } else if (pts.length === 2) {
+                    ctx.moveTo(pts[0].x, pts[0].y);
+                    ctx.lineTo(pts[1].x, pts[1].y);
+                } else {
+                    ctx.moveTo(pts[0].x, pts[0].y);
+                    for (let i = 1; i < pts.length - 1; i++) {
+                        const midX = (pts[i].x + pts[i + 1].x) / 2;
+                        const midY = (pts[i].y + pts[i + 1].y) / 2;
+                        ctx.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
                     }
-                    ctx.stroke();
+                    const last = pts[pts.length - 1];
+                    ctx.lineTo(last.x, last.y);
                 }
+                ctx.stroke();
             }
         }
     }
@@ -598,7 +602,7 @@ if (el.drawCanvas) {
         }
 
         if (!activeStroke) return;
-        if (activeStrokePx && Math.hypot(x - activeStrokePx.x, y - activeStrokePx.y) < 2) return;
+        if (activeStrokePx && Math.hypot(x - activeStrokePx.x, y - activeStrokePx.y) < 4) return;
 
         const l = chart.timeScale().coordinateToLogical(x);
         const p = candleSeries.coordinateToPrice(y);
