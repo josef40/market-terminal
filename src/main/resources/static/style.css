@@ -64,6 +64,44 @@ body {
     opacity: 0.7;
 }
 
+.btn-chart-push-left {
+    position: absolute;
+    bottom: 36px;
+    right: 64px;
+    z-index: 10;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: rgba(15, 19, 28, 0.75);
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.btn-chart-push-left:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.btn-chart-push-left svg {
+    transition: transform 0.15s ease;
+}
+
+.btn-chart-push-left.pushed {
+    background: rgba(59, 130, 246, 0.22);
+    border-color: rgba(59, 130, 246, 0.55);
+    color: #60a5fa;
+}
+
+.btn-chart-push-left.pushed svg {
+    transform: rotate(180deg);
+}
+
 .chart-top-left {
     position: absolute;
     top: 10px;

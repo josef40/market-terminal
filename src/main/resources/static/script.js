@@ -96,6 +96,7 @@ const el = {
     btnSyncHourly: document.getElementById('btn-sync-hourly'),
     btnSyncStop: document.getElementById('btn-sync-stop'),
     btnChartReset: document.getElementById('btn-chart-reset'),
+    btnChartPushLeft: document.getElementById('btn-chart-push-left'),
     drawCanvas: document.getElementById('draw-canvas'),
     btnToolCross: document.getElementById('btn-tool-cross'),
     btnToolDraw: document.getElementById('btn-tool-draw'),
@@ -263,11 +264,24 @@ function timestampToLogical(t) {
     return lo;
 }
 
+let chartPushedLeft = false;
+let pushedLeftPrevScrollPos = 12;
+
+function setChartPushedLeftUi(pushed) {
+    chartPushedLeft = pushed;
+    if (!el.btnChartPushLeft) return;
+    el.btnChartPushLeft.classList.toggle('pushed', pushed);
+    const label = pushed ? 'Restore chart position' : 'Push chart left 2x';
+    el.btnChartPushLeft.title = label;
+    el.btnChartPushLeft.setAttribute('aria-label', label);
+}
+
 function resetChartView() {
     ignoreRangeChange = true;
     chart.timeScale().applyOptions({ barSpacing: 6 });
     candleSeries.priceScale().applyOptions({ autoScale: true });
     chart.timeScale().scrollToPosition(12, false);
+    setChartPushedLeftUi(false);
     if (el.btnChartReset) {
         el.btnChartReset.disabled = true;
     }
@@ -278,6 +292,24 @@ function resetChartView() {
 
 if (el.btnChartReset) {
     el.btnChartReset.addEventListener('click', resetChartView);
+}
+
+if (el.btnChartPushLeft) {
+    el.btnChartPushLeft.addEventListener('click', () => {
+        if (!hasChartData) return;
+        const ts = chart.timeScale();
+        if (!chartPushedLeft) {
+            pushedLeftPrevScrollPos = ts.scrollPosition();
+            const nextPos = pushedLeftPrevScrollPos > 0
+                ? pushedLeftPrevScrollPos * 2
+                : pushedLeftPrevScrollPos + 24;
+            ts.scrollToPosition(nextPos, false);
+            setChartPushedLeftUi(true);
+        } else {
+            ts.scrollToPosition(pushedLeftPrevScrollPos, false);
+            setChartPushedLeftUi(false);
+        }
+    });
 }
 
 const ZOOM_STEPS = [1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8, 9.5, 11, 13, 15.5, 18.5, 22, 26, 31, 37];
@@ -317,9 +349,14 @@ if (el.drawCanvas) {
 const chartOverlayRight = document.querySelector('.chart-overlay-right');
 
 function syncOverlayRightOffset() {
-    if (!chartOverlayRight) return;
     const priceScaleWidth = chart.priceScale('right').width() || 0;
-    chartOverlayRight.style.right = `${priceScaleWidth + 10}px`;
+    const rightPx = `${priceScaleWidth + 10}px`;
+    if (chartOverlayRight) {
+        chartOverlayRight.style.right = rightPx;
+    }
+    if (el.btnChartPushLeft) {
+        el.btnChartPushLeft.style.right = rightPx;
+    }
 }
 
 chart.timeScale().subscribeVisibleLogicalRangeChange(() => {
