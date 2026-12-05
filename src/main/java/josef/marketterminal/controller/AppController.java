@@ -13,6 +13,7 @@ import josef.marketterminal.model.HourlyBar;
 import josef.marketterminal.model.Ticker;
 import josef.marketterminal.model.WatchlistItem;
 import josef.marketterminal.model.WatchlistSection;
+import josef.marketterminal.repository.ChartBarCacheRepository;
 import josef.marketterminal.repository.ChartDrawingRepository;
 import josef.marketterminal.repository.DailyBarRepository;
 import josef.marketterminal.repository.HourlyBarRepository;
@@ -62,6 +63,7 @@ public class AppController {
     private final WatchlistRepository watchlistRepository;
     private final WatchlistSectionRepository watchlistSectionRepository;
     private final ChartDrawingRepository chartDrawingRepository;
+    private final ChartBarCacheRepository chartBarCacheRepository;
     private final SyncStateRepository syncStateRepository;
     private final ConfigurableApplicationContext applicationContext;
     private final ObjectProvider<BuildProperties> buildPropertiesProvider;
@@ -423,6 +425,8 @@ public class AppController {
         watchlistRepository.deleteAllInBatch();
         watchlistSectionRepository.deleteAllInBatch();
         chartDrawingRepository.deleteAllInBatch();
+        chartBarCacheRepository.deleteAllInBatch();
+        syncService.clearChartCaches();
         tickerRepository.deleteAllInBatch();
         syncStateRepository.deleteAllInBatch();
         syncService.clearLogs();

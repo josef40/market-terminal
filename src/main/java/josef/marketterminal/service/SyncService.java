@@ -5,9 +5,11 @@ import josef.marketterminal.dto.ChartDtos.BatchFetchStatusDto;
 import josef.marketterminal.dto.ChartDtos.HourlyBarDto;
 import josef.marketterminal.dto.ChartDtos.SyncLogEntry;
 import josef.marketterminal.dto.ChartDtos.SyncStatusDto;
+import josef.marketterminal.model.ChartBarCache;
 import josef.marketterminal.model.SyncLog;
 import josef.marketterminal.model.SyncState;
 import josef.marketterminal.model.Ticker;
+import josef.marketterminal.repository.ChartBarCacheRepository;
 import josef.marketterminal.repository.DailyBarRepository;
 import josef.marketterminal.repository.HourlyBarRepository;
 import josef.marketterminal.repository.SyncLogRepository;
@@ -63,6 +65,7 @@ public class SyncService {
     private final TickerRepository tickerRepository;
     private final DailyBarRepository dailyBarRepository;
     private final HourlyBarRepository hourlyBarRepository;
+    private final ChartBarCacheRepository chartBarCacheRepository;
     private final SyncStateRepository syncStateRepository;
     private final SyncLogRepository syncLogRepository;
     private final ScreenerService screenerService;
@@ -595,7 +598,7 @@ public class SyncService {
         for (String raw : rawSymbols) {
             if (raw == null || raw.isBlank()) continue;
             String sym = raw.trim().toUpperCase();
-            if (!isCachedForDate(dailyChartCache, sym, latestCompleted)) {
+            if (!isCachedForDate(dailyChartCache, sym, "D", latestCompleted)) {
                 tasks.add(new BatchTask(sym, "D"));
             }
             Long maxHourly = hourlyBarRepository.findMaxBarTimeBySymbol(sym);
@@ -605,10 +608,10 @@ public class SyncService {
             if (!hasHourly) {
                 tasks.add(new BatchTask(sym, "H"));
             }
-            if (!isCachedForDate(chart15mCache, sym, latestCompleted)) {
+            if (!isCachedForDate(chart15mCache, sym, "15m", latestCompleted)) {
                 tasks.add(new BatchTask(sym, "15m"));
             }
-            if (!isCachedForDate(chart1mCache, sym, latestCompleted)) {
+            if (!isCachedForDate(chart1mCache, sym, "1m", latestCompleted)) {
                 tasks.add(new BatchTask(sym, "1m"));
             }
         }
@@ -663,9 +666,73 @@ public class SyncService {
         return true;
     }
 
-    private boolean isCachedForDate(ConcurrentHashMap<String, CachedDailyBars> cache, String sym, LocalDate latestCompleted) {
+    public void clearChartCaches() {
+        dailyChartCache.clear();
+        chart15mCache.clear();
+        chart1mCache.clear();
+    }
+
+    private static String cacheKey(String symbol, String tf) {
+        return symbol + "|" + tf;
+    }
+
+    private static String serializeBars(List<HourlyBarDto> bars) {
+        StringBuilder sb = new StringBuilder(bars.size() * 48);
+        for (HourlyBarDto b : bars) {
+            sb.append(b.time()).append(',')
+              .append(b.open()).append(',')
+              .append(b.high()).append(',')
+              .append(b.low()).append(',')
+              .append(b.close()).append(',')
+              .append(b.volume()).append('\n');
+        }
+        return sb.toString();
+    }
+
+    private static List<HourlyBarDto> deserializeBars(String data) {
+        if (data == null || data.isBlank()) return List.of();
+        String[] lines = data.split("\n");
+        List<HourlyBarDto> out = new ArrayList<>(lines.length);
+        for (String line : lines) {
+            if (line.isBlank()) continue;
+            String[] parts = line.split(",");
+            if (parts.length < 6) continue;
+            out.add(new HourlyBarDto(
+                    Long.parseLong(parts[0]),
+                    Double.parseDouble(parts[1]),
+                    Double.parseDouble(parts[2]),
+                    Double.parseDouble(parts[3]),
+                    Double.parseDouble(parts[4]),
+                    Double.parseDouble(parts[5])
+            ));
+        }
+        return out;
+    }
+
+    private CachedDailyBars getCachedBars(ConcurrentHashMap<String, CachedDailyBars> cache, String sym, String tf, LocalDate latestCompleted) {
         CachedDailyBars v = cache.get(sym);
-        return v != null && v.bars() != null && !v.bars().isEmpty() && !v.asOfDate().isBefore(latestCompleted);
+        if (v != null && v.bars() != null && !v.bars().isEmpty() && !v.asOfDate().isBefore(latestCompleted)) {
+            return v;
+        }
+        ChartBarCache dbEntry = chartBarCacheRepository.findById(cacheKey(sym, tf)).orElse(null);
+        if (dbEntry != null && !dbEntry.getAsOfDate().isBefore(latestCompleted)) {
+            List<HourlyBarDto> bars = deserializeBars(dbEntry.getBarsData());
+            if (!bars.isEmpty()) {
+                CachedDailyBars loaded = new CachedDailyBars(dbEntry.getAsOfDate(), bars);
+                cache.put(sym, loaded);
+                return loaded;
+            }
+        }
+        return null;
+    }
+
+    private void putCachedBars(ConcurrentHashMap<String, CachedDailyBars> cache, String sym, String tf, LocalDate asOfDate, List<HourlyBarDto> bars) {
+        cache.put(sym, new CachedDailyBars(asOfDate, bars));
+        chartBarCacheRepository.save(new ChartBarCache(cacheKey(sym, tf), sym, tf, asOfDate, serializeBars(bars)));
+    }
+
+    private boolean isCachedForDate(ConcurrentHashMap<String, CachedDailyBars> cache, String sym, String tf, LocalDate latestCompleted) {
+        return getCachedBars(cache, sym, tf, latestCompleted) != null;
     }
 
     public record DailyFetchResult(String source, List<HourlyBarDto> bars) {
@@ -674,21 +741,21 @@ public class SyncService {
     public Map<String, List<String>> getCachedTimeframeSymbols() {
         LocalDate latestCompleted = getLatestSyncedTradeDate();
         return Map.of(
-                "D", cachedSymbolsFor(dailyChartCache, latestCompleted),
-                "15m", cachedSymbolsFor(chart15mCache, latestCompleted),
-                "1m", cachedSymbolsFor(chart1mCache, latestCompleted)
+                "D", cachedSymbolsFor("D", dailyChartCache, latestCompleted),
+                "15m", cachedSymbolsFor("15m", chart15mCache, latestCompleted),
+                "1m", cachedSymbolsFor("1m", chart1mCache, latestCompleted)
         );
     }
 
-    private List<String> cachedSymbolsFor(ConcurrentHashMap<String, CachedDailyBars> cache, LocalDate latestCompleted) {
-        List<String> out = new ArrayList<>();
+    private List<String> cachedSymbolsFor(String tf, ConcurrentHashMap<String, CachedDailyBars> cache, LocalDate latestCompleted) {
+        Set<String> out = new java.util.LinkedHashSet<>(chartBarCacheRepository.findSymbolsByTimeframeAndAsOfDateOnOrAfter(tf, latestCompleted));
         for (Map.Entry<String, CachedDailyBars> e : cache.entrySet()) {
             CachedDailyBars v = e.getValue();
             if (v != null && v.bars() != null && !v.bars().isEmpty() && !v.asOfDate().isBefore(latestCompleted)) {
                 out.add(e.getKey());
             }
         }
-        return out;
+        return new ArrayList<>(out);
     }
 
     public DailyFetchResult fetchIntradayChartForSymbolNow(String symbol, int minutes) {
@@ -696,9 +763,10 @@ public class SyncService {
             return new DailyFetchResult("UNKNOWN", List.of());
         }
         LocalDate latestCompleted = getLatestSyncedTradeDate();
+        String tf = (minutes == 15) ? "15m" : "1m";
         ConcurrentHashMap<String, CachedDailyBars> cache = (minutes == 15) ? chart15mCache : chart1mCache;
-        CachedDailyBars cached = cache.get(symbol);
-        if (cached != null && !cached.asOfDate().isBefore(latestCompleted)) {
+        CachedDailyBars cached = getCachedBars(cache, symbol, tf, latestCompleted);
+        if (cached != null) {
             return new DailyFetchResult("DB", cached.bars());
         }
         if (!massiveClient.isConfigured()) {
@@ -717,7 +785,7 @@ public class SyncService {
                     .toList()
                 : List.of();
         if (!bars.isEmpty()) {
-            cache.put(symbol, new CachedDailyBars(latestCompleted, bars));
+            putCachedBars(cache, symbol, tf, latestCompleted, bars);
         }
         return new DailyFetchResult("API", bars);
     }
@@ -734,8 +802,8 @@ public class SyncService {
             return new DailyFetchResult("UNKNOWN", List.of());
         }
         LocalDate latestCompleted = getLatestSyncedTradeDate();
-        CachedDailyBars cached = dailyChartCache.get(symbol);
-        if (cached != null && !cached.asOfDate().isBefore(latestCompleted)) {
+        CachedDailyBars cached = getCachedBars(dailyChartCache, symbol, "D", latestCompleted);
+        if (cached != null) {
             return new DailyFetchResult("DB", cached.bars());
         }
         if (!massiveClient.isConfigured()) {
@@ -750,7 +818,7 @@ public class SyncService {
                     .toList()
                 : List.of();
         if (!bars.isEmpty()) {
-            dailyChartCache.put(symbol, new CachedDailyBars(latestCompleted, bars));
+            putCachedBars(dailyChartCache, symbol, "D", latestCompleted, bars);
         }
         return new DailyFetchResult("API", bars);
     }
