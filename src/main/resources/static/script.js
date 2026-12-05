@@ -3278,6 +3278,41 @@ if (el.btnClearAllDrawings) {
 
 function saveBatchFetchQueue() {
     localStorage.setItem('cr_batch_fetch_queue', JSON.stringify(state.batchFetchQueue));
+    fetch('/api/batch-fetch/queue', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(state.batchFetchQueue),
+    }).catch(console.error);
+}
+
+async function loadBatchFetchQueue() {
+    try {
+        const res = await fetch('/api/batch-fetch/queue');
+        if (res.ok) {
+            const list = await res.json();
+            if (Array.isArray(list) && list.length > 0) {
+                state.batchFetchQueue = list.filter(s => typeof s === 'string' && s.trim()).map(s => s.trim().toUpperCase());
+                localStorage.setItem('cr_batch_fetch_queue', JSON.stringify(state.batchFetchQueue));
+                renderBatchFetchQueue();
+                return;
+            }
+        }
+    } catch (err) {
+        console.error('Failed to load batch fetch queue from server', err);
+    }
+
+    try {
+        const raw = JSON.parse(localStorage.getItem('cr_batch_fetch_queue') || '[]');
+        state.batchFetchQueue = Array.isArray(raw)
+            ? raw.filter(s => typeof s === 'string' && s.trim()).map(s => s.trim().toUpperCase())
+            : [];
+        if (state.batchFetchQueue.length > 0) {
+            saveBatchFetchQueue();
+        }
+    } catch {
+        state.batchFetchQueue = [];
+    }
+    renderBatchFetchQueue();
 }
 
 function addToBatchFetchQueue(symbols) {
@@ -3532,8 +3567,9 @@ if (el.btnClearDb) {
             state.chart15mCache.clear();
             state.chart1mCache.clear();
             localStorage.removeItem('cr_watchlist_sections');
+            localStorage.removeItem('cr_batch_fetch_queue');
             renderDrawings();
-            await Promise.all([loadWatchlist(), loadWatchlistSections(), loadScreener(), loadDrawingHistory(), loadSyncLogs(), loadChartAvailability()]);
+            await Promise.all([loadWatchlist(), loadWatchlistSections(), loadBatchFetchQueue(), loadScreener(), loadDrawingHistory(), loadSyncLogs(), loadChartAvailability()]);
         } finally {
             el.btnClearDb.disabled = false;
         }
@@ -3591,7 +3627,7 @@ if (el.btnShutdownServer) {
         state.activeSymbol = savedSymbol;
     }
 
-    await Promise.all([loadWatchlist(), loadWatchlistSections(), loadScreener(), loadDrawingHistory(), loadSyncLogs(), loadChartAvailability()]);
+    await Promise.all([loadWatchlist(), loadWatchlistSections(), loadBatchFetchQueue(), loadScreener(), loadDrawingHistory(), loadSyncLogs(), loadChartAvailability()]);
     pollSyncStatus();
     pollBatchFetchStatus();
     if (initialTab !== 'logs' && initialTab !== 'drawings' && initialTab !== 'fetching') {
