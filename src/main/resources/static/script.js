@@ -677,6 +677,34 @@ if (chartStageEl) {
         });
         menu.appendChild(resetBtn);
 
+        const toolItems = [
+            {
+                id: 'cross',
+                label: 'Crosshair (Q)',
+                icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v18M3 12h18"/></svg>',
+            },
+            {
+                id: 'draw',
+                label: 'Draw (W)',
+                icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>',
+            },
+            {
+                id: 'measure',
+                label: 'Measure (E)',
+                icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/></svg>',
+            },
+        ];
+        for (const item of toolItems) {
+            const btn = document.createElement('button');
+            btn.className = 'chart-context-item';
+            btn.innerHTML = `${item.icon}<span>${item.label}</span>`;
+            btn.addEventListener('click', () => {
+                closeChartContextMenu();
+                setTool(item.id);
+            });
+            menu.appendChild(btn);
+        }
+
         const sym = state.activeSymbol;
         const strokes = sym ? (state.drawingsCache.get(sym) || []) : [];
         if (strokes.length > 0) {
