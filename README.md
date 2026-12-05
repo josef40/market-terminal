@@ -24,6 +24,7 @@ market-terminal/
 │       │           ├── dto/
 │       │           │   └── ChartDtos.java
 │       │           ├── model/
+│       │           │   ├── ChartDrawing.java
 │       │           │   ├── DailyBar.java
 │       │           │   ├── HourlyBar.java
 │       │           │   ├── SyncLog.java
@@ -31,6 +32,7 @@ market-terminal/
 │       │           │   ├── Ticker.java
 │       │           │   └── WatchlistItem.java
 │       │           ├── repository/
+│       │           │   ├── ChartDrawingRepository.java
 │       │           │   ├── DailyBarRepository.java
 │       │           │   ├── HourlyBarRepository.java
 │       │           │   ├── SyncLogRepository.java
