@@ -2613,7 +2613,7 @@ function applyTabUi(tab) {
     el.syncLogPane.classList.toggle('hidden', !isLogs);
     if (el.drawingsPane) el.drawingsPane.classList.toggle('hidden', !isDrawings);
     if (el.fetchingPane) el.fetchingPane.classList.toggle('hidden', !isFetching);
-    if (el.panelFooter) el.panelFooter.classList.toggle('hidden', isLogs || isDrawings);
+    if (el.panelFooter) el.panelFooter.classList.toggle('hidden', isLogs || isDrawings || isFetching);
     if (el.footerActionHint) {
         el.footerActionHint.innerHTML = tab === 'watchlist'
             ? 'Color: <kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>F</kbd><kbd>G</kbd>'
