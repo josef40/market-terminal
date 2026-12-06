@@ -158,27 +158,30 @@ public class MassiveClient {
         throw new IllegalStateException("Failed Massive API call after retries");
     }
 
-    private synchronized void waitForSlot() {
-        if (minIntervalMs <= 0) {
-            lastCallMs = System.currentTimeMillis();
-            recentCallTimesMs.addLast(lastCallMs);
-            pruneExpiredCalls(lastCallMs);
-            return;
-        }
+    private void waitForSlot() {
         while (true) {
-            long now = System.currentTimeMillis();
-            pruneExpiredCalls(now);
-            if (recentCallTimesMs.size() < MAX_CALLS_PER_MINUTE) {
-                nextAllowedCallEpochMs = 0L;
-                lastCallMs = now;
-                recentCallTimesMs.addLast(now);
-                return;
+            long waitMs;
+            synchronized (this) {
+                long now = System.currentTimeMillis();
+                if (minIntervalMs <= 0) {
+                    lastCallMs = now;
+                    recentCallTimesMs.addLast(lastCallMs);
+                    pruneExpiredCalls(lastCallMs);
+                    return;
+                }
+                pruneExpiredCalls(now);
+                if (recentCallTimesMs.size() < MAX_CALLS_PER_MINUTE) {
+                    nextAllowedCallEpochMs = 0L;
+                    lastCallMs = now;
+                    recentCallTimesMs.addLast(now);
+                    return;
+                }
+                waitMs = (recentCallTimesMs.peekFirst() + WINDOW_MS) - now;
+                if (waitMs <= 0) {
+                    continue;
+                }
+                nextAllowedCallEpochMs = now + waitMs;
             }
-            long waitMs = (recentCallTimesMs.peekFirst() + WINDOW_MS) - now;
-            if (waitMs <= 0) {
-                continue;
-            }
-            nextAllowedCallEpochMs = now + waitMs;
             try {
                 sleepQuietly(waitMs);
             } finally {
