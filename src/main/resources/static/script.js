@@ -2941,9 +2941,6 @@ function renderSyncStatusText() {
         : `${s.universePagesFetched || 0}/?`;
     const dailyText = `${s.dailyDaysFetched}/${s.dailyDaysTarget}`;
     const hourlyText = `${s.hourlyTickersFetched}/${s.hourlyTickersTotal}`;
-    if (el.batchFetchCount) {
-        el.batchFetchCount.textContent = hourlyText;
-    }
 
     let statusValHtml;
     if (s.running && statusNote) {
@@ -3064,7 +3061,6 @@ async function pollSyncStatus() {
         const autoOn = Boolean(s.autoSyncEnabled);
         const allDone = !s.running && Boolean(s.universeSyncedToday) && Boolean(s.dailyUpToDate) && hourlyFull;
         el.toggleAutoSync.checked = autoOn;
-        if (el.tabFetchingLabel) el.tabFetchingLabel.textContent = allDone ? 'Fetching done' : 'Fetching';
         if (el.tabFetching) el.tabFetching.classList.toggle('auto-sync-on', autoOn && !allDone);
         el.btnSyncStop.classList.toggle('hidden', autoOn || !s.running);
         const isWaitingData = s.running && s.phase === 'WAITING_DATA';
@@ -3433,7 +3429,15 @@ function countPendingBatchCalls() {
     return count;
 }
 
+function renderFetchingTabCount() {
+    if (!el.batchFetchCount) return;
+    const fetched = lastSyncStatus?.hourlyTickersFetched ?? 0;
+    const total = lastSyncStatus?.hourlyTickersTotal ?? 0;
+    el.batchFetchCount.textContent = `${fetched}/${total} · ${state.batchFetchQueue.length}`;
+}
+
 function renderBatchStatusText() {
+    renderFetchingTabCount();
     const s = lastBatchStatus;
     const totalSlots = state.batchFetchQueue.length * 4;
     const needed = countPendingBatchCalls();
