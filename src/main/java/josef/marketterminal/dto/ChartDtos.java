@@ -65,6 +65,8 @@ public final class ChartDtos {
         int hourlyTickersTotal,
         int universePagesFetched,
         boolean universeSyncedToday,
+        boolean sectorsSyncedToday,
+        long sectorsCount,
         boolean dailyUpToDate,
         LocalDate nextTradeDate,
         long nextFetchUnlockEpochMs,

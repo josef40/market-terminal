@@ -424,6 +424,12 @@ public class AppController {
         return ResponseEntity.ok(Map.of("started", started));
     }
 
+    @PostMapping("/sync/sectors")
+    public ResponseEntity<Map<String, Object>> triggerSectorsSync() {
+        boolean started = syncService.startSectorsSyncAsync();
+        return ResponseEntity.ok(Map.of("started", started));
+    }
+
     @PostMapping("/sync/daily")
     public ResponseEntity<Map<String, Object>> triggerDailySync() {
         boolean started = syncService.startDailySyncAsync();

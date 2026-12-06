@@ -57,12 +57,14 @@ public class SyncService {
     private static final Set<String> TARGET_EXCHANGES = Set.of("XNAS", "XNYS", "ARCX");
     private static final Set<String> TARGET_TYPES = Set.of("CS", "ADRC");
     private static final String STATE_UNIVERSE_SYNC = "UNIVERSE_LAST_SYNC";
+    private static final String STATE_SECTORS_SYNC = "SECTORS_LAST_SYNC";
     private static final String STATE_UNIVERSE_NEXT_URL = "UNIVERSE_NEXT_URL";
     private static final String STATE_UNIVERSE_PAGES = "UNIVERSE_PAGES_DONE";
     private static final String STATE_AUTO_SYNC_ENABLED = "AUTO_SYNC_ENABLED";
     private static final String HOLIDAY_PREFIX = "HOLIDAY_";
 
     private final MassiveClient massiveClient;
+    private final NasdaqClient nasdaqClient;
     private final TickerRepository tickerRepository;
     private final DailyBarRepository dailyBarRepository;
     private final HourlyBarRepository hourlyBarRepository;
@@ -149,6 +151,8 @@ public class SyncService {
                 })
                 .orElse(0);
         boolean universeSyncedToday = !needsUniverseRefresh();
+        boolean sectorsSyncedToday = !needsSectorsRefresh();
+        long sectorsCount = tickerRepository.countBySectorIsNotNull();
         boolean dailyUpToDate = dailyDays >= 20 && latest != null && !latest.isBefore(latestCompletedTradingDay);
 
         LocalDate nextDate = dailyUpToDate
@@ -174,6 +178,8 @@ public class SyncService {
                 hourlyTotal,
                 universePages,
                 universeSyncedToday,
+                sectorsSyncedToday,
+                sectorsCount,
                 dailyUpToDate,
                 nextDate,
                 nextUnlockMs,
@@ -223,6 +229,43 @@ public class SyncService {
                     phase = "ERROR";
                     message = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
                     addLog("ERROR", "Sync Data failed: " + message);
+                }
+            } finally {
+                activeSyncThread = null;
+                running.set(false);
+            }
+        });
+        return true;
+    }
+
+    public boolean startSectorsSyncAsync() {
+        if (!running.compareAndSet(false, true)) {
+            return false;
+        }
+        stopRequested.set(false);
+        addLog("INFO", "Started Sync Sectors (Nasdaq)");
+        CompletableFuture.runAsync(() -> {
+            activeSyncThread = Thread.currentThread();
+            try {
+                phase = "SECTORS";
+                completed = 0;
+                total = 0;
+                message = "Fetching sectors from Nasdaq...";
+                int updated = syncSectorsInternal();
+                if (!stopRequested.get()) {
+                    phase = "IDLE";
+                    message = "Sectors sync complete (" + updated + " stocks)";
+                    addLog("OK", "Sync Sectors complete (" + updated + " stocks updated)");
+                }
+            } catch (Exception e) {
+                if (stopRequested.get()) {
+                    phase = "STOPPED";
+                    message = "Stopped";
+                } else {
+                    log.error("Sectors sync failed", e);
+                    phase = "ERROR";
+                    message = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                    addLog("ERROR", "Sync Sectors failed: " + message);
                 }
             } finally {
                 activeSyncThread = null;
@@ -321,7 +364,7 @@ public class SyncService {
         boolean dailyMissing = !dailyBarRepository.existsByTradeDate(latestCompleted)
                 && !isKnownHoliday(latestCompleted);
         boolean hourlyPending = hasPendingHourlySync(latestCompleted);
-        if (needsUniverseRefresh() || dailyMissing || hourlyPending) {
+        if (needsUniverseRefresh() || needsSectorsRefresh() || dailyMissing || hourlyPending) {
             startAutoSyncPipelineAsync(reason);
         }
     }
@@ -448,7 +491,7 @@ public class SyncService {
             try {
                 LocalDate latestCompleted = previousTradingDay(LocalDate.now(ET_ZONE));
                 if (dailyBarRepository.existsByTradeDate(latestCompleted)) {
-                    if (!isAutoSyncEnabled() || (!needsUniverseRefresh() && !hasPendingHourlySync(latestCompleted))) {
+                    if (!isAutoSyncEnabled() || (!needsUniverseRefresh() && !needsSectorsRefresh() && !hasPendingHourlySync(latestCompleted))) {
                         phase = "UP_TO_DATE";
                         message = "Latest date " + latestCompleted + " synced";
                         addLog("OK", "Latest date " + latestCompleted + " synced");
@@ -510,6 +553,19 @@ public class SyncService {
                 return;
             }
             addLog("OK", logLabel + ": stock list complete (" + tickerRepository.count() + " stocks)");
+        } else if (needsSectorsRefresh()) {
+            phase = "SECTORS";
+            completed = 0;
+            total = 0;
+            message = "Fetching sectors from Nasdaq...";
+            try {
+                int updated = syncSectorsInternal();
+                addLog("OK", logLabel + ": updated sector & industry for " + updated + " stocks from Nasdaq");
+            } catch (Exception e) {
+                log.warn("Nasdaq sector sync failed", e);
+                addLog("WARN", logLabel + ": Nasdaq sector sync skipped: "
+                        + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()));
+            }
         }
 
         runDailySyncInternal();
@@ -1208,6 +1264,46 @@ public class SyncService {
 
         syncStateRepository.deleteAllByIdInBatch(List.of(STATE_UNIVERSE_NEXT_URL));
         syncStateRepository.save(new SyncState(STATE_UNIVERSE_SYNC, Instant.now().toString(), Instant.now()));
+
+        try {
+            int updated = syncSectorsInternal();
+            addLog("OK", "Updated sector & industry for " + updated + " stocks from Nasdaq");
+        } catch (Exception e) {
+            log.warn("Nasdaq sector sync failed during universe sync", e);
+            addLog("WARN", "Nasdaq sector sync skipped: " + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()));
+        }
+    }
+
+    private int syncSectorsInternal() {
+        List<NasdaqClient.StockSector> sectors = nasdaqClient.fetchAllStockSectors();
+        if (sectors.isEmpty()) {
+            return 0;
+        }
+        String sql = "UPDATE ticker SET sector = ?, industry = ? WHERE symbol = ?";
+        int chunkSize = 500;
+        int updatedTotal = 0;
+        for (int i = 0; i < sectors.size(); i += chunkSize) {
+            if (stopRequested.get()) {
+                break;
+            }
+            List<NasdaqClient.StockSector> chunk = sectors.subList(i, Math.min(i + chunkSize, sectors.size()));
+            int[][] counts = jdbcTemplate.batchUpdate(sql, chunk, chunk.size(), (ps, item) -> {
+                ps.setString(1, truncate(item.sector(), 128));
+                ps.setString(2, truncate(item.industry(), 256));
+                ps.setString(3, item.symbol());
+            });
+            for (int[] batch : counts) {
+                for (int c : batch) {
+                    if (c > 0) {
+                        updatedTotal += c;
+                    }
+                }
+            }
+        }
+        if (!stopRequested.get()) {
+            syncStateRepository.save(new SyncState(STATE_SECTORS_SYNC, Instant.now().toString(), Instant.now()));
+        }
+        return updatedTotal;
     }
 
     private boolean needsUniverseRefresh() {
@@ -1219,6 +1315,20 @@ public class SyncService {
                 .map(s -> s.getUpdatedAt() == null
                         || LocalDate.ofInstant(s.getUpdatedAt(), ET_ZONE).isBefore(latestCompleted))
                 .orElse(true);
+    }
+
+    private boolean needsSectorsRefresh() {
+        if (tickerRepository.count() == 0) {
+            return false;
+        }
+        if (!tickerRepository.existsBySectorIsNotNull()) {
+            return true;
+        }
+        LocalDate latestCompleted = previousTradingDay(LocalDate.now(ET_ZONE));
+        return syncStateRepository.findById(STATE_SECTORS_SYNC)
+                .map(s -> s.getUpdatedAt() == null
+                        || LocalDate.ofInstant(s.getUpdatedAt(), ET_ZONE).isBefore(latestCompleted))
+                .orElse(false);
     }
 
     private void batchUpsertTickers(List<TickerItem> items) {

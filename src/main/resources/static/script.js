@@ -54,6 +54,7 @@ const el = {
     btnTf1m: document.getElementById('btn-tf-1m'),
     hoverTimePill: document.getElementById('hover-time-pill'),
     chartClock: document.getElementById('chart-clock'),
+    sectorIndicator: document.getElementById('sector-indicator'),
 
     tabWatchlist: document.getElementById('tab-watchlist'),
     tabScreener: document.getElementById('tab-screener'),
@@ -107,6 +108,7 @@ const el = {
     toggleAutoSync: document.getElementById('toggle-auto-sync'),
     btnSyncCheck: document.getElementById('btn-sync-check'),
     btnSyncTickers: document.getElementById('btn-sync-tickers'),
+    btnSyncSectors: document.getElementById('btn-sync-sectors'),
     btnSyncDaily: document.getElementById('btn-sync-daily'),
     btnSyncHourly: document.getElementById('btn-sync-hourly'),
     btnSyncStop: document.getElementById('btn-sync-stop'),
@@ -2395,9 +2397,47 @@ function stopFetchWaitTimer() {
     }
 }
 
-function updateHeader(row) {
+function updateHeader(row, data) {
     el.hdrSymbol.textContent = row ? row.symbol : '—';
+    updateSectorIndicator(data?.sector ?? row?.sector, data?.industry ?? row?.industry);
     updateTimeframeFetchedIndicators();
+}
+
+function updateSectorIndicator(sector, industry) {
+    if (!el.sectorIndicator) return;
+    const sec = (sector || '').trim();
+    const ind = (industry || '').trim();
+    if (!sec && !ind) {
+        el.sectorIndicator.classList.add('hidden');
+        el.sectorIndicator.textContent = '';
+        return;
+    }
+
+    el.sectorIndicator.textContent = '';
+    const appendPart = (label, value, valClass) => {
+        const lbl = document.createElement('span');
+        lbl.className = 'sec-lbl';
+        lbl.textContent = label;
+        const val = document.createElement('span');
+        val.className = valClass;
+        val.textContent = value;
+        el.sectorIndicator.appendChild(lbl);
+        el.sectorIndicator.appendChild(val);
+    };
+
+    if (sec) {
+        appendPart('Sector:', sec, 'sec-val');
+    }
+    if (sec && ind) {
+        const sep = document.createElement('span');
+        sep.className = 'sec-sep';
+        sep.textContent = '|';
+        el.sectorIndicator.appendChild(sep);
+    }
+    if (ind) {
+        appendPart('Industry:', ind, 'ind-val');
+    }
+    el.sectorIndicator.classList.remove('hidden');
 }
 
 function closeSymbolSearch() {
@@ -3090,12 +3130,14 @@ function renderSyncStatusText() {
     }
 
     const dataOk = Boolean(s.universeSyncedToday);
+    const sectorsOk = Boolean(s.sectorsSyncedToday);
     const dailyFull = s.dailyDaysFetched >= s.dailyDaysTarget;
     const hourlyFull = s.hourlyTickersTotal > 0 && s.hourlyTickersFetched >= s.hourlyTickersTotal;
 
     const dataText = dataOk
         ? `${s.universePagesFetched || 1}/${s.universePagesFetched || 1}`
         : `${s.universePagesFetched || 0}/?`;
+    const sectorsText = `${s.sectorsCount ?? 0}/${s.universeCount ?? 0}`;
     const dailyText = `${s.dailyDaysFetched}/${s.dailyDaysTarget}`;
     const hourlyText = `${s.hourlyTickersFetched}/${s.hourlyTickersTotal}`;
 
@@ -3115,7 +3157,8 @@ function renderSyncStatusText() {
 
     el.syncStatusText.innerHTML =
         `<div class="sync-stat-row"><span class="sync-stat-label">Date</span><span class="sync-stat-val">${statusValHtml}</span></div>` +
-        `<div class="sync-stat-row"><span class="sync-stat-label">Data</span><span class="sync-stat-val ${dataOk ? 'complete' : 'partial'}">${dataText}</span></div>`;
+        `<div class="sync-stat-row"><span class="sync-stat-label">Data</span><span class="sync-stat-val ${dataOk ? 'complete' : 'partial'}">${dataText}</span></div>` +
+        `<div class="sync-stat-row"><span class="sync-stat-label">Sectors</span><span class="sync-stat-val ${sectorsOk ? 'complete' : 'partial'}">${sectorsText}</span></div>`;
 
     if (el.screenerSyncStatusText) {
         el.screenerSyncStatusText.innerHTML =
@@ -3235,9 +3278,11 @@ async function pollSyncStatus() {
             el.btnSyncCheck.disabled = (s.running && !isWaitingData) || (autoOn && Boolean(s.dailyUpToDate));
         }
         el.btnSyncTickers.classList.toggle('hidden', autoOn);
+        if (el.btnSyncSectors) el.btnSyncSectors.classList.toggle('hidden', autoOn);
         el.btnSyncDaily.classList.toggle('hidden', autoOn);
         el.btnSyncHourly.classList.toggle('hidden', autoOn);
         el.btnSyncTickers.disabled = autoOn || s.running || Boolean(s.universeSyncedToday);
+        if (el.btnSyncSectors) el.btnSyncSectors.disabled = autoOn || s.running || s.universeCount === 0 || Boolean(s.sectorsSyncedToday);
         el.btnSyncDaily.disabled = autoOn || s.running || !s.universeSyncedToday || Boolean(s.dailyUpToDate);
         el.btnSyncHourly.disabled = autoOn || s.running || !s.universeSyncedToday || s.hourlyTickersTotal === 0 || hourlyFull;
 
@@ -3282,6 +3327,13 @@ el.btnSyncTickers.addEventListener('click', async () => {
     await fetch('/api/sync/tickers', { method: 'POST' });
     pollSyncStatus();
 });
+
+if (el.btnSyncSectors) {
+    el.btnSyncSectors.addEventListener('click', async () => {
+        await fetch('/api/sync/sectors', { method: 'POST' });
+        pollSyncStatus();
+    });
+}
 
 el.btnSyncDaily.addEventListener('click', async () => {
     await fetch('/api/sync/daily', { method: 'POST' });
