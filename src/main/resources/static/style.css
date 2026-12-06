@@ -548,7 +548,8 @@ button:disabled {
 
 .draw-canvas.measure-mode,
 .draw-canvas.hline-mode,
-.draw-canvas.trend-mode {
+.draw-canvas.trend-mode,
+.draw-canvas.box-mode {
     pointer-events: auto;
     cursor: crosshair;
 }

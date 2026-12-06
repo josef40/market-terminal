@@ -118,6 +118,7 @@ const el = {
     btnToolMeasure: document.getElementById('btn-tool-measure'),
     btnToolHline: document.getElementById('btn-tool-hline'),
     btnToolTrend: document.getElementById('btn-tool-trend'),
+    btnToolBox: document.getElementById('btn-tool-box'),
     btnToolEye: document.getElementById('btn-tool-eye'),
     btnToolUndo: document.getElementById('btn-tool-undo'),
     btnToolRedo: document.getElementById('btn-tool-redo'),
@@ -412,6 +413,7 @@ let activeStroke = null;
 let activeStrokePx = null;
 let activeMeasure = null;
 let activeTrend = null;
+let activeBox = null;
 let hlineHoverPrice = null;
 let draggingDrawing = null;
 
@@ -428,6 +430,7 @@ function setTool(tool) {
     activeTool = tool;
     activeMeasure = null;
     activeTrend = null;
+    activeBox = null;
     hlineHoverPrice = null;
     draggingDrawing = null;
     if (el.chartContainer) {
@@ -438,12 +441,14 @@ function setTool(tool) {
         el.drawCanvas.classList.toggle('measure-mode', tool === 'measure');
         el.drawCanvas.classList.toggle('hline-mode', tool === 'hline');
         el.drawCanvas.classList.toggle('trend-mode', tool === 'trend');
+        el.drawCanvas.classList.toggle('box-mode', tool === 'box');
     }
     if (el.btnToolCross) el.btnToolCross.classList.toggle('active', tool === 'cross');
     if (el.btnToolDraw) el.btnToolDraw.classList.toggle('active', tool === 'draw');
     if (el.btnToolMeasure) el.btnToolMeasure.classList.toggle('active', tool === 'measure');
     if (el.btnToolHline) el.btnToolHline.classList.toggle('active', tool === 'hline');
     if (el.btnToolTrend) el.btnToolTrend.classList.toggle('active', tool === 'trend');
+    if (el.btnToolBox) el.btnToolBox.classList.toggle('active', tool === 'box');
     renderDrawings();
 }
 
@@ -594,6 +599,31 @@ function drawTrendLine(ctx, trend, ts, plotW, totalH) {
     ctx.restore();
 }
 
+function drawBox(ctx, stroke, ts, plotW, totalH) {
+    if (!stroke || !stroke.p1 || !stroke.p2) return;
+    const l1 = (typeof stroke.p1.t === 'number' ? timestampToLogical(stroke.p1.t) : null) ?? stroke.p1.l;
+    const l2 = (typeof stroke.p2.t === 'number' ? timestampToLogical(stroke.p2.t) : null) ?? stroke.p2.l;
+    const x1 = ts.logicalToCoordinate(l1);
+    const y1 = candleSeries.priceToCoordinate(stroke.p1.p);
+    const x2 = ts.logicalToCoordinate(l2);
+    const y2 = candleSeries.priceToCoordinate(stroke.p2.p);
+    if (x1 === null || y1 === null || x2 === null || y2 === null) return;
+
+    const left = Math.min(x1, x2);
+    const top = Math.min(y1, y2);
+    const width = Math.abs(x2 - x1);
+    const height = Math.abs(y2 - y1);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, plotW, totalH - 28);
+    ctx.clip();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fillRect(left, top, width, height);
+    ctx.restore();
+}
+
 function renderDrawings() {
     updateUndoRedoButtons();
     if (!el.drawCanvas) return;
@@ -613,6 +643,7 @@ function renderDrawings() {
         const allStrokes = [...strokes];
         if (activeStroke) allStrokes.push(activeStroke);
         if (activeTrend) allStrokes.push(activeTrend);
+        if (activeBox) allStrokes.push(activeBox);
         if (allStrokes.length > 0) {
             ctx.strokeStyle = '#ffffff';
             ctx.lineWidth = 2;
@@ -626,6 +657,8 @@ function renderDrawings() {
                         drawHorizontalLine(ctx, stroke.p, plotW, totalW, totalH, false);
                     } else if (stroke.type === 'trend') {
                         drawTrendLine(ctx, stroke, ts, plotW, totalH);
+                    } else if (stroke.type === 'box') {
+                        drawBox(ctx, stroke, ts, plotW, totalH);
                     }
                     continue;
                 }
@@ -712,6 +745,7 @@ if (el.btnToolDraw) el.btnToolDraw.addEventListener('click', () => setTool('draw
 if (el.btnToolMeasure) el.btnToolMeasure.addEventListener('click', () => setTool('measure'));
 if (el.btnToolHline) el.btnToolHline.addEventListener('click', () => setTool('hline'));
 if (el.btnToolTrend) el.btnToolTrend.addEventListener('click', () => setTool('trend'));
+if (el.btnToolBox) el.btnToolBox.addEventListener('click', () => setTool('box'));
 if (el.btnToolEye) el.btnToolEye.addEventListener('click', toggleDrawingsVisibility);
 if (el.btnToolUndo) el.btnToolUndo.addEventListener('click', undoDrawing);
 if (el.btnToolRedo) el.btnToolRedo.addEventListener('click', redoDrawing);
@@ -720,7 +754,7 @@ if (el.btnToolClear) el.btnToolClear.addEventListener('click', clearCurrentDrawi
 if (el.drawCanvas) {
     el.drawCanvas.addEventListener('pointerdown', (e) => {
         if (e.button !== 0 || !state.activeSymbol) return;
-        if (activeTool !== 'draw' && activeTool !== 'measure' && activeTool !== 'hline' && activeTool !== 'trend') return;
+        if (activeTool !== 'draw' && activeTool !== 'measure' && activeTool !== 'hline' && activeTool !== 'trend' && activeTool !== 'box') return;
         const rect = el.drawCanvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
@@ -752,9 +786,13 @@ if (el.drawCanvas) {
             return;
         }
 
-        if (activeTool === 'trend') {
+        if (activeTool === 'trend' || activeTool === 'box') {
             const pt = { l, p, t: logicalToTimestamp(l) };
-            activeTrend = { type: 'trend', p1: pt, p2: { ...pt } };
+            if (activeTool === 'trend') {
+                activeTrend = { type: 'trend', p1: pt, p2: { ...pt } };
+            } else {
+                activeBox = { type: 'box', p1: pt, p2: { ...pt } };
+            }
             if (!drawingsVisible) {
                 drawingsVisible = true;
                 if (el.btnToolEye) el.btnToolEye.classList.remove('eye-hidden');
@@ -794,11 +832,12 @@ if (el.drawCanvas) {
             return;
         }
 
-        if (activeTrend) {
+        if (activeTrend || activeBox) {
             const l = chart.timeScale().coordinateToLogical(x);
             const p = candleSeries.coordinateToPrice(y);
             if (l === null || p === null) return;
-            activeTrend.p2 = { l, p, t: logicalToTimestamp(l) };
+            const target = activeTrend || activeBox;
+            target.p2 = { l, p, t: logicalToTimestamp(l) };
             renderDrawings();
             return;
         }
@@ -820,13 +859,14 @@ if (el.drawCanvas) {
             renderDrawings();
             return;
         }
-        if (activeTrend) {
-            const trend = activeTrend;
+        if (activeTrend || activeBox) {
+            const shape = activeTrend || activeBox;
             activeTrend = null;
+            activeBox = null;
             const sym = state.activeSymbol;
-            if (sym && (trend.p1.l !== trend.p2.l || trend.p1.p !== trend.p2.p)) {
+            if (sym && (shape.p1.l !== shape.p2.l || shape.p1.p !== shape.p2.p)) {
                 const strokes = state.drawingsCache.get(sym) || [];
-                strokes.push(trend);
+                strokes.push(shape);
                 state.drawingsCache.set(sym, strokes);
                 state.redoCache.set(sym, []);
                 renderDrawings();
@@ -857,13 +897,14 @@ if (el.drawCanvas) {
         }
     });
     el.drawCanvas.addEventListener('contextmenu', (e) => {
-        if (activeTool === 'draw' || activeTool === 'measure' || activeTool === 'hline' || activeTool === 'trend') {
+        if (activeTool === 'draw' || activeTool === 'measure' || activeTool === 'hline' || activeTool === 'trend' || activeTool === 'box') {
             e.preventDefault();
             e.stopPropagation();
             activeStroke = null;
             activeStrokePx = null;
             activeMeasure = null;
             activeTrend = null;
+            activeBox = null;
             hlineHoverPrice = null;
             setTool('cross');
         }
@@ -937,6 +978,24 @@ function findHitDrawing(clientX, clientY) {
                 bestDist = dist;
                 best = stroke;
             }
+        } else if (stroke.type === 'box' && stroke.p1 && stroke.p2) {
+            const x1 = ts.logicalToCoordinate(resolveTrendLogical(stroke.p1));
+            const y1 = candleSeries.priceToCoordinate(stroke.p1.p);
+            const x2 = ts.logicalToCoordinate(resolveTrendLogical(stroke.p2));
+            const y2 = candleSeries.priceToCoordinate(stroke.p2.p);
+            if (x1 === null || y1 === null || x2 === null || y2 === null) continue;
+            const inside = x >= Math.min(x1, x2) && x <= Math.max(x1, x2)
+                && y >= Math.min(y1, y2) && y <= Math.max(y1, y2);
+            const dist = inside ? 0 : Math.min(
+                pointToSegmentDist(x, y, x1, y1, x2, y1),
+                pointToSegmentDist(x, y, x2, y1, x2, y2),
+                pointToSegmentDist(x, y, x2, y2, x1, y2),
+                pointToSegmentDist(x, y, x1, y2, x1, y1)
+            );
+            if (dist <= bestDist) {
+                bestDist = dist;
+                best = stroke;
+            }
         }
     }
     return best;
@@ -976,9 +1035,9 @@ if (el.chartContainer) {
                     origPts: hit.map(pt => ({ l: resolveTrendLogical(pt), p: pt.p })),
                     moved: false,
                 };
-            } else if (hit.type === 'trend') {
+            } else if (hit.type === 'trend' || hit.type === 'box') {
                 draggingDrawing = {
-                    type: 'trend',
+                    type: hit.type,
                     sym: state.activeSymbol,
                     stroke: hit,
                     startL,
@@ -1027,7 +1086,7 @@ window.addEventListener('pointermove', (e) => {
         if (newLogical === null) return;
         const deltaL = newLogical - draggingDrawing.startL;
         const deltaP = newPrice - draggingDrawing.startP;
-        if (draggingDrawing.type === 'trend') {
+        if (draggingDrawing.type === 'trend' || draggingDrawing.type === 'box') {
             const l1 = draggingDrawing.origL1 + deltaL;
             const l2 = draggingDrawing.origL2 + deltaL;
             draggingDrawing.stroke.p1 = { l: l1, p: draggingDrawing.origP1 + deltaP, t: logicalToTimestamp(l1) };
@@ -1138,6 +1197,11 @@ if (chartStageEl) {
                 id: 'trend',
                 label: 'Trend Line (T)',
                 icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="19" x2="20" y2="5"/><circle cx="4" cy="19" r="2" fill="currentColor" stroke="none"/><circle cx="20" cy="5" r="2" fill="currentColor" stroke="none"/></svg>',
+            },
+            {
+                id: 'box',
+                label: 'Box (Y)',
+                icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="1"/></svg>',
             },
         ];
         for (const item of toolItems) {
@@ -2940,6 +3004,9 @@ document.addEventListener('keydown', (e) => {
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 't' || e.key === 'T')) {
         e.preventDefault();
         setTool('trend');
+    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'y' || e.key === 'Y')) {
+        e.preventDefault();
+        setTool('box');
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === '1') {
         e.preventDefault();
         setTimeframe('D');
