@@ -190,8 +190,8 @@ const candleSeries = chart.addCandlestickSeries({
     borderVisible: false,
     wickUpColor: '#ffffff',
     wickDownColor: '#ffffff',
-    priceLineVisible: false,
-    lastValueVisible: false,
+    priceLineVisible: true,
+    lastValueVisible: true,
 });
 
 candleSeries.priceScale().applyOptions({
