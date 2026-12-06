@@ -1899,22 +1899,62 @@ function createSectionEl(sec) {
     header.dataset.sectionId = sec.id;
     header.draggable = true;
 
-    const chev = document.createElement('span');
+    const chev = document.createElement('button');
+    chev.type = 'button';
     chev.className = 'section-chevron';
-    chev.textContent = sec.collapsed ? '▸' : '▾';
+    chev.innerHTML = sec.collapsed
+        ? '<svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor"><polygon points="3,1.5 7.5,5 3,8.5"/></svg>'
+        : '<svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor"><polygon points="1.5,3 8.5,3 5,7.5"/></svg>';
+    chev.title = sec.collapsed ? 'Expand section' : 'Collapse section';
+    chev.setAttribute('aria-label', sec.collapsed ? 'Expand section' : 'Collapse section');
+    chev.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sec.collapsed = !sec.collapsed;
+        saveWatchlistSections();
+        renderList();
+    });
 
     const title = document.createElement('span');
     title.className = 'section-title';
     title.textContent = sec.title;
-    title.title = 'Click to hide/unhide · Double-click to rename · Drag to move';
-    title.addEventListener('dblclick', (e) => {
+    title.title = 'Click to rename';
+    title.addEventListener('click', (e) => {
         e.stopPropagation();
-        const nextTitle = prompt('Section name:', sec.title);
-        if (nextTitle !== null && nextTitle.trim()) {
-            sec.title = nextTitle.trim();
-            saveWatchlistSections();
+        header.draggable = false;
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'section-title-input';
+        input.value = sec.title;
+        let finished = false;
+        const finish = (save) => {
+            if (finished) return;
+            finished = true;
+            if (save) {
+                const next = input.value.trim();
+                if (next) {
+                    sec.title = next;
+                    saveWatchlistSections();
+                }
+            }
+            header.draggable = true;
             renderList();
-        }
+        };
+        input.addEventListener('click', (ev) => ev.stopPropagation());
+        input.addEventListener('mousedown', (ev) => ev.stopPropagation());
+        input.addEventListener('keydown', (ev) => {
+            ev.stopPropagation();
+            if (ev.key === 'Enter') {
+                ev.preventDefault();
+                finish(true);
+            } else if (ev.key === 'Escape') {
+                ev.preventDefault();
+                finish(false);
+            }
+        });
+        input.addEventListener('blur', () => finish(true));
+        title.replaceWith(input);
+        input.focus();
+        input.select();
     });
 
     const del = document.createElement('button');
@@ -1925,12 +1965,6 @@ function createSectionEl(sec) {
     del.addEventListener('click', (e) => {
         e.stopPropagation();
         state.watchlistSections = state.watchlistSections.filter(s => s.id !== sec.id);
-        saveWatchlistSections();
-        renderList();
-    });
-
-    header.addEventListener('click', () => {
-        sec.collapsed = !sec.collapsed;
         saveWatchlistSections();
         renderList();
     });
