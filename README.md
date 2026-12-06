@@ -4,7 +4,7 @@ Market terminal built with Spring Boot and Massive API. Featuring multi-timefram
 
 ## ✨ Features
 * Multi-Timeframe Charting `1m` `15m` `H` `D`
-* Tools: Crosshair, Pencil, Measure, Horizontal Line, Trend Line
+* Tools: Crosshair, Pencil, Measure, Horizontal Line, Trend Line, Box
 * Watchlist
 * Screener
 * Daily Syncing
@@ -71,16 +71,18 @@ market-terminal/
 ## ⌨️ Keyboard Shortcuts
 | Shortcut | Action |
 | :--- | :--- |
-| `↑` / `↓` or `J` / `K` | Flip through Screener / Watchlist rows |
+| `↑` / `↓` or `J` / `K` | Flip through Screener / Watchlist / US Stocks rows |
 | `Space` / `RShift` | Mark or unmark stock in Watchlist (Screener tab) |
 | `A` `S` `D` `F` `G` | Color-tag selected row (Watchlist tab) |
 | `Enter` | Open symbol search |
+| `1` `2` `3` `4` | Switch timeframe (`D`, `H`, `15m`, `1m`) |
 | `Q` | Crosshair tool (drag drawings to move, right-click to delete) |
 | `W` | Freehand Pencil tool |
 | `E` | Measure tool |
 | `R` | Horizontal Line tool |
 | `T` | Trend Line tool |
-| `Ctrl+Z` / `Ctrl+Y` | Undo / Redo drawing |
+| `Y` | Box tool |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / Redo drawing (`Ctrl+Shift+Z` also redoes) |
 
 ## 📝 Instructions
 1. Create a PostgreSQL database called `marketterminal` and get an API key from [Massive](https://massive.com).
