@@ -2414,19 +2414,15 @@ function updateSectorIndicator(sector, industry) {
     }
 
     el.sectorIndicator.textContent = '';
-    const appendPart = (label, value, valClass) => {
-        const lbl = document.createElement('span');
-        lbl.className = 'sec-lbl';
-        lbl.textContent = label;
+    const appendValue = (value, valClass) => {
         const val = document.createElement('span');
         val.className = valClass;
         val.textContent = value;
-        el.sectorIndicator.appendChild(lbl);
         el.sectorIndicator.appendChild(val);
     };
 
     if (sec) {
-        appendPart('Sector:', sec, 'sec-val');
+        appendValue(sec, 'sec-val');
     }
     if (sec && ind) {
         const sep = document.createElement('span');
@@ -2435,8 +2431,9 @@ function updateSectorIndicator(sector, industry) {
         el.sectorIndicator.appendChild(sep);
     }
     if (ind) {
-        appendPart('Industry:', ind, 'ind-val');
+        appendValue(ind, 'ind-val');
     }
+    el.sectorIndicator.title = [sec, ind].filter(Boolean).join(' · ');
     el.sectorIndicator.classList.remove('hidden');
 }
 
