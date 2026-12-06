@@ -1,10 +1,12 @@
 package josef.marketterminal.controller;
 
+import josef.marketterminal.dto.ChartDtos.AllStocksFetchStatusDto;
 import josef.marketterminal.dto.ChartDtos.BatchFetchRequest;
 import josef.marketterminal.dto.ChartDtos.BatchFetchStatusDto;
 import josef.marketterminal.dto.ChartDtos.ChartResponse;
 import josef.marketterminal.dto.ChartDtos.HourlyBarDto;
 import josef.marketterminal.dto.ChartDtos.ScreenerRow;
+import josef.marketterminal.dto.ChartDtos.StockListRow;
 import josef.marketterminal.dto.ChartDtos.SyncLogEntry;
 import josef.marketterminal.dto.ChartDtos.SyncStatusDto;
 import josef.marketterminal.dto.ChartDtos.WatchlistToggleResponse;
@@ -96,6 +98,23 @@ public class AppController {
         return screenerService.screen(minDollarVol, minAdrPct, maFilter, exchanges, types);
     }
 
+    @GetMapping("/stocks")
+    public List<StockListRow> getAllStocks() {
+        java.util.Set<String> watchlist = new java.util.HashSet<>();
+        for (WatchlistItem item : watchlistRepository.findAll()) {
+            watchlist.add(item.getSymbol());
+        }
+        return tickerRepository.findByActiveTrueOrderBySymbolAsc().stream()
+            .map(t -> new StockListRow(
+                t.getSymbol(),
+                t.getName(),
+                t.getPrimaryExchange(),
+                t.getType(),
+                watchlist.contains(t.getSymbol())
+            ))
+            .toList();
+    }
+
     @GetMapping("/charts/{symbol}")
     public ChartResponse getChart(@PathVariable String symbol) {
         String sym = symbol.trim().toUpperCase(Locale.ROOT);
@@ -139,6 +158,23 @@ public class AppController {
     @PostMapping("/batch-fetch/stop")
     public ResponseEntity<Map<String, Object>> stopBatchFetch() {
         syncService.stopBatchFetch();
+        return ResponseEntity.ok(Map.of("stopped", true));
+    }
+
+    @GetMapping("/all-stocks-fetch/status")
+    public AllStocksFetchStatusDto getAllStocksFetchStatus() {
+        return syncService.getAllStocksFetchStatus();
+    }
+
+    @PostMapping("/all-stocks-fetch/start")
+    public ResponseEntity<Map<String, Object>> startAllStocksFetch() {
+        boolean started = syncService.startAllStocksFetchAsync();
+        return ResponseEntity.ok(Map.of("started", started));
+    }
+
+    @PostMapping("/all-stocks-fetch/stop")
+    public ResponseEntity<Map<String, Object>> stopAllStocksFetch() {
+        syncService.stopAllStocksFetch();
         return ResponseEntity.ok(Map.of("stopped", true));
     }
 

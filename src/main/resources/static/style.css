@@ -780,8 +780,6 @@ button:disabled {
 }
 
 .tab-btn.tab-fetching {
-    grid-column: 1 / -1;
-    border-right: none;
     border-top: 1px solid var(--border);
 }
 
@@ -802,16 +800,91 @@ button:disabled {
     flex: 1;
     display: flex;
     flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+    background: var(--bg-app);
     min-height: 0;
     overflow: hidden;
 }
 
-.fetching-sync-box {
-    padding: 10px 12px;
+.fetching-section {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-panel);
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.fetching-section-header {
+    padding: 5px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-primary);
+    background: rgba(13, 17, 23, 0.45);
     border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.fetching-section-hint {
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+.fetching-section-hint.auto-on {
+    color: var(--green);
+}
+
+.fetching-section-body {
+    padding: 8px 10px;
     display: flex;
     flex-direction: column;
     gap: 8px;
+}
+
+.batch-fetch-section {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.all-stocks-fetch-section .batch-progress-box {
+    border-bottom: none;
+}
+
+.all-stocks-info {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--text-secondary);
+    background: rgba(13, 17, 23, 0.35);
+    text-align: center;
+    flex-shrink: 0;
+}
+
+.inline-link-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    color: #60a5fa;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.inline-link-btn:hover {
+    color: #93c5fd;
+}
+
+.fetching-sync-box {
+    display: flex;
+    flex-direction: column;
     flex-shrink: 0;
     background: var(--bg-panel);
 }

@@ -135,13 +135,16 @@
                     Screener <span id="screener-count" class="count-pill">0</span>
                 </button>
                 <button id="tab-logs" class="tab-btn" data-tab="logs">
-                    Sync Log <span id="logs-count" class="count-pill">0</span>
+                    Fetching Log <span id="logs-count" class="count-pill">0</span>
                 </button>
                 <button id="tab-drawings" class="tab-btn" data-tab="drawings">
                     Drawing History <span id="drawings-count" class="count-pill">0</span>
                 </button>
                 <button id="tab-fetching" class="tab-btn tab-fetching" data-tab="fetching">
                     <span id="tab-fetching-label">Fetching</span> <span id="batch-fetch-count" class="count-pill">0/0 · 0</span>
+                </button>
+                <button id="tab-all-stocks" class="tab-btn" data-tab="all-stocks">
+                    US Stocks <span id="all-stocks-count" class="count-pill">0</span>
                 </button>
             </div>
 
@@ -173,6 +176,10 @@
                 </div>
             </div>
 
+            <div id="all-stocks-info" class="all-stocks-info hidden">
+                You can fetch all US stocks in the <button type="button" id="btn-go-fetching-tab" class="inline-link-btn">Fetching tab</button>.
+            </div>
+
             <div id="ticker-list" class="ticker-list" tabindex="0"></div>
 
             <div id="sync-log-pane" class="sync-log-pane hidden">
@@ -192,42 +199,92 @@
             </div>
 
             <div id="fetching-pane" class="fetching-pane hidden">
-                <div class="fetching-sync-box">
-                    <div class="fetching-sync-top">
-                        <label class="auto-sync-toggle" title="Automatically sync missing data on startup">
-                            <input type="checkbox" id="toggle-auto-sync" checked />
-                            <span class="toggle-slider"></span>
-                            <span class="toggle-label">Auto Sync</span>
-                        </label>
-                        <div class="fetching-sync-buttons">
-                            <button id="btn-sync-check" class="btn-secondary hidden" title="Check Massive for latest trading date">Sync Date</button>
-                            <button id="btn-sync-tickers" class="btn-secondary hidden" title="Fetch US stock list (exchange &amp; type)">Sync Data</button>
-                            <button id="btn-sync-daily" class="btn-secondary hidden" title="Fetch daily bars for screener">Sync Daily</button>
-                            <button id="btn-sync-hourly" class="btn-primary hidden" title="Fetch hourly bars for screened stocks">Sync Hourly</button>
-                            <button id="btn-sync-stop" class="btn-danger hidden">Stop</button>
-                        </div>
+                <div class="fetching-section fetching-sync-box">
+                    <div class="fetching-section-header">
+                        <span>General Sync</span>
+                        <span class="fetching-section-hint">Auto Sync covers Date, Data, Daily &amp; Hourly</span>
                     </div>
-                    <div id="sync-status-text" class="sync-status-text">Idle</div>
+                    <div class="fetching-section-body">
+                        <div class="fetching-sync-top">
+                            <label class="auto-sync-toggle" title="Automatically sync Date, Data, Screener Daily &amp; Hourly on startup">
+                                <input type="checkbox" id="toggle-auto-sync" checked />
+                                <span class="toggle-slider"></span>
+                                <span class="toggle-label">Auto Sync</span>
+                            </label>
+                            <div class="fetching-sync-buttons">
+                                <button id="btn-sync-check" class="btn-secondary hidden" title="Check Massive for latest trading date">Sync Date</button>
+                                <button id="btn-sync-tickers" class="btn-secondary hidden" title="Fetch US stock list (exchange &amp; type)">Sync Data</button>
+                                <button id="btn-sync-stop" class="btn-danger hidden">Stop</button>
+                            </div>
+                        </div>
+                        <div id="sync-status-text" class="sync-status-text">Idle</div>
+                    </div>
                 </div>
 
-                <div class="batch-fetch-toolbar">
-                    <span id="batch-fetch-status" class="pane-count">Batch queue: 0</span>
-                    <div class="batch-fetch-actions">
-                        <button id="btn-batch-fetch-run" class="btn-primary btn-xs" title="Fetch D, 1h, 15m, 1m" disabled>Fetch All</button>
-                        <button id="btn-batch-fetch-stop" class="btn-danger btn-xs hidden">Stop</button>
-                        <button id="btn-batch-fetch-clear" class="btn-secondary btn-xs" disabled>Clear</button>
+                <div class="fetching-section fetching-sync-box">
+                    <div class="fetching-section-header">
+                        <span>Screener Sync</span>
+                        <span id="screener-sync-auto-badge" class="fetching-section-hint">Daily &amp; Hourly</span>
+                    </div>
+                    <div class="fetching-section-body">
+                        <div class="fetching-sync-top">
+                            <span class="pane-count">Daily &amp; Hourly</span>
+                            <div class="fetching-sync-buttons">
+                                <button id="btn-sync-daily" class="btn-secondary hidden" title="Fetch daily bars for screener">Sync Daily</button>
+                                <button id="btn-sync-hourly" class="btn-primary hidden" title="Fetch hourly bars for screened stocks">Sync Hourly</button>
+                            </div>
+                        </div>
+                        <div id="screener-sync-status-text" class="sync-status-text"></div>
                     </div>
                 </div>
-                <div class="batch-progress-box">
-                    <div class="batch-progress-meta">
-                        <span id="batch-call-timer" class="batch-call-timer">0/0 calls</span>
-                        <span id="batch-pct-text" class="batch-pct-text">0%</span>
+
+                <div class="fetching-section all-stocks-fetch-section">
+                    <div class="fetching-section-header">
+                        <span>US Stocks Fetch</span>
+                        <span class="fetching-section-hint">Hourly</span>
                     </div>
-                    <div class="batch-progress-track">
-                        <div id="batch-progress-fill" class="batch-progress-fill"></div>
+                    <div class="batch-fetch-toolbar">
+                        <span id="all-stocks-fetch-status" class="pane-count">US stocks: 0</span>
+                        <div class="batch-fetch-actions">
+                            <button id="btn-all-stocks-fetch-run" class="btn-primary btn-xs" title="Fetch hourly bars for all US stocks" disabled>Fetch All</button>
+                            <button id="btn-all-stocks-fetch-stop" class="btn-danger btn-xs hidden">Stop</button>
+                        </div>
+                    </div>
+                    <div class="batch-progress-box">
+                        <div class="batch-progress-meta">
+                            <span id="all-stocks-call-timer" class="batch-call-timer">0/0 calls</span>
+                            <span id="all-stocks-pct-text" class="batch-pct-text">0%</span>
+                        </div>
+                        <div class="batch-progress-track">
+                            <div id="all-stocks-progress-fill" class="batch-progress-fill"></div>
+                        </div>
                     </div>
                 </div>
-                <div id="batch-fetch-list" class="batch-fetch-list"></div>
+
+                <div class="fetching-section batch-fetch-section">
+                    <div class="fetching-section-header">
+                        <span>Batch Fetch</span>
+                        <span class="fetching-section-hint">D · 1h · 15m · 1m</span>
+                    </div>
+                    <div class="batch-fetch-toolbar">
+                        <span id="batch-fetch-status" class="pane-count">Batch queue: 0</span>
+                        <div class="batch-fetch-actions">
+                            <button id="btn-batch-fetch-run" class="btn-primary btn-xs" title="Fetch D, 1h, 15m, 1m" disabled>Fetch All</button>
+                            <button id="btn-batch-fetch-stop" class="btn-danger btn-xs hidden">Stop</button>
+                            <button id="btn-batch-fetch-clear" class="btn-secondary btn-xs" disabled>Clear</button>
+                        </div>
+                    </div>
+                    <div class="batch-progress-box">
+                        <div class="batch-progress-meta">
+                            <span id="batch-call-timer" class="batch-call-timer">0/0 calls</span>
+                            <span id="batch-pct-text" class="batch-pct-text">0%</span>
+                        </div>
+                        <div class="batch-progress-track">
+                            <div id="batch-progress-fill" class="batch-progress-fill"></div>
+                        </div>
+                    </div>
+                    <div id="batch-fetch-list" class="batch-fetch-list"></div>
+                </div>
             </div>
 
             <footer class="panel-footer">

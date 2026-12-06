@@ -1,10 +1,11 @@
 'use strict';
 
 const state = {
-    activeTab: 'screener', // 'watchlist' | 'screener' | 'logs' | 'drawings'
-    activeListTab: 'screener', // 'watchlist' | 'screener'
+    activeTab: 'screener', // 'watchlist' | 'screener' | 'all-stocks' | 'logs' | 'drawings' | 'fetching'
+    activeListTab: 'screener', // 'watchlist' | 'screener' | 'all-stocks'
     screenerRows: [],
     watchlistRows: [],
+    allStocksRows: [],
     watchlistSections: [], // [{ id, title, collapsed, index }]
     multiSelectedIndices: new Set(),
     lastClickedWatchlistIndex: null,
@@ -12,6 +13,7 @@ const state = {
     activeSymbol: null,
     screenerSymbol: null,
     watchlistSymbol: null,
+    allStocksSymbol: null,
     timeframe: ['D', 'H', '15m', '1m'].includes(localStorage.getItem('cr_timeframe')) ? localStorage.getItem('cr_timeframe') : 'H',
     chartCache: new Map(), // symbol -> ChartResponse (Hourly)
     dailyChartCache: new Map(), // symbol -> ChartResponse (Daily)
@@ -32,6 +34,7 @@ const state = {
     })(),
     batchFetchRunning: false,
     batchFetchStopRequested: false,
+    allStocksFetchRunning: false,
     drawingsCache: new Map(), // symbol -> [[{ l, p, t }, ...], ...]
     redoCache: new Map(), // symbol -> [[{ l, p }, ...], ...]
     freshHourlySymbols: new Set(),
@@ -54,16 +57,24 @@ const el = {
 
     tabWatchlist: document.getElementById('tab-watchlist'),
     tabScreener: document.getElementById('tab-screener'),
+    tabAllStocks: document.getElementById('tab-all-stocks'),
     tabLogs: document.getElementById('tab-logs'),
     tabDrawings: document.getElementById('tab-drawings'),
     tabFetching: document.getElementById('tab-fetching'),
     tabFetchingLabel: document.getElementById('tab-fetching-label'),
     watchlistCount: document.getElementById('watchlist-count'),
     screenerCount: document.getElementById('screener-count'),
+    allStocksCount: document.getElementById('all-stocks-count'),
     logsCount: document.getElementById('logs-count'),
     drawingsCount: document.getElementById('drawings-count'),
     batchFetchCount: document.getElementById('batch-fetch-count'),
     fetchingPane: document.getElementById('fetching-pane'),
+    allStocksFetchStatus: document.getElementById('all-stocks-fetch-status'),
+    allStocksCallTimer: document.getElementById('all-stocks-call-timer'),
+    allStocksPctText: document.getElementById('all-stocks-pct-text'),
+    allStocksProgressFill: document.getElementById('all-stocks-progress-fill'),
+    btnAllStocksFetchRun: document.getElementById('btn-all-stocks-fetch-run'),
+    btnAllStocksFetchStop: document.getElementById('btn-all-stocks-fetch-stop'),
     batchFetchStatus: document.getElementById('batch-fetch-status'),
     batchCallTimer: document.getElementById('batch-call-timer'),
     batchPctText: document.getElementById('batch-pct-text'),
@@ -73,6 +84,8 @@ const el = {
     btnBatchFetchStop: document.getElementById('btn-batch-fetch-stop'),
     btnBatchFetchClear: document.getElementById('btn-batch-fetch-clear'),
     screenerFilters: document.getElementById('screener-filters'),
+    allStocksInfo: document.getElementById('all-stocks-info'),
+    btnGoFetchingTab: document.getElementById('btn-go-fetching-tab'),
     btnUnmarkAll: document.getElementById('btn-unmark-all'),
     btnClearColors: document.getElementById('btn-clear-colors'),
     watchlistToolbar: document.getElementById('watchlist-toolbar'),
@@ -83,6 +96,8 @@ const el = {
     syncLogView: document.getElementById('sync-log-view'),
     syncLogCount: document.getElementById('sync-log-count'),
     btnClearLogs: document.getElementById('btn-clear-logs'),
+    screenerSyncStatusText: document.getElementById('screener-sync-status-text'),
+    screenerSyncAutoBadge: document.getElementById('screener-sync-auto-badge'),
     drawingsPane: document.getElementById('drawings-pane'),
     drawingsListView: document.getElementById('drawings-list-view'),
     drawingsToolbarCount: document.getElementById('drawings-toolbar-count'),
@@ -1291,7 +1306,15 @@ chart.subscribeCrosshairMove((param) => {
 
 // --- Helpers ---
 function getActiveRows() {
-    return state.activeTab === 'watchlist' ? state.watchlistRows : state.screenerRows;
+    if (state.activeTab === 'watchlist') return state.watchlistRows;
+    if (state.activeTab === 'all-stocks') return state.allStocksRows;
+    return state.screenerRows;
+}
+
+function getTabSymbol(tab) {
+    if (tab === 'watchlist') return state.watchlistSymbol;
+    if (tab === 'all-stocks') return state.allStocksSymbol;
+    return state.screenerSymbol;
 }
 
 function formatDollarVol(val) {
@@ -1326,7 +1349,7 @@ function syncListSelection(rows, refreshActive) {
         restoreListScroll();
         return;
     }
-    const tabSymbol = state.activeTab === 'watchlist' ? state.watchlistSymbol : state.screenerSymbol;
+    const tabSymbol = getTabSymbol(state.activeTab);
     const idx = tabSymbol ? rows.findIndex(r => r.symbol === tabSymbol) : -1;
     const targetIdx = idx >= 0 ? idx : 0;
     const selectionChanged = state.selectedIndex < 0
@@ -1359,6 +1382,22 @@ async function loadWatchlist(refreshActive = false) {
     el.watchlistCount.textContent = state.watchlistRows.length;
     if (state.activeTab === 'watchlist') {
         syncListSelection(state.watchlistRows, refreshActive);
+    }
+}
+
+async function loadAllStocks(refreshActive = false) {
+    const res = await fetch('/api/stocks');
+    if (!res.ok) return;
+    state.allStocksRows = await res.json();
+    if (el.allStocksCount) {
+        el.allStocksCount.textContent = state.allStocksRows.length;
+    }
+    if (refreshActive) {
+        state.allStocksSymbol = null;
+        localStorage.removeItem('cr_all_stocks_symbol');
+    }
+    if (state.activeTab === 'all-stocks') {
+        syncListSelection(state.allStocksRows, refreshActive);
     }
 }
 
@@ -2491,6 +2530,9 @@ async function selectIndex(index) {
     } else if (state.activeTab === 'watchlist') {
         state.watchlistSymbol = row.symbol;
         localStorage.setItem('cr_watchlist_symbol', row.symbol);
+    } else if (state.activeTab === 'all-stocks') {
+        state.allStocksSymbol = row.symbol;
+        localStorage.setItem('cr_all_stocks_symbol', row.symbol);
     }
 
     const domRow = el.tickerList.querySelector(`.ticker-row[data-index="${index}"]`);
@@ -2577,19 +2619,22 @@ async function toggleWatchlist(symbol) {
     if (!symbol) return;
 
     const screenerMatch = state.screenerRows.find(r => r.symbol === symbol);
+    const allStocksMatch = state.allStocksRows.find(r => r.symbol === symbol);
     const watchlistMatch = state.watchlistRows.find(r => r.symbol === symbol);
-    const currentlyMarked = Boolean(screenerMatch?.inWatchlist ?? watchlistMatch);
+    const currentlyMarked = Boolean(screenerMatch?.inWatchlist ?? allStocksMatch?.inWatchlist ?? watchlistMatch);
     const nextMarked = !currentlyMarked;
 
     // 1. Update in-memory state immediately
     if (screenerMatch) screenerMatch.inWatchlist = nextMarked;
+    if (allStocksMatch) allStocksMatch.inWatchlist = nextMarked;
     if (state.chartCache.has(symbol)) {
         state.chartCache.get(symbol).inWatchlist = nextMarked;
     }
 
     if (nextMarked) {
         if (!watchlistMatch) {
-            state.watchlistRows.push(screenerMatch ? { ...screenerMatch, inWatchlist: true } : { symbol, inWatchlist: true });
+            const sourceRow = screenerMatch || allStocksMatch;
+            state.watchlistRows.push(sourceRow ? { ...sourceRow, inWatchlist: true } : { symbol, inWatchlist: true });
         }
     } else {
         state.watchlistRows = state.watchlistRows.filter(r => r.symbol !== symbol);
@@ -2611,7 +2656,8 @@ async function toggleWatchlist(symbol) {
             clearChart();
         }
     } else {
-        const idx = state.screenerRows.findIndex(r => r.symbol === symbol);
+        const activeRows = getActiveRows();
+        const idx = activeRows.findIndex(r => r.symbol === symbol);
         const domRow = idx >= 0 ? el.tickerList.querySelector(`.ticker-row[data-index="${idx}"]`) : null;
         const domCircle = domRow ? domRow.querySelector('.row-circle') : null;
         if (domCircle) {
@@ -2627,14 +2673,16 @@ async function toggleWatchlist(symbol) {
 // --- Tabs & Filters ---
 function applyTabUi(tab) {
     state.activeTab = tab;
-    if (tab === 'watchlist' || tab === 'screener') {
+    if (tab === 'watchlist' || tab === 'screener' || tab === 'all-stocks') {
         state.activeListTab = tab;
         localStorage.setItem('cr_active_list_tab', tab);
     }
     el.tabWatchlist.classList.toggle('active', tab === 'watchlist');
     el.tabScreener.classList.toggle('active', tab === 'screener');
+    if (el.tabAllStocks) el.tabAllStocks.classList.toggle('active', tab === 'all-stocks');
     el.tabWatchlist.classList.toggle('list-active', state.activeListTab === 'watchlist');
     el.tabScreener.classList.toggle('list-active', state.activeListTab === 'screener');
+    if (el.tabAllStocks) el.tabAllStocks.classList.toggle('list-active', state.activeListTab === 'all-stocks');
     el.tabLogs.classList.toggle('active', tab === 'logs');
     if (el.tabDrawings) el.tabDrawings.classList.toggle('active', tab === 'drawings');
     if (el.tabFetching) el.tabFetching.classList.toggle('active', tab === 'fetching');
@@ -2644,6 +2692,7 @@ function applyTabUi(tab) {
     const isFetching = tab === 'fetching';
     el.screenerFilters.classList.toggle('hidden', tab !== 'screener');
     el.watchlistToolbar.classList.toggle('hidden', tab !== 'watchlist');
+    if (el.allStocksInfo) el.allStocksInfo.classList.toggle('hidden', tab !== 'all-stocks');
     el.tickerList.classList.toggle('hidden', isLogs || isDrawings || isFetching);
     el.syncLogPane.classList.toggle('hidden', !isLogs);
     if (el.drawingsPane) el.drawingsPane.classList.toggle('hidden', !isDrawings);
@@ -2659,18 +2708,20 @@ function applyTabUi(tab) {
 let isListScrollInitialized = false;
 
 function getScrollStorageKey(tab) {
-    return tab === 'watchlist' ? 'cr_scroll_watchlist' : 'cr_scroll_screener';
+    if (tab === 'watchlist') return 'cr_scroll_watchlist';
+    if (tab === 'all-stocks') return 'cr_scroll_all_stocks';
+    return 'cr_scroll_screener';
 }
 
 function saveListScroll(tab = state.activeTab) {
     if (!isListScrollInitialized || !el.tickerList) return;
-    if (tab !== 'screener' && tab !== 'watchlist') return;
+    if (tab !== 'screener' && tab !== 'watchlist' && tab !== 'all-stocks') return;
     localStorage.setItem(getScrollStorageKey(tab), String(el.tickerList.scrollTop));
 }
 
 function restoreListScroll(tab = state.activeTab) {
     if (!el.tickerList) return;
-    if (tab !== 'screener' && tab !== 'watchlist') return;
+    if (tab !== 'screener' && tab !== 'watchlist' && tab !== 'all-stocks') return;
     const raw = localStorage.getItem(getScrollStorageKey(tab));
     if (raw === null) return;
     const saved = Number(raw);
@@ -2711,7 +2762,7 @@ function switchTab(tab) {
         return;
     }
 
-    const tabSymbol = tab === 'watchlist' ? state.watchlistSymbol : state.screenerSymbol;
+    const tabSymbol = getTabSymbol(tab);
     const matchIdx = tabSymbol ? rows.findIndex(r => r.symbol === tabSymbol) : -1;
     state.selectedIndex = matchIdx >= 0 ? matchIdx : (rows.length > 0 ? 0 : -1);
     renderList();
@@ -2725,9 +2776,11 @@ function switchTab(tab) {
 
 el.tabWatchlist.addEventListener('click', () => switchTab('watchlist'));
 el.tabScreener.addEventListener('click', () => switchTab('screener'));
+if (el.tabAllStocks) el.tabAllStocks.addEventListener('click', () => switchTab('all-stocks'));
 el.tabLogs.addEventListener('click', () => switchTab('logs'));
 if (el.tabDrawings) el.tabDrawings.addEventListener('click', () => switchTab('drawings'));
 if (el.tabFetching) el.tabFetching.addEventListener('click', () => switchTab('fetching'));
+if (el.btnGoFetchingTab) el.btnGoFetchingTab.addEventListener('click', () => switchTab('fetching'));
 
 async function unmarkAllWatchlist() {
     if (state.watchlistRows.length === 0) return;
@@ -2738,6 +2791,7 @@ async function unmarkAllWatchlist() {
     localStorage.removeItem('cr_watchlist_symbol');
     saveWatchlistSections();
     state.screenerRows.forEach(r => { r.inWatchlist = false; });
+    state.allStocksRows.forEach(r => { r.inWatchlist = false; });
     el.watchlistCount.textContent = '0';
     renderList();
     if (state.activeTab === 'watchlist') {
@@ -2895,6 +2949,7 @@ function formatDuration(totalSec) {
 function renderSyncStatusText() {
     renderHeaderCallTimer();
     renderBatchStatusText();
+    renderAllStocksFetchStatus();
     const s = lastSyncStatus;
     if (!s) return;
     el.syncStatusText.classList.remove('running', 'partial', 'complete', 'error', 'warn');
@@ -2958,9 +3013,13 @@ function renderSyncStatusText() {
 
     el.syncStatusText.innerHTML =
         `<div class="sync-stat-row"><span class="sync-stat-label">Date</span><span class="sync-stat-val">${statusValHtml}</span></div>` +
-        `<div class="sync-stat-row"><span class="sync-stat-label">Data</span><span class="sync-stat-val ${dataOk ? 'complete' : 'partial'}">${dataText}</span></div>` +
-        `<div class="sync-stat-row"><span class="sync-stat-label">Daily</span><span class="sync-stat-val ${dailyFull && s.dailyUpToDate ? 'complete' : 'partial'}">${dailyText}</span></div>` +
-        `<div class="sync-stat-row"><span class="sync-stat-label">Hourly</span><span class="sync-stat-val ${hourlyFull ? 'complete' : 'partial'}">${hourlyText}</span></div>`;
+        `<div class="sync-stat-row"><span class="sync-stat-label">Data</span><span class="sync-stat-val ${dataOk ? 'complete' : 'partial'}">${dataText}</span></div>`;
+
+    if (el.screenerSyncStatusText) {
+        el.screenerSyncStatusText.innerHTML =
+            `<div class="sync-stat-row"><span class="sync-stat-label">Daily</span><span class="sync-stat-val ${dailyFull && s.dailyUpToDate ? 'complete' : 'partial'}">${dailyText}</span></div>` +
+            `<div class="sync-stat-row"><span class="sync-stat-label">Hourly</span><span class="sync-stat-val ${hourlyFull ? 'complete' : 'partial'}">${hourlyText}</span></div>`;
+    }
 }
 
 let renderedLogKeys = [];
@@ -3061,6 +3120,10 @@ async function pollSyncStatus() {
         const autoOn = Boolean(s.autoSyncEnabled);
         const allDone = !s.running && Boolean(s.universeSyncedToday) && Boolean(s.dailyUpToDate) && hourlyFull;
         el.toggleAutoSync.checked = autoOn;
+        if (el.screenerSyncAutoBadge) {
+            el.screenerSyncAutoBadge.textContent = autoOn ? 'Auto Sync ON' : 'Manual';
+            el.screenerSyncAutoBadge.classList.toggle('auto-on', autoOn);
+        }
         if (el.tabFetching) el.tabFetching.classList.toggle('auto-sync-on', autoOn && !allDone);
         el.btnSyncStop.classList.toggle('hidden', autoOn || !s.running);
         const isWaitingData = s.running && s.phase === 'WAITING_DATA';
@@ -3082,7 +3145,8 @@ async function pollSyncStatus() {
 
         if (finishedNow || enteredHourlyNow) {
             state.chartCache.clear();
-            await Promise.all([loadWatchlist(true), loadScreener(true)]);
+            await Promise.all([loadWatchlist(true), loadScreener(true), loadAllStocks(true)]);
+            pollAllStocksFetchStatus();
         } else if (hourlyProgressed && state.activeTab !== 'logs' && state.selectedIndex >= 0 && state.activeSymbol) {
             const activeJustFetched = !state.chartCache.has(state.activeSymbol)
                 || (s.message && s.message.includes(`(${state.activeSymbol})`));
@@ -3491,6 +3555,7 @@ async function pollBatchFetchStatus() {
 
         if (state.batchFetchRunning) {
             pollSyncStatus();
+            if (state.activeTab === 'logs') loadSyncLogs();
             if (!batchPollTimer) {
                 batchPollTimer = setInterval(pollBatchFetchStatus, 1000);
             }
@@ -3501,6 +3566,7 @@ async function pollBatchFetchStatus() {
                 loadWatchlist();
                 loadScreener();
                 pollSyncStatus();
+                if (state.activeTab === 'logs') loadSyncLogs();
             }
         }
     } catch {
@@ -3538,6 +3604,107 @@ if (el.btnBatchFetchStop) el.btnBatchFetchStop.addEventListener('click', async (
 });
 if (el.btnBatchFetchClear) el.btnBatchFetchClear.addEventListener('click', clearBatchFetchQueue);
 
+let lastAllStocksStatus = null;
+let allStocksPollTimer = null;
+
+function renderAllStocksFetchStatus() {
+    const s = lastAllStocksStatus;
+    const running = Boolean(s && s.running);
+    const total = s?.total ?? 0;
+    const completed = s?.completed ?? 0;
+    const pct = total > 0 ? Math.min(100, Math.round((completed / total) * 100)) : 0;
+
+    if (el.allStocksCallTimer) {
+        el.allStocksCallTimer.textContent = `${completed}/${total} calls`;
+        el.allStocksCallTimer.classList.toggle('cooling', running);
+    }
+    if (el.allStocksPctText) el.allStocksPctText.textContent = `${pct}%`;
+    if (el.allStocksProgressFill) el.allStocksProgressFill.style.width = `${pct}%`;
+
+    if (el.btnAllStocksFetchRun) {
+        el.btnAllStocksFetchRun.disabled = running || total === 0 || completed >= total;
+    }
+    if (el.btnAllStocksFetchStop) {
+        el.btnAllStocksFetchStop.classList.toggle('hidden', !running);
+    }
+
+    if (!el.allStocksFetchStatus) return;
+    if (running) {
+        const remainingCalls = Math.max(0, total - completed);
+        const waitSec = (s.nextCallAtEpochMs && s.nextCallAtEpochMs > Date.now())
+            ? Math.ceil((s.nextCallAtEpochMs - Date.now()) / 1000)
+            : 0;
+        const etaSec = estimateBatchTimeSec(remainingCalls, waitSec > 0);
+        const totalLeft = Math.max(etaSec, waitSec);
+        el.allStocksFetchStatus.textContent = totalLeft > 0 ? `~${formatDuration(totalLeft)} left` : 'Finishing...';
+    } else if (total === 0) {
+        el.allStocksFetchStatus.textContent = 'US stocks: 0';
+    } else if (completed >= total) {
+        el.allStocksFetchStatus.textContent = 'All fetched';
+    } else {
+        const remainingCalls = Math.max(0, total - completed);
+        const etaSec = estimateBatchTimeSec(remainingCalls);
+        el.allStocksFetchStatus.textContent = etaSec > 0 ? `~${formatDuration(etaSec)}` : 'Instant';
+    }
+}
+
+async function pollAllStocksFetchStatus() {
+    try {
+        const res = await fetch('/api/all-stocks-fetch/status');
+        if (!res.ok) return;
+        const s = await res.json();
+        const wasRunning = state.allStocksFetchRunning;
+        lastAllStocksStatus = s;
+        state.allStocksFetchRunning = Boolean(s.running);
+
+        renderAllStocksFetchStatus();
+
+        if (state.allStocksFetchRunning) {
+            pollSyncStatus();
+            if (state.activeTab === 'logs') loadSyncLogs();
+            if (!allStocksPollTimer) {
+                allStocksPollTimer = setInterval(pollAllStocksFetchStatus, 1000);
+            }
+        } else if (!state.allStocksFetchRunning && allStocksPollTimer) {
+            clearInterval(allStocksPollTimer);
+            allStocksPollTimer = null;
+            if (wasRunning) {
+                loadWatchlist();
+                loadScreener();
+                pollSyncStatus();
+                if (state.activeTab === 'logs') loadSyncLogs();
+            }
+        }
+    } catch {
+        // ignore
+    }
+}
+
+async function runAllStocksFetch() {
+    if (state.allStocksFetchRunning) return;
+    try {
+        const res = await fetch('/api/all-stocks-fetch/start', { method: 'POST' });
+        if (!res.ok) {
+            if (el.allStocksFetchStatus) el.allStocksFetchStatus.textContent = `Fetch error: HTTP ${res.status}`;
+            return;
+        }
+        await pollAllStocksFetchStatus();
+    } catch (err) {
+        console.error('Failed to start all US stocks fetch:', err);
+        if (el.allStocksFetchStatus) el.allStocksFetchStatus.textContent = `Fetch error: ${err.message}`;
+    }
+}
+
+if (el.btnAllStocksFetchRun) el.btnAllStocksFetchRun.addEventListener('click', runAllStocksFetch);
+if (el.btnAllStocksFetchStop) el.btnAllStocksFetchStop.addEventListener('click', async () => {
+    try {
+        await fetch('/api/all-stocks-fetch/stop', { method: 'POST' });
+        await pollAllStocksFetchStatus();
+    } catch (err) {
+        console.error('Failed to stop all US stocks fetch:', err);
+    }
+});
+
 async function loadChartAvailability() {
     try {
         const res = await fetch('/api/charts/availability');
@@ -3573,7 +3740,8 @@ if (el.btnClearDb) {
             localStorage.removeItem('cr_watchlist_sections');
             localStorage.removeItem('cr_batch_fetch_queue');
             renderDrawings();
-            await Promise.all([loadWatchlist(), loadWatchlistSections(), loadBatchFetchQueue(), loadScreener(), loadDrawingHistory(), loadSyncLogs(), loadChartAvailability()]);
+            await Promise.all([loadWatchlist(), loadWatchlistSections(), loadBatchFetchQueue(), loadScreener(), loadAllStocks(), loadDrawingHistory(), loadSyncLogs(), loadChartAvailability()]);
+            pollAllStocksFetchStatus();
         } finally {
             el.btnClearDb.disabled = false;
         }
@@ -3609,15 +3777,16 @@ if (el.btnShutdownServer) {
         })
         .catch(() => {});
     const savedListTab = localStorage.getItem('cr_active_list_tab');
-    state.activeListTab = (savedListTab === 'watchlist' || savedListTab === 'screener')
+    state.activeListTab = (savedListTab === 'watchlist' || savedListTab === 'screener' || savedListTab === 'all-stocks')
         ? savedListTab
         : 'screener';
     const savedTab = localStorage.getItem('cr_active_tab');
-    const initialTab = (savedTab === 'watchlist' || savedTab === 'screener' || savedTab === 'logs' || savedTab === 'drawings' || savedTab === 'fetching')
+    const initialTab = (savedTab === 'watchlist' || savedTab === 'screener' || savedTab === 'all-stocks' || savedTab === 'logs' || savedTab === 'drawings' || savedTab === 'fetching')
         ? savedTab
         : 'screener';
     applyTabUi(initialTab);
     renderBatchFetchQueue();
+    renderAllStocksFetchStatus();
     if (initialTab === 'logs') {
         loadSyncLogs();
     } else if (initialTab === 'drawings') {
@@ -3626,14 +3795,16 @@ if (el.btnShutdownServer) {
 
     state.screenerSymbol = localStorage.getItem('cr_screener_symbol');
     state.watchlistSymbol = localStorage.getItem('cr_watchlist_symbol');
+    state.allStocksSymbol = localStorage.getItem('cr_all_stocks_symbol');
     const savedSymbol = localStorage.getItem('cr_active_symbol');
     if (savedSymbol) {
         state.activeSymbol = savedSymbol;
     }
 
-    await Promise.all([loadWatchlist(), loadWatchlistSections(), loadBatchFetchQueue(), loadScreener(), loadDrawingHistory(), loadSyncLogs(), loadChartAvailability()]);
+    await Promise.all([loadWatchlist(), loadWatchlistSections(), loadBatchFetchQueue(), loadScreener(), loadAllStocks(), loadDrawingHistory(), loadSyncLogs(), loadChartAvailability()]);
     pollSyncStatus();
     pollBatchFetchStatus();
+    pollAllStocksFetchStatus();
     if (initialTab !== 'logs' && initialTab !== 'drawings' && initialTab !== 'fetching') {
         switchTab(initialTab);
         restoreListScroll(initialTab);

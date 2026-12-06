@@ -1,5 +1,6 @@
 package josef.marketterminal.service;
 
+import josef.marketterminal.dto.ChartDtos.AllStocksFetchStatusDto;
 import josef.marketterminal.dto.ChartDtos.ScreenerRow;
 import josef.marketterminal.dto.ChartDtos.BatchFetchStatusDto;
 import josef.marketterminal.dto.ChartDtos.HourlyBarDto;
@@ -625,12 +626,14 @@ public class SyncService {
         }
 
         batchMessage = "Starting batch fetch...";
+        addLog("INFO", "Started Batch Fetch (" + batchTotal + " calls)");
         CompletableFuture.runAsync(() -> {
             activeBatchThread = Thread.currentThread();
             try {
                 for (BatchTask task : tasks) {
                     if (batchStopRequested.get() || Thread.currentThread().isInterrupted()) {
                         batchMessage = "Batch fetch stopped";
+                        addLog("WARN", "Batch Fetch stopped at " + batchCompleted + "/" + batchTotal);
                         return;
                     }
                     batchMessage = String.format("Fetching %s (%s) %d/%d",
@@ -644,19 +647,27 @@ public class SyncService {
                             default -> {}
                         }
                         batchCompleted++;
+                        addLog("OK", "Batch: " + task.symbol() + " (" + task.tf() + ") " + batchCompleted + "/" + batchTotal);
                     } catch (IllegalStateException interrupted) {
                         if (batchStopRequested.get() || Thread.currentThread().isInterrupted()) {
                             batchMessage = "Batch fetch stopped";
+                            addLog("WARN", "Batch Fetch stopped at " + batchCompleted + "/" + batchTotal);
                             return;
                         }
                         log.warn("Batch fetch error for {} {}: {}", task.symbol(), task.tf(), interrupted.getMessage());
+                        addLog("ERROR", "Batch " + task.symbol() + " (" + task.tf() + ") failed: " + interrupted.getMessage());
                     } catch (Exception e) {
                         log.warn("Batch fetch failed for {} {}: {}", task.symbol(), task.tf(), e.getMessage());
+                        addLog("ERROR", "Batch " + task.symbol() + " (" + task.tf() + ") failed: " + e.getMessage());
                     }
                 }
-                batchMessage = batchStopRequested.get()
-                        ? "Batch fetch stopped"
-                        : String.format("Batch complete (%d/%d)", batchCompleted, batchTotal);
+                if (batchStopRequested.get()) {
+                    batchMessage = "Batch fetch stopped";
+                    addLog("WARN", "Batch Fetch stopped at " + batchCompleted + "/" + batchTotal);
+                } else {
+                    batchMessage = String.format("Batch complete (%d/%d)", batchCompleted, batchTotal);
+                    addLog("OK", "Batch Fetch complete (" + batchCompleted + "/" + batchTotal + ")");
+                }
             } finally {
                 Thread.interrupted(); // clear interrupt flag
                 activeBatchThread = null;
@@ -670,6 +681,120 @@ public class SyncService {
         dailyChartCache.clear();
         chart15mCache.clear();
         chart1mCache.clear();
+    }
+
+    private final AtomicBoolean allStocksRunning = new AtomicBoolean(false);
+    private final AtomicBoolean allStocksStopRequested = new AtomicBoolean(false);
+    private volatile Thread activeAllStocksThread;
+    private volatile String allStocksMessage = "";
+    private volatile int allStocksCompleted = 0;
+    private volatile int allStocksTotal = 0;
+
+    public AllStocksFetchStatusDto getAllStocksFetchStatus() {
+        if (allStocksRunning.get()) {
+            return new AllStocksFetchStatusDto(
+                    true,
+                    allStocksMessage,
+                    allStocksCompleted,
+                    allStocksTotal,
+                    massiveClient.getNextSlotEpochMs()
+            );
+        }
+        LocalDate latestCompleted = getLatestSyncedTradeDate();
+        int totalCount = (int) tickerRepository.countByActiveTrue();
+        int doneCount = latestCompleted != null
+                ? (int) tickerRepository.countByActiveTrueAndLastHourlySyncDateGreaterThanEqual(latestCompleted)
+                : 0;
+        return new AllStocksFetchStatusDto(
+                false,
+                allStocksMessage,
+                doneCount,
+                totalCount,
+                massiveClient.getNextSlotEpochMs()
+        );
+    }
+
+    public void stopAllStocksFetch() {
+        allStocksStopRequested.set(true);
+        Thread t = activeAllStocksThread;
+        if (t != null) {
+            t.interrupt();
+        }
+    }
+
+    public boolean startAllStocksFetchAsync() {
+        if (!allStocksRunning.compareAndSet(false, true)) {
+            return false;
+        }
+        allStocksStopRequested.set(false);
+        LocalDate latestCompleted = getLatestSyncedTradeDate();
+        List<Ticker> allTickers = tickerRepository.findByActiveTrueOrderBySymbolAsc();
+        if (allTickers.isEmpty()) {
+            allStocksCompleted = 0;
+            allStocksTotal = 0;
+            allStocksMessage = "No US stocks synced yet";
+            allStocksRunning.set(false);
+            return false;
+        }
+
+        List<String> pending = new ArrayList<>();
+        for (Ticker t : allTickers) {
+            if (t.getLastHourlySyncDate() == null || t.getLastHourlySyncDate().isBefore(latestCompleted)) {
+                pending.add(t.getSymbol());
+            }
+        }
+
+        allStocksTotal = allTickers.size();
+        allStocksCompleted = allStocksTotal - pending.size();
+        if (pending.isEmpty()) {
+            allStocksMessage = "All US stocks already fetched";
+            allStocksRunning.set(false);
+            return true;
+        }
+
+        allStocksMessage = "Starting all US stocks fetch...";
+        addLog("INFO", "Started US Stocks Fetch (" + pending.size() + " pending, " + allStocksCompleted + "/" + allStocksTotal + " done)");
+        CompletableFuture.runAsync(() -> {
+            activeAllStocksThread = Thread.currentThread();
+            try {
+                for (String sym : pending) {
+                    if (allStocksStopRequested.get() || Thread.currentThread().isInterrupted()) {
+                        allStocksMessage = "All US stocks fetch stopped";
+                        addLog("WARN", "US Stocks Fetch stopped at " + allStocksCompleted + "/" + allStocksTotal);
+                        return;
+                    }
+                    allStocksMessage = String.format("Fetching %s (%d/%d)", sym, allStocksCompleted + 1, allStocksTotal);
+                    try {
+                        fetchHourlyForSymbolNow(sym);
+                        allStocksCompleted++;
+                        addLog("OK", "US Stocks: " + sym + " (" + allStocksCompleted + "/" + allStocksTotal + ") hourly synced");
+                    } catch (IllegalStateException interrupted) {
+                        if (allStocksStopRequested.get() || Thread.currentThread().isInterrupted()) {
+                            allStocksMessage = "All US stocks fetch stopped";
+                            addLog("WARN", "US Stocks Fetch stopped at " + allStocksCompleted + "/" + allStocksTotal);
+                            return;
+                        }
+                        log.warn("All US stocks fetch error for {}: {}", sym, interrupted.getMessage());
+                        addLog("ERROR", "US Stocks " + sym + " failed: " + interrupted.getMessage());
+                    } catch (Exception e) {
+                        log.warn("All US stocks fetch failed for {}: {}", sym, e.getMessage());
+                        addLog("ERROR", "US Stocks " + sym + " failed: " + e.getMessage());
+                    }
+                }
+                if (allStocksStopRequested.get()) {
+                    allStocksMessage = "All US stocks fetch stopped";
+                    addLog("WARN", "US Stocks Fetch stopped at " + allStocksCompleted + "/" + allStocksTotal);
+                } else {
+                    allStocksMessage = String.format("All US stocks complete (%d/%d)", allStocksCompleted, allStocksTotal);
+                    addLog("OK", "US Stocks Fetch complete (" + allStocksCompleted + "/" + allStocksTotal + ")");
+                }
+            } finally {
+                Thread.interrupted();
+                activeAllStocksThread = null;
+                allStocksRunning.set(false);
+            }
+        });
+        return true;
     }
 
     private static String cacheKey(String symbol, String tf) {

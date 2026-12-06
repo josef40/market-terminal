@@ -3,6 +3,7 @@ package josef.marketterminal.repository;
 import josef.marketterminal.model.Ticker;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 
@@ -12,4 +13,10 @@ public interface TickerRepository extends JpaRepository<Ticker, String> {
         Collection<String> exchanges,
         Collection<String> types
     );
+
+    List<Ticker> findByActiveTrueOrderBySymbolAsc();
+
+    long countByActiveTrue();
+
+    long countByActiveTrueAndLastHourlySyncDateGreaterThanEqual(LocalDate date);
 }

@@ -102,4 +102,22 @@ public final class ChartDtos {
         Map<String, List<String>> availability
     ) {
     }
+
+    public record StockListRow(
+        String symbol,
+        String name,
+        String exchange,
+        String type,
+        boolean inWatchlist
+    ) {
+    }
+
+    public record AllStocksFetchStatusDto(
+        boolean running,
+        String message,
+        int completed,
+        int total,
+        long nextCallAtEpochMs
+    ) {
+    }
 }
