@@ -8,12 +8,15 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 
 public interface DailyBarRepository extends JpaRepository<DailyBar, Long> {
 
     @Query("SELECT DISTINCT d.tradeDate FROM DailyBar d ORDER BY d.tradeDate DESC")
     List<LocalDate> findDistinctTradeDatesDesc();
+
+    List<DailyBar> findBySymbolInOrderByTradeDateAsc(Collection<String> symbols);
 
     @Query("SELECT MAX(d.tradeDate) FROM DailyBar d")
     LocalDate findMaxTradeDate();

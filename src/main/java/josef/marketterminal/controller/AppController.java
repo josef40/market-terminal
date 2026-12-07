@@ -116,6 +116,26 @@ public class AppController {
         return val instanceof Number n ? n.doubleValue() : null;
     }
 
+    @GetMapping("/indices-sectors/daily")
+    public Map<String, List<HourlyBarDto>> getIndicesSectorsDaily() {
+        List<String> symbols = List.of(
+            "SPY", "QQQ", "IWM",
+            "XLK", "XLC", "XLV", "XLY", "XLP", "XLF", "XLRE", "XLE", "XLB", "XLU", "XLI"
+        );
+        Map<String, List<HourlyBarDto>> result = new java.util.LinkedHashMap<>();
+        for (String sym : symbols) {
+            result.put(sym, new java.util.ArrayList<>());
+        }
+        for (josef.marketterminal.model.DailyBar bar : dailyBarRepository.findBySymbolInOrderByTradeDateAsc(symbols)) {
+            List<HourlyBarDto> list = result.get(bar.getSymbol());
+            if (list != null) {
+                long epochSec = bar.getTradeDate().atStartOfDay(java.time.ZoneOffset.UTC).toEpochSecond();
+                list.add(new HourlyBarDto(epochSec, bar.getOpen(), bar.getHigh(), bar.getLow(), bar.getClose(), bar.getVolume()));
+            }
+        }
+        return result;
+    }
+
     @GetMapping("/stocks")
     public List<StockListRow> getAllStocks() {
         java.util.Set<String> watchlist = new java.util.HashSet<>();

@@ -8,10 +8,10 @@
     <title>Market Terminal</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="icon" href="favicon.png" type="image/png">
-    <link rel="stylesheet" href="style.css?v=100">
+    <link rel="stylesheet" href="style.css?v=115">
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
         defer></script>
-    <script src="script.js?v=93" defer></script>
+    <script src="script.js?v=100" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -188,6 +188,44 @@
                         </div>
                     </div>
                 </div>
+                <div id="indices-sectors-view" class="indices-sectors-view hidden">
+                    <div class="is-scroll-wrap">
+                        <div class="is-top-bar">
+                            <div id="is-ref-box" class="is-ref-box">
+                                <button id="btn-is-ref-toggle" class="is-ref-header" type="button" title="Show / Hide ticker descriptions">
+                                    <span>Ticker Descriptions</span>
+                                    <svg class="is-ref-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                                        <polyline points="6 9 12 15 18 9" />
+                                    </svg>
+                                </button>
+                                <div class="is-ref-table-wrap">
+                                    <table class="is-ref-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Ticker</th>
+                                                <th>Title</th>
+                                                <th>Description</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="is-ref-tbody"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <select id="is-days-select" class="is-days-select" aria-label="Chart days">
+                                <option value="200">200 days</option>
+                                <option value="100">100 days</option>
+                            </select>
+                        </div>
+                        <div class="is-section">
+                            <div class="is-section-title">Market Indices</div>
+                            <div id="indices-grid" class="is-grid is-grid-indices"></div>
+                        </div>
+                        <div class="is-section">
+                            <div class="is-section-title">Sectors</div>
+                            <div id="sectors-grid" class="is-grid is-grid-sectors"></div>
+                        </div>
+                    </div>
+                </div>
             </div>
         </section>
 
@@ -207,8 +245,7 @@
                         <button class="module-option coming-soon" type="button" data-module="journal" disabled title="Coming soon"><span>Journal</span><span class="module-soon-sub">Coming soon</span></button>
                         <div class="module-group-label">Market</div>
                         <button class="module-option" type="button" data-module="sentiment" data-desc="Market &amp; ticker sentiment">Sentiment</button>
-                        <button class="module-option coming-soon" type="button" data-module="indices" disabled title="Coming soon"><span>Indices</span><span class="module-soon-sub">Coming soon</span></button>
-                        <button class="module-option coming-soon" type="button" data-module="sectors" disabled title="Coming soon"><span>Sectors</span><span class="module-soon-sub">Coming soon</span></button>
+                        <button class="module-option" type="button" data-module="indices-sectors" data-desc="Major market indices &amp; sector ETFs">Indices &amp; Sectors</button>
                         <button class="module-option coming-soon" type="button" data-module="holidays" disabled title="Coming soon"><span>Holidays</span><span class="module-soon-sub">Coming soon</span></button>
                         <div class="module-group-label">Company &amp; News</div>
                         <button class="module-option coming-soon" type="button" data-module="earnings" disabled title="Coming soon"><span>Earnings</span><span class="module-soon-sub">Coming soon</span></button>

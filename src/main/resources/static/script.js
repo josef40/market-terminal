@@ -168,6 +168,13 @@ const el = {
     sentimentChartContainer: document.getElementById('sentiment-chart-container'),
     sentimentTbody: document.getElementById('sentiment-tbody'),
     sentimentDaysCount: document.getElementById('sentiment-days-count'),
+    indicesSectorsView: document.getElementById('indices-sectors-view'),
+    isRefBox: document.getElementById('is-ref-box'),
+    btnIsRefToggle: document.getElementById('btn-is-ref-toggle'),
+    isRefTbody: document.getElementById('is-ref-tbody'),
+    isDaysSelect: document.getElementById('is-days-select'),
+    indicesGrid: document.getElementById('indices-grid'),
+    sectorsGrid: document.getElementById('sectors-grid'),
     calcStockPrice: document.getElementById('calc-stock-price'),
     calcAccountSize: document.getElementById('calc-account-size'),
     calcSharesBadge: document.getElementById('calc-shares-badge'),
@@ -3244,6 +3251,184 @@ function closeModuleMenu() {
     el.btnModuleSwitcher.setAttribute('aria-expanded', 'false');
 }
 
+const MARKET_INDICES = [
+    { symbol: 'SPY', name: 'S&P 500 ETF', description: 'Tracks the 500 largest US large-cap companies.' },
+    { symbol: 'QQQ', name: 'Nasdaq-100 ETF', description: 'Tracks the 100 largest non-financial Nasdaq companies.' },
+    { symbol: 'IWM', name: 'Russell 2000 ETF', description: 'Tracks 2,000 US small-cap companies.' },
+];
+
+const MARKET_SECTORS = [
+    { symbol: 'XLK', name: 'Information Technology', description: 'Software, hardware, semiconductors, and IT services.' },
+    { symbol: 'XLC', name: 'Communication Services', description: 'Telecom carriers, media, entertainment, and interactive media.' },
+    { symbol: 'XLV', name: 'Health Care', description: 'Pharmaceuticals, biotechnology, medical devices, and healthcare providers.' },
+    { symbol: 'XLY', name: 'Consumer Discretionary', description: 'Non-essential goods and services like autos, retail, travel, and leisure.' },
+    { symbol: 'XLP', name: 'Consumer Staples', description: 'Everyday essentials like food, beverages, and household items.' },
+    { symbol: 'XLF', name: 'Financials', description: 'Banks, insurance, asset managers, and financial services.' },
+    { symbol: 'XLRE', name: 'Real Estate', description: 'Property development, management, and REITs.' },
+    { symbol: 'XLE', name: 'Energy', description: 'Oil, gas, fuels, and energy equipment/services.' },
+    { symbol: 'XLB', name: 'Materials', description: 'Chemicals, metals, mining, construction materials, and packaging.' },
+    { symbol: 'XLU', name: 'Utilities', description: 'Electric, gas, and water providers.' },
+    { symbol: 'XLI', name: 'Industrials', description: 'Aerospace, defense, machinery, construction, and transportation.' },
+];
+
+const indicesSectorsChartMap = new Map();
+let indicesSectorsRawData = null;
+let indicesSectorsDays = Number(localStorage.getItem('cr_is_days')) === 100 ? 100 : 200;
+
+if (el.isDaysSelect) {
+    el.isDaysSelect.value = String(indicesSectorsDays);
+    el.isDaysSelect.addEventListener('change', () => {
+        indicesSectorsDays = Number(el.isDaysSelect.value) === 100 ? 100 : 200;
+        localStorage.setItem('cr_is_days', String(indicesSectorsDays));
+        renderIndicesSectorsData();
+    });
+}
+
+if (el.btnIsRefToggle && el.isRefBox) {
+    el.isRefBox.classList.add('collapsed');
+    el.btnIsRefToggle.addEventListener('click', () => {
+        el.isRefBox.classList.toggle('collapsed');
+    });
+}
+
+function ensureIndicesSectorsGridBuilt() {
+    if (!el.indicesGrid || !el.sectorsGrid || indicesSectorsChartMap.size > 0) return;
+
+    if (el.isRefTbody) {
+        const renderRows = (items) => items.map(item =>
+            `<tr>` +
+            `<td class="is-ref-sym">${item.symbol}</td>` +
+            `<td class="is-ref-title">${item.name}</td>` +
+            `<td>${item.description}</td>` +
+            `</tr>`
+        ).join('');
+        el.isRefTbody.innerHTML =
+            `<tr class="is-ref-group-row"><td colspan="3">Market Indices</td></tr>` +
+            renderRows(MARKET_INDICES) +
+            `<tr class="is-ref-group-row"><td colspan="3">Sectors</td></tr>` +
+            renderRows(MARKET_SECTORS);
+    }
+
+    const buildGroup = (items, container) => {
+        container.innerHTML = '';
+        for (const item of items) {
+            const card = document.createElement('div');
+            card.className = 'is-card';
+
+            const head = document.createElement('div');
+            head.className = 'is-card-head';
+            head.title = `Open ${item.symbol} in Charting`;
+            head.innerHTML =
+                `<span class="is-card-sym">${item.symbol}</span>` +
+                `<span class="is-card-name">${item.name}</span>`;
+            head.addEventListener('click', () => {
+                setActiveModule('charting');
+                openSymbolChart(item.symbol);
+            });
+
+            const chartEl = document.createElement('div');
+            chartEl.className = 'is-card-chart';
+
+            card.append(head, chartEl);
+            container.appendChild(card);
+
+            const miniChart = LightweightCharts.createChart(chartEl, {
+                layout: {
+                    background: { type: 'solid', color: '#0d1117' },
+                    textColor: '#8b949e',
+                    fontFamily: 'Inter, sans-serif',
+                    fontSize: 10,
+                    attributionLogo: false,
+                },
+                grid: {
+                    vertLines: { visible: false },
+                    horzLines: { visible: false },
+                },
+                rightPriceScale: {
+                    visible: false,
+                    borderVisible: false,
+                    scaleMargins: { top: 0.08, bottom: 0.08 },
+                },
+                leftPriceScale: { visible: false },
+                timeScale: {
+                    visible: false,
+                    borderVisible: false,
+                },
+                handleScroll: false,
+                handleScale: false,
+                crosshair: {
+                    mode: LightweightCharts.CrosshairMode.Normal,
+                    horzLine: { labelVisible: false, style: LightweightCharts.LineStyle.Solid },
+                    vertLine: { labelVisible: false, style: LightweightCharts.LineStyle.Solid },
+                },
+            });
+
+            const series = miniChart.addCandlestickSeries({
+                upColor: '#26a69a',
+                downColor: '#ef5350',
+                borderVisible: false,
+                wickUpColor: '#ffffff',
+                wickDownColor: '#ffffff',
+                priceLineVisible: false,
+                lastValueVisible: false,
+            });
+
+            const ro = new ResizeObserver(() => {
+                miniChart.applyOptions({
+                    width: chartEl.clientWidth,
+                    height: chartEl.clientHeight,
+                });
+            });
+            ro.observe(chartEl);
+
+            indicesSectorsChartMap.set(item.symbol, {
+                chart: miniChart,
+                series,
+                chartEl,
+            });
+        }
+    };
+
+    buildGroup(MARKET_INDICES, el.indicesGrid);
+    buildGroup(MARKET_SECTORS, el.sectorsGrid);
+}
+
+function renderIndicesSectorsData() {
+    if (!indicesSectorsRawData) return;
+    for (const [sym, entry] of indicesSectorsChartMap.entries()) {
+        const bars = (indicesSectorsRawData[sym] || []).slice(-indicesSectorsDays);
+        entry.series.setData(bars.map(b => ({
+            time: b.time,
+            open: b.open,
+            high: b.high,
+            low: b.low,
+            close: b.close,
+        })));
+        entry.chart.applyOptions({
+            width: entry.chartEl.clientWidth,
+            height: entry.chartEl.clientHeight,
+        });
+        if (bars.length > 0) {
+            entry.chart.timeScale().setVisibleLogicalRange({
+                from: bars.length - indicesSectorsDays,
+                to: bars.length - 1,
+            });
+        }
+    }
+}
+
+async function loadIndicesSectors() {
+    ensureIndicesSectorsGridBuilt();
+    try {
+        const res = await fetch('/api/indices-sectors/daily');
+        if (!res.ok) return;
+        indicesSectorsRawData = await res.json();
+        renderIndicesSectorsData();
+    } catch {
+        // ignore transient error
+    }
+}
+
 function setActiveModule(modKey) {
     if (!el.moduleMenu) return;
     const options = Array.from(el.moduleMenu.querySelectorAll('.module-option'));
@@ -3262,12 +3447,16 @@ function setActiveModule(modKey) {
 
     const isCharting = key === 'charting';
     const isSentiment = key === 'sentiment';
+    const isIndicesSectors = key === 'indices-sectors';
     document.body.classList.toggle('non-charting-mode', !isCharting);
     if (el.sidePanel) el.sidePanel.classList.toggle('non-charting-mode', !isCharting);
     if (el.modulePlaceholderPane) el.modulePlaceholderPane.classList.add('hidden');
     if (el.sentimentView) el.sentimentView.classList.toggle('hidden', !isSentiment);
+    if (el.indicesSectorsView) el.indicesSectorsView.classList.toggle('hidden', !isIndicesSectors);
     if (isSentiment) {
         loadSentimentBreadth();
+    } else if (isIndicesSectors) {
+        loadIndicesSectors();
     }
     closeModuleMenu();
 }
