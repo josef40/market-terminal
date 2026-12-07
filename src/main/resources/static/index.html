@@ -8,10 +8,10 @@
     <title>Market Terminal</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="icon" href="favicon.png" type="image/png">
-    <link rel="stylesheet" href="style.css?v=58">
+    <link rel="stylesheet" href="style.css?v=66">
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
         defer></script>
-    <script src="script.js?v=69" defer></script>
+    <script src="script.js?v=74" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -330,6 +330,37 @@
             <div class="panel-system-actions">
                 <button id="btn-clear-db" class="btn-secondary btn-xs" title="Delete all rows from the database">Clear Database</button>
                 <button id="btn-shutdown-server" class="btn-secondary btn-xs" title="Shut down the server">Shut Down Server</button>
+            </div>
+            <div id="size-calc-box" class="size-calc-box">
+                <div id="size-calc-body" class="size-calc-body">
+                    <div class="size-calc-row">
+                        <div class="size-calc-result">
+                            <span class="size-calc-field-lbl">Price</span>
+                            <span id="calc-stock-price" class="calc-price-box">—</span>
+                        </div>
+                        <label class="size-calc-field" for="calc-account-size">
+                            <span class="size-calc-field-lbl">Account</span>
+                            <span class="size-calc-input-wrap">
+                                <span class="size-calc-prefix">$</span>
+                                <input id="calc-account-size" class="size-calc-input" type="number" min="0" step="any"
+                                    placeholder="0" aria-label="Account size in dollars" />
+                            </span>
+                        </label>
+                        <div class="size-calc-result">
+                            <span class="size-calc-field-lbl">Shares</span>
+                            <span id="calc-shares-output" class="size-calc-output">—</span>
+                        </div>
+                    </div>
+                </div>
+                <button id="btn-size-calc-toggle" class="size-calc-header" type="button" title="Toggle position calculator">
+                    <span class="size-calc-title">
+                        <span>Position Calculator</span>
+                        <span id="calc-shares-badge" class="calc-shares-badge">—</span>
+                    </span>
+                    <svg class="size-calc-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                </button>
             </div>
         </aside>
     </div>

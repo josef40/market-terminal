@@ -1900,7 +1900,7 @@ button:disabled {
 }
 
 .panel-footer {
-    height: 28px;
+    height: 27px;
     padding: 0 12px;
     border-top: 1px solid var(--border);
     display: flex;
@@ -1911,16 +1911,201 @@ button:disabled {
     flex-shrink: 0;
 }
 
-.panel-system-actions {
+.size-calc-box {
+    border-top: 1px solid var(--border);
+    background: rgba(13, 17, 23, 0.28);
+    flex-shrink: 0;
+}
+
+.size-calc-header {
+    width: 100%;
+    height: 27px;
+    padding: 0 12px;
+    background: rgba(13, 17, 23, 0.45);
+    border: none;
+    border-top: 1px solid var(--border);
     display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--text-primary);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.12s ease;
+}
+
+.size-calc-box.collapsed .size-calc-header {
+    border-top-color: transparent;
+}
+
+.size-calc-header:hover {
+    background: var(--bg-hover);
+}
+
+.size-calc-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.calc-shares-badge {
+    color: #4ade80;
+    font-size: 10.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    background: rgba(38, 166, 154, 0.12);
+    border: 1px solid rgba(38, 166, 154, 0.28);
+    border-radius: 4px;
+    padding: 0 5px;
+    line-height: 16px;
+}
+
+.size-calc-chevron {
+    color: var(--text-muted);
+    transition: transform 0.15s ease;
+}
+
+.size-calc-box.collapsed .size-calc-chevron {
+    transform: rotate(180deg);
+}
+
+.size-calc-box.collapsed .size-calc-body {
+    display: none;
+}
+
+.size-calc-body {
+    padding: 8px 12px;
+}
+
+.size-calc-row {
+    display: grid;
+    grid-template-columns: 0.8fr 1.2fr 1fr;
     gap: 6px;
-    padding: 6px 12px;
+}
+
+.size-calc-field,
+.size-calc-result {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.size-calc-field-lbl {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+}
+
+.size-calc-input-wrap {
+    display: flex;
+    align-items: center;
+    background: var(--bg-app);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 0 7px;
+    height: 26px;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.size-calc-input-wrap:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(41, 98, 255, 0.18);
+}
+
+.size-calc-prefix {
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    margin-right: 4px;
+}
+
+.size-calc-input {
+    width: 100%;
+    min-width: 0;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
+.size-calc-input::-webkit-outer-spin-button,
+.size-calc-input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.calc-price-box {
+    height: 26px;
+    padding: 0 7px;
+    border-radius: 5px;
+    background: rgba(96, 165, 250, 0.08);
+    border: 1px solid rgba(96, 165, 250, 0.22);
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #60a5fa;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.size-calc-output {
+    height: 26px;
+    padding: 0 7px;
+    border-radius: 5px;
+    background: rgba(38, 166, 154, 0.1);
+    border: 1px solid rgba(38, 166, 154, 0.28);
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #4ade80;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.panel-system-actions {
+    height: 27px;
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    padding: 0;
     border-top: 1px solid var(--border);
     flex-shrink: 0;
 }
 
 .panel-system-actions button {
     flex: 1;
+    height: 100%;
+    padding: 0 8px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    transition: background 0.12s ease, color 0.12s ease;
+}
+
+.panel-system-actions button:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.panel-system-actions button + button {
+    border-left: 1px solid var(--border);
 }
 
 kbd {

@@ -141,6 +141,12 @@ const el = {
     footerActionHint: document.getElementById('footer-action-hint'),
     btnClearDb: document.getElementById('btn-clear-db'),
     btnShutdownServer: document.getElementById('btn-shutdown-server'),
+    sizeCalcBox: document.getElementById('size-calc-box'),
+    btnSizeCalcToggle: document.getElementById('btn-size-calc-toggle'),
+    calcStockPrice: document.getElementById('calc-stock-price'),
+    calcAccountSize: document.getElementById('calc-account-size'),
+    calcSharesBadge: document.getElementById('calc-shares-badge'),
+    calcSharesOutput: document.getElementById('calc-shares-output'),
 };
 
 // --- Single Persistent Lightweight Charts Instance (Pure Candles: no grid, no volume, no price/date axis, no dotted line) ---
@@ -409,6 +415,44 @@ if (el.btnVolAvgEye) {
 let volumeBarStats = [];
 let volumeBarIndexByTime = new Map();
 let activeChartMarketCap = null;
+let activeChartPrice = null;
+
+function updateSizeCalculator() {
+    if (el.calcStockPrice) {
+        el.calcStockPrice.textContent = activeChartPrice > 0 ? `$${activeChartPrice.toFixed(2)}` : '—';
+    }
+    if (!el.calcAccountSize) return;
+    const account = parseFloat(el.calcAccountSize.value);
+    const sharesNum = (Number.isFinite(account) && account > 0 && activeChartPrice > 0)
+        ? (account / activeChartPrice).toFixed(2)
+        : null;
+    if (el.calcSharesOutput) el.calcSharesOutput.textContent = sharesNum || '—';
+    if (el.calcSharesBadge) el.calcSharesBadge.textContent = sharesNum || '—';
+}
+
+if (el.calcAccountSize) {
+    const savedAcct = localStorage.getItem('cr_account_size');
+    el.calcAccountSize.value = savedAcct !== null ? savedAcct : '1000';
+    el.calcAccountSize.addEventListener('input', () => {
+        localStorage.setItem('cr_account_size', el.calcAccountSize.value);
+        updateSizeCalculator();
+    });
+    el.calcAccountSize.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === 'Escape') {
+            el.calcAccountSize.blur();
+        }
+    });
+}
+
+if (el.btnSizeCalcToggle && el.sizeCalcBox) {
+    const collapsed = localStorage.getItem('cr_calc_collapsed') === 'true';
+    el.sizeCalcBox.classList.toggle('collapsed', collapsed);
+    el.btnSizeCalcToggle.addEventListener('click', () => {
+        const next = !el.sizeCalcBox.classList.contains('collapsed');
+        el.sizeCalcBox.classList.toggle('collapsed', next);
+        localStorage.setItem('cr_calc_collapsed', String(next));
+    });
+}
 
 function formatCompactDollarVol(val) {
     if (!Number.isFinite(val) || val <= 0) return '$0';
@@ -3014,6 +3058,8 @@ function renderChart(row, data) {
     const bars = data?.bars || [];
     if (bars.length === 0) {
         hasChartData = false;
+        activeChartPrice = null;
+        updateSizeCalculator();
         chartTimeMeta = computeChartTimeMeta([]);
         ignoreRangeChange = true;
         candleSeries.setData([]);
@@ -3032,6 +3078,8 @@ function renderChart(row, data) {
     }
 
     hasChartData = true;
+    activeChartPrice = bars[bars.length - 1].close;
+    updateSizeCalculator();
     chartTimeMeta = computeChartTimeMeta(bars);
     candleSeries.setData(bars.map(b => ({
         time: b.time,
