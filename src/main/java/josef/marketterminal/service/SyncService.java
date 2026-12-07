@@ -275,6 +275,34 @@ public class SyncService {
         return true;
     }
 
+    public boolean startSentimentHistorySyncAsync() {
+        if (!running.compareAndSet(false, true)) {
+            return false;
+        }
+        stopRequested.set(false);
+        addLog("INFO", "Started Sentiment 400d History Sync");
+        CompletableFuture.runAsync(() -> {
+            activeSyncThread = Thread.currentThread();
+            try {
+                runSentimentHistorySyncInternal();
+            } catch (Exception e) {
+                if (stopRequested.get()) {
+                    phase = "STOPPED";
+                    message = "Stopped";
+                } else {
+                    log.error("Sentiment history sync failed", e);
+                    phase = "ERROR";
+                    message = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                    addLog("ERROR", "Sentiment history sync failed: " + message);
+                }
+            } finally {
+                activeSyncThread = null;
+                running.set(false);
+            }
+        });
+        return true;
+    }
+
     public boolean startDailySyncAsync() {
         if (!running.compareAndSet(false, true)) {
             return false;
@@ -1124,10 +1152,58 @@ public class SyncService {
             }
         }
 
-        dailyBarRepository.deleteOlderThan(todayEt.minusDays(60));
+        dailyBarRepository.deleteOlderThan(todayEt.minusDays(650));
         phase = "IDLE";
         message = "Daily sync complete";
         addLog("OK", "Sync Daily finished");
+    }
+
+    private void runSentimentHistorySyncInternal() {
+        if (!massiveClient.isConfigured()) {
+            throw new IllegalStateException("MASSIVE_API_KEY is missing in .env");
+        }
+        final int targetDays = 400;
+        phase = "SENTIMENT_HISTORY";
+        LocalDate todayEt = LocalDate.now(ET_ZONE);
+        int daysHave = dailyBarRepository.findDistinctTradeDatesDesc().size();
+        completed = daysHave;
+        total = targetDays;
+        message = String.format("%d/%d days fetched", daysHave, targetDays);
+
+        LocalDate cursor = todayEt.minusDays(1);
+        for (int i = 0; i < 650 && daysHave < targetDays; i++) {
+            if (stopRequested.get()) {
+                phase = "STOPPED";
+                message = "Stopped during 400d history sync";
+                return;
+            }
+            if (cursor.getDayOfWeek() != DayOfWeek.SATURDAY
+                    && cursor.getDayOfWeek() != DayOfWeek.SUNDAY
+                    && !dailyBarRepository.existsByTradeDate(cursor)
+                    && !isKnownHoliday(cursor)) {
+                try {
+                    GroupedDailyResponse resp = massiveClient.fetchGroupedDaily(cursor);
+                    if (resp != null && resp.results() != null && !resp.results().isEmpty()) {
+                        batchInsertDailyBars(cursor, resp.results());
+                        daysHave++;
+                        completed = daysHave;
+                        message = String.format("%d/%d days fetched", daysHave, targetDays);
+                        addLog("OK", cursor + ": saved " + resp.results().size() + " daily bars (" + daysHave + "/" + targetDays + ")");
+                    } else {
+                        markHoliday(cursor);
+                        addLog("INFO", cursor + ": no trading data (holiday), skipped");
+                    }
+                } catch (org.springframework.web.client.HttpClientErrorException.NotFound e) {
+                    markHoliday(cursor);
+                    addLog("INFO", cursor + ": market holiday, skipped");
+                }
+            }
+            cursor = cursor.minusDays(1);
+        }
+
+        phase = "IDLE";
+        message = "Sentiment 400d sync complete (" + daysHave + " days)";
+        addLog("OK", "Sentiment 400d History Sync finished (" + daysHave + " days)");
     }
 
     private void runHourlySyncInternal(double minDollarVol, double minAdrPct, String maFilter) {

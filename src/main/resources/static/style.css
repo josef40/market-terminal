@@ -893,10 +893,136 @@ button:disabled {
     min-height: 0;
 }
 
+.side-panel-topbar {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    flex-shrink: 0;
+}
+
 .module-switcher {
     position: relative;
-    flex-shrink: 0;
+    min-width: 0;
+    border-right: 1px solid rgba(59, 130, 246, 0.25);
     background: rgba(41, 98, 255, 0.1);
+}
+
+.fetching-dropdown {
+    position: relative;
+    min-width: 0;
+    background: rgba(41, 98, 255, 0.1);
+}
+
+.fetching-dropdown-btn {
+    position: relative;
+    width: 100%;
+    height: 36px;
+    padding: 0 26px 0 8px;
+    background: transparent;
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    color: #60a5fa;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.12s ease, color 0.12s ease;
+}
+
+.fetching-dropdown-btn .hdr-fetch-status {
+    font-size: 10.5px;
+    padding: 1px 6px;
+    letter-spacing: normal;
+}
+
+.fetching-dropdown-chevron {
+    position: absolute;
+    right: 12px;
+    color: #60a5fa;
+    width: 14px;
+    height: 14px;
+    transition: transform 0.15s ease;
+}
+
+.fetching-dropdown.open .fetching-dropdown-chevron {
+    transform: rotate(180deg);
+}
+
+.fetching-dropdown-btn:hover,
+.fetching-dropdown.open .fetching-dropdown-btn {
+    background: rgba(41, 98, 255, 0.18);
+    color: #93c5fd;
+}
+
+.fetching-dropdown-btn.auto-sync-on,
+.fetching-dropdown-btn.fetching-active,
+.fetching-dropdown.open .fetching-dropdown-btn.fetching-active,
+.fetching-dropdown-btn.fetching-active:hover {
+    color: #4ade80;
+    background: rgba(38, 166, 154, 0.16);
+}
+
+.fetching-dropdown-btn.fetching-active .fetching-dropdown-chevron {
+    color: #4ade80;
+}
+
+.fetching-dropdown-menu {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    width: 800px;
+    height: 500px;
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 48px);
+    overflow-y: auto;
+    z-index: 65;
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-right: none;
+    border-radius: 0 0 0 8px;
+    box-shadow: -8px 12px 28px rgba(0, 0, 0, 0.6);
+    padding: 12px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    align-content: start;
+}
+
+.fetching-col {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.fetching-cat-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #60a5fa;
+    padding: 0 2px 4px;
+    border-bottom: 1px solid var(--border);
+}
+
+.fetching-cat-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.fetching-cat-row .hdr-fetch-status {
+    text-transform: none;
+    letter-spacing: normal;
+}
+
+.tab-all-stocks-wide {
+    grid-column: 1 / -1;
 }
 
 .module-switcher-btn {
@@ -939,7 +1065,7 @@ button:disabled {
     position: absolute;
     top: 100%;
     left: 0;
-    right: 0;
+    width: 300px;
     z-index: 60;
     background: #131c31;
     border: none;
@@ -995,6 +1121,29 @@ button:disabled {
     color: #60a5fa;
 }
 
+.module-option.coming-soon {
+    opacity: 0.45;
+    color: var(--text-muted);
+    cursor: not-allowed;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    padding: 5px 10px;
+}
+
+.module-option.coming-soon:hover {
+    background: transparent;
+    color: var(--text-muted);
+}
+
+.module-soon-sub {
+    font-size: 9.5px;
+    font-weight: 500;
+    color: var(--text-muted);
+    line-height: 1.1;
+}
+
 .module-placeholder-pane {
     flex: 1;
     min-height: 0;
@@ -1029,15 +1178,195 @@ button:disabled {
     padding: 2px 8px;
 }
 
-.side-panel.non-charting-mode .panel-tabs,
-.side-panel.non-charting-mode .filters-box,
-.side-panel.non-charting-mode .watchlist-toolbar,
-.side-panel.non-charting-mode .all-stocks-info,
-.side-panel.non-charting-mode .ticker-list,
-.side-panel.non-charting-mode .sync-log-pane,
-.side-panel.non-charting-mode .fetching-pane,
-.side-panel.non-charting-mode .panel-footer {
+.side-panel.non-charting-mode {
+    position: fixed;
+    top: 0;
+    right: 0;
+    width: 300px;
+    z-index: 40;
+    background: transparent;
+    border-left-color: transparent;
+}
+
+.side-panel.non-charting-mode .module-switcher:not(.open),
+.side-panel.non-charting-mode .module-switcher:not(.open) .module-switcher-btn {
+    border-bottom-left-radius: 0px;
+}
+
+.side-panel.non-charting-mode> :not(#side-panel-topbar) {
     display: none !important;
+}
+
+body.non-charting-mode .chart-stage> :not(.sentiment-view),
+body.non-charting-mode .chart-stage::after {
+    display: none !important;
+}
+
+.sentiment-view {
+    position: absolute;
+    inset: 0;
+    z-index: 15;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 12px;
+    overflow: hidden;
+}
+
+.sentiment-card {
+    width: auto;
+    min-width: 520px;
+    max-width: 100%;
+    height: 100%;
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-top: none;
+    border-bottom: none;
+    border-radius: 0;
+    overflow: hidden;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.sentiment-card-title {
+    padding: 9px 16px;
+    font-size: 16px;
+    font-weight: 700;
+    text-align: center;
+    color: var(--text-primary);
+    background: rgba(13, 17, 23, 0.45);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.sentiment-card-subtitle {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+#sentiment-stocks-count {
+    color: #4ade80;
+    font-weight: 600;
+}
+
+.sentiment-chart-wrap {
+    position: relative;
+    width: 100%;
+    height: 220px;
+    flex-shrink: 0;
+    border-bottom: 1px solid var(--border);
+    background: #0d1117;
+}
+
+.sentiment-chart-container {
+    width: 100%;
+    height: 100%;
+}
+
+.sentiment-chart-legend {
+    position: absolute;
+    top: 6px;
+    left: 10px;
+    z-index: 5;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.sent-leg-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.sent-leg-dot {
+    width: 8px;
+    height: 2px;
+    border-radius: 1px;
+}
+
+.sent-leg-dot.ma10 { background: #ffffff; }
+.sent-leg-dot.ma20 { background: #facc15; }
+.sent-leg-dot.ma50 { background: #ef5350; }
+.sent-leg-dot.ma200 { background: #3b82f6; }
+
+.sentiment-table-wrap {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.sentiment-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    line-height: 1.35;
+    font-variant-numeric: tabular-nums;
+}
+
+.sentiment-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #131722;
+    color: var(--text-secondary);
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 7px 18px;
+    text-align: center;
+    border-bottom: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+}
+
+.sentiment-table thead th:first-child {
+    text-align: left;
+}
+
+.sentiment-table thead th:last-child,
+.sentiment-table tbody td:last-child {
+    border-right: none;
+}
+
+.sentiment-table tbody td {
+    padding: 5px 18px;
+    text-align: center;
+    font-weight: 600;
+    border-bottom: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    white-space: nowrap;
+}
+
+.sentiment-table tbody td.sent-date {
+    text-align: left;
+    color: var(--text-secondary);
+    font-weight: 500;
+    background: rgba(13, 17, 23, 0.25);
+}
+
+.sentiment-table tbody td.sent-bull {
+    background: rgba(38, 166, 154, 0.22);
+    color: #4ade80;
+}
+
+.sentiment-table tbody td.sent-bear {
+    background: rgba(239, 83, 80, 0.22);
+    color: #f87171;
+}
+
+.sentiment-table tbody td.sent-empty {
+    color: var(--text-muted);
 }
 
 .panel-tabs {
@@ -2251,7 +2580,7 @@ button:disabled {
     color: var(--text-primary);
 }
 
-.panel-system-actions button + button {
+.panel-system-actions button+button {
     border-left: 1px solid var(--border);
 }
 

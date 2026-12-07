@@ -67,4 +67,37 @@ public interface DailyBarRepository extends JpaRepository<DailyBar, Long> {
         @Param("exchanges") List<String> exchanges,
         @Param("types") List<String> types
     );
+
+    @Query(value = """
+        WITH recent_bars AS (
+            SELECT
+                b.symbol,
+                b.trade_date,
+                b.close,
+                AVG(b.close) OVER (PARTITION BY b.symbol ORDER BY b.trade_date ASC ROWS BETWEEN 9 PRECEDING AND CURRENT ROW) AS sma10,
+                AVG(b.close) OVER (PARTITION BY b.symbol ORDER BY b.trade_date ASC ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS sma20,
+                AVG(b.close) OVER (PARTITION BY b.symbol ORDER BY b.trade_date ASC ROWS BETWEEN 49 PRECEDING AND CURRENT ROW) AS sma50,
+                AVG(b.close) OVER (PARTITION BY b.symbol ORDER BY b.trade_date ASC ROWS BETWEEN 199 PRECEDING AND CURRENT ROW) AS sma200,
+                COUNT(*) OVER (PARTITION BY b.symbol ORDER BY b.trade_date ASC ROWS BETWEEN 199 PRECEDING AND CURRENT ROW) AS cnt
+            FROM daily_bar b
+            INNER JOIN ticker t ON t.symbol = b.symbol
+            WHERE t.active = true
+              AND t.primary_exchange IN (:exchanges)
+              AND t.type IN (:types)
+        )
+        SELECT
+            trade_date,
+            AVG(CASE WHEN cnt >= 10 THEN CASE WHEN close > sma10 THEN 1.0 ELSE 0.0 END END) AS pct10,
+            AVG(CASE WHEN cnt >= 20 THEN CASE WHEN close > sma20 THEN 1.0 ELSE 0.0 END END) AS pct20,
+            AVG(CASE WHEN cnt >= 50 THEN CASE WHEN close > sma50 THEN 1.0 ELSE 0.0 END END) AS pct50,
+            AVG(CASE WHEN cnt >= 200 THEN CASE WHEN close > sma200 THEN 1.0 ELSE 0.0 END END) AS pct200
+        FROM recent_bars
+        GROUP BY trade_date
+        ORDER BY trade_date DESC
+        LIMIT 200
+        """, nativeQuery = true)
+    List<Object[]> computeSentimentBreadth(
+        @Param("exchanges") List<String> exchanges,
+        @Param("types") List<String> types
+    );
 }

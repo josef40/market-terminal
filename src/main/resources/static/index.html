@@ -8,10 +8,10 @@
     <title>Market Terminal</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="icon" href="favicon.png" type="image/png">
-    <link rel="stylesheet" href="style.css?v=73">
+    <link rel="stylesheet" href="style.css?v=100">
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
         defer></script>
-    <script src="script.js?v=75" defer></script>
+    <script src="script.js?v=92" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -157,33 +157,195 @@
                         <polyline points="12 19 5 12 12 5" />
                     </svg>
                 </button>
+                <div id="sentiment-view" class="sentiment-view hidden">
+                    <div class="sentiment-card">
+                        <div class="sentiment-card-title">
+                            <div>Sentiment</div>
+                            <div class="sentiment-card-subtitle">Price relation between all US stocks (<span id="sentiment-stocks-count">—</span>) and their 10, 20, 50, 200 moving averages.</div>
+                        </div>
+                        <div class="sentiment-chart-wrap">
+                            <div id="sentiment-chart-container" class="sentiment-chart-container"></div>
+                            <div class="sentiment-chart-legend">
+                                <span class="sent-leg-item"><span class="sent-leg-dot ma10"></span>10</span>
+                                <span class="sent-leg-item"><span class="sent-leg-dot ma20"></span>20</span>
+                                <span class="sent-leg-item"><span class="sent-leg-dot ma50"></span>50</span>
+                                <span class="sent-leg-item"><span class="sent-leg-dot ma200"></span>200</span>
+                            </div>
+                        </div>
+                        <div class="sentiment-table-wrap">
+                            <table class="sentiment-table">
+                                <thead>
+                                    <tr>
+                                        <th>Date</th>
+                                        <th>10</th>
+                                        <th>20</th>
+                                        <th>50</th>
+                                        <th>200</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="sentiment-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
             </div>
         </section>
 
         <!-- Right: 50/50 Watchlist (Left) & Screener (Right) Side Panel -->
         <aside id="side-panel" class="side-panel">
-            <div id="module-switcher" class="module-switcher">
-                <button id="btn-module-switcher" class="module-switcher-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
-                    <span id="active-module-label">Charting</span>
-                    <svg class="module-switcher-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                        <polyline points="6 9 12 15 18 9" />
-                    </svg>
-                </button>
-                <div id="module-menu" class="module-menu hidden" role="listbox" aria-label="Switch module">
-                    <div class="module-group-label">Workspace</div>
-                    <button class="module-option active" type="button" data-module="charting" data-desc="Watchlist, Screener, Drawings &amp; Sync">Charting</button>
-                    <button class="module-option" type="button" data-module="journal" data-desc="Trade notes &amp; review">Journal</button>
-                    <div class="module-group-label">Market</div>
-                    <button class="module-option" type="button" data-module="sentiment" data-desc="Market &amp; ticker sentiment">Sentiment</button>
-                    <button class="module-option" type="button" data-module="indices" data-desc="Major market indices">Indices</button>
-                    <button class="module-option" type="button" data-module="sectors" data-desc="Sector performance &amp; rotation">Sectors</button>
-                    <button class="module-option" type="button" data-module="holidays" data-desc="Market holidays &amp; early closes">Holidays</button>
-                    <div class="module-group-label">Company &amp; News</div>
-                    <button class="module-option" type="button" data-module="earnings" data-desc="Date, result &amp; calendar">Earnings</button>
-                    <button class="module-option" type="button" data-module="insider" data-desc="Insider buys &amp; sells">Insider</button>
-                    <button class="module-option" type="button" data-module="financials" data-desc="Income, balance sheet &amp; cash flow">Financials</button>
-                    <button class="module-option" type="button" data-module="upcoming-dates" data-desc="Upcoming catalysts &amp; events">Upcoming dates</button>
-                    <button class="module-option" type="button" data-module="news" data-desc="Latest market &amp; ticker news">News</button>
+            <div id="side-panel-topbar" class="side-panel-topbar">
+                <div id="module-switcher" class="module-switcher">
+                    <button id="btn-module-switcher" class="module-switcher-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
+                        <span id="active-module-label">Charting</span>
+                        <svg class="module-switcher-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                    </button>
+                    <div id="module-menu" class="module-menu hidden" role="listbox" aria-label="Switch module">
+                        <div class="module-group-label">Workspace</div>
+                        <button class="module-option active" type="button" data-module="charting" data-desc="Watchlist, Screener, Drawings &amp; Sync">Charting</button>
+                        <button class="module-option coming-soon" type="button" data-module="journal" disabled title="Coming soon"><span>Journal</span><span class="module-soon-sub">Coming soon</span></button>
+                        <div class="module-group-label">Market</div>
+                        <button class="module-option" type="button" data-module="sentiment" data-desc="Market &amp; ticker sentiment">Sentiment</button>
+                        <button class="module-option coming-soon" type="button" data-module="indices" disabled title="Coming soon"><span>Indices</span><span class="module-soon-sub">Coming soon</span></button>
+                        <button class="module-option coming-soon" type="button" data-module="sectors" disabled title="Coming soon"><span>Sectors</span><span class="module-soon-sub">Coming soon</span></button>
+                        <button class="module-option coming-soon" type="button" data-module="holidays" disabled title="Coming soon"><span>Holidays</span><span class="module-soon-sub">Coming soon</span></button>
+                        <div class="module-group-label">Company &amp; News</div>
+                        <button class="module-option coming-soon" type="button" data-module="earnings" disabled title="Coming soon"><span>Earnings</span><span class="module-soon-sub">Coming soon</span></button>
+                        <button class="module-option coming-soon" type="button" data-module="insider" disabled title="Coming soon"><span>Insider</span><span class="module-soon-sub">Coming soon</span></button>
+                        <button class="module-option coming-soon" type="button" data-module="financials" disabled title="Coming soon"><span>Financials</span><span class="module-soon-sub">Coming soon</span></button>
+                        <button class="module-option coming-soon" type="button" data-module="upcoming-dates" disabled title="Coming soon"><span>Upcoming dates</span><span class="module-soon-sub">Coming soon</span></button>
+                        <button class="module-option coming-soon" type="button" data-module="news" disabled title="Coming soon"><span>News</span><span class="module-soon-sub">Coming soon</span></button>
+                    </div>
+                </div>
+                <div id="fetching-dropdown" class="fetching-dropdown">
+                    <button id="btn-fetching-dropdown" class="fetching-dropdown-btn" type="button" aria-expanded="false" title="Open Fetching Controls">
+                        <span id="tab-fetching-label">Fetching</span>
+                        <span id="fetching-call-timer" class="hdr-fetch-status ok">5/5 calls</span>
+                        <svg class="fetching-dropdown-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                    </button>
+                    <div id="fetching-dropdown-menu" class="fetching-dropdown-menu hidden">
+                        <div class="fetching-col">
+                            <div class="fetching-cat-label">Charting</div>
+                        <div class="fetching-section fetching-sync-box">
+                            <div class="fetching-section-header">
+                                <span>General Sync</span>
+                                <span class="fetching-section-hint">Auto Sync covers Date, Data, Sectors, Daily &amp; Hourly</span>
+                            </div>
+                            <div class="fetching-section-body">
+                                <div class="fetching-sync-top">
+                                    <label class="auto-sync-toggle" title="Automatically sync Date, Data, Screener Daily &amp; Hourly on startup">
+                                        <input type="checkbox" id="toggle-auto-sync" checked />
+                                        <span class="toggle-slider"></span>
+                                        <span class="toggle-label">Auto Sync</span>
+                                    </label>
+                                    <div class="fetching-sync-buttons">
+                                        <button id="btn-sync-check" class="btn-secondary hidden" title="Check Massive for latest trading date">Sync Date</button>
+                                        <button id="btn-sync-tickers" class="btn-secondary hidden" title="Fetch US stock list (exchange &amp; type)">Sync Data</button>
+                                        <button id="btn-sync-sectors" class="btn-secondary hidden" title="Fetch sector &amp; industry from Nasdaq">Sync Sectors</button>
+                                        <button id="btn-sync-stop" class="btn-danger hidden">Stop</button>
+                                    </div>
+                                </div>
+                                <div id="sync-status-text" class="sync-status-text">Idle</div>
+                            </div>
+                        </div>
+
+                        <div class="fetching-section fetching-sync-box">
+                            <div class="fetching-section-header">
+                                <span>Screener Sync</span>
+                                <span id="screener-sync-auto-badge" class="fetching-section-hint">Daily &amp; Hourly</span>
+                            </div>
+                            <div class="fetching-section-body">
+                                <div class="fetching-sync-top">
+                                    <span class="pane-count">Daily &amp; Hourly</span>
+                                    <div class="fetching-sync-buttons">
+                                        <button id="btn-sync-daily" class="btn-secondary hidden" title="Fetch daily bars for screener">Sync Daily</button>
+                                        <button id="btn-sync-hourly" class="btn-primary hidden" title="Fetch hourly bars for screened stocks">Sync Hourly</button>
+                                    </div>
+                                </div>
+                                <div id="screener-sync-status-text" class="sync-status-text"></div>
+                            </div>
+                        </div>
+
+                        <div class="fetching-section all-stocks-fetch-section">
+                            <div class="fetching-section-header">
+                                <span>US Stocks Fetch</span>
+                                <span class="fetching-section-hint">Hourly</span>
+                            </div>
+                            <div class="batch-fetch-toolbar">
+                                <span id="all-stocks-fetch-status" class="pane-count">US stocks: 0</span>
+                                <div class="batch-fetch-actions">
+                                    <button id="btn-all-stocks-fetch-run" class="btn-primary btn-xs" title="Fetch hourly bars for all US stocks" disabled>Fetch All</button>
+                                    <button id="btn-all-stocks-fetch-stop" class="btn-danger btn-xs hidden">Stop</button>
+                                </div>
+                            </div>
+                            <div class="batch-progress-box">
+                                <div class="batch-progress-meta">
+                                    <span id="all-stocks-call-timer" class="batch-call-timer">0/0 calls</span>
+                                    <span id="all-stocks-pct-text" class="batch-pct-text">0%</span>
+                                </div>
+                                <div class="batch-progress-track">
+                                    <div id="all-stocks-progress-fill" class="batch-progress-fill"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="fetching-section batch-fetch-section">
+                            <div class="fetching-section-header">
+                                <span>Batch Fetch</span>
+                                <span class="fetching-section-hint">D · 1h · 15m · 1m</span>
+                            </div>
+                            <div class="batch-fetch-toolbar">
+                                <span id="batch-fetch-status" class="pane-count">Batch queue: 0</span>
+                                <div class="batch-fetch-actions">
+                                    <button id="btn-batch-fetch-run" class="btn-primary btn-xs" title="Fetch D, 1h, 15m, 1m" disabled>Fetch All</button>
+                                    <button id="btn-batch-fetch-stop" class="btn-danger btn-xs hidden">Stop</button>
+                                    <button id="btn-batch-fetch-clear" class="btn-secondary btn-xs" disabled>Clear</button>
+                                </div>
+                            </div>
+                            <div class="batch-progress-box">
+                                <div class="batch-progress-meta">
+                                    <span id="batch-call-timer" class="batch-call-timer">0/0 calls</span>
+                                    <span id="batch-pct-text" class="batch-pct-text">0%</span>
+                                </div>
+                                <div class="batch-progress-track">
+                                    <div id="batch-progress-fill" class="batch-progress-fill"></div>
+                                </div>
+                            </div>
+                            <div id="batch-fetch-list" class="batch-fetch-list"></div>
+                        </div>
+                        </div>
+
+                        <div class="fetching-col">
+                            <div class="fetching-cat-label">Sentiment</div>
+                            <div class="fetching-section fetching-sync-box">
+                                <div class="fetching-section-header">
+                                    <span>400d Daily History</span>
+                                    <span class="fetching-section-hint">Manual only · 1 call/day</span>
+                                </div>
+                                <div class="fetching-section-body">
+                                    <div class="fetching-sync-top">
+                                        <span id="sentiment-progress-eta" class="pane-count">Ready</span>
+                                        <div class="fetching-sync-buttons">
+                                            <button id="btn-sync-sentiment" class="btn-primary btn-xs" title="Fetch up to 400 trading days of grouped daily bars for Sentiment">Sync 400d</button>
+                                            <button id="btn-sync-sentiment-stop" class="btn-danger btn-xs hidden">Stop</button>
+                                        </div>
+                                    </div>
+                                    <div class="batch-progress-box">
+                                        <div class="batch-progress-meta">
+                                            <span id="sentiment-sync-status-text" class="batch-call-timer">0 / 400 days</span>
+                                            <span id="sentiment-pct-text" class="batch-pct-text">0%</span>
+                                        </div>
+                                        <div class="batch-progress-track">
+                                            <div id="sentiment-progress-fill" class="batch-progress-fill"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
             <div class="panel-tabs">
@@ -199,10 +361,7 @@
                 <button id="tab-drawings" class="tab-btn" data-tab="drawings">
                     Drawing History <span id="drawings-count" class="count-pill">0</span>
                 </button>
-                <button id="tab-fetching" class="tab-btn tab-fetching" data-tab="fetching">
-                    <span id="tab-fetching-label">Fetching</span> <span id="batch-fetch-count" class="count-pill">0/0 · 0</span>
-                </button>
-                <button id="tab-all-stocks" class="tab-btn" data-tab="all-stocks">
+                <button id="tab-all-stocks" class="tab-btn tab-all-stocks-wide" data-tab="all-stocks">
                     US Stocks <span id="all-stocks-count" class="count-pill">0</span>
                 </button>
             </div>
@@ -255,96 +414,6 @@
                     <button id="btn-clear-all-drawings" class="btn-clear-blue btn-xs">Clear</button>
                 </div>
                 <div id="drawings-list-view" class="drawings-list-view"></div>
-            </div>
-
-            <div id="fetching-pane" class="fetching-pane hidden">
-                <div class="fetching-section fetching-sync-box">
-                    <div class="fetching-section-header">
-                        <span>General Sync</span>
-                        <span class="fetching-section-hint">Auto Sync covers Date, Data, Sectors, Daily &amp; Hourly</span>
-                    </div>
-                    <div class="fetching-section-body">
-                        <div class="fetching-sync-top">
-                            <label class="auto-sync-toggle" title="Automatically sync Date, Data, Screener Daily &amp; Hourly on startup">
-                                <input type="checkbox" id="toggle-auto-sync" checked />
-                                <span class="toggle-slider"></span>
-                                <span class="toggle-label">Auto Sync</span>
-                            </label>
-                            <div class="fetching-sync-buttons">
-                                <button id="btn-sync-check" class="btn-secondary hidden" title="Check Massive for latest trading date">Sync Date</button>
-                                <button id="btn-sync-tickers" class="btn-secondary hidden" title="Fetch US stock list (exchange &amp; type)">Sync Data</button>
-                                <button id="btn-sync-sectors" class="btn-secondary hidden" title="Fetch sector &amp; industry from Nasdaq">Sync Sectors</button>
-                                <button id="btn-sync-stop" class="btn-danger hidden">Stop</button>
-                            </div>
-                        </div>
-                        <div id="sync-status-text" class="sync-status-text">Idle</div>
-                    </div>
-                </div>
-
-                <div class="fetching-section fetching-sync-box">
-                    <div class="fetching-section-header">
-                        <span>Screener Sync</span>
-                        <span id="screener-sync-auto-badge" class="fetching-section-hint">Daily &amp; Hourly</span>
-                    </div>
-                    <div class="fetching-section-body">
-                        <div class="fetching-sync-top">
-                            <span class="pane-count">Daily &amp; Hourly</span>
-                            <div class="fetching-sync-buttons">
-                                <button id="btn-sync-daily" class="btn-secondary hidden" title="Fetch daily bars for screener">Sync Daily</button>
-                                <button id="btn-sync-hourly" class="btn-primary hidden" title="Fetch hourly bars for screened stocks">Sync Hourly</button>
-                            </div>
-                        </div>
-                        <div id="screener-sync-status-text" class="sync-status-text"></div>
-                    </div>
-                </div>
-
-                <div class="fetching-section all-stocks-fetch-section">
-                    <div class="fetching-section-header">
-                        <span>US Stocks Fetch</span>
-                        <span class="fetching-section-hint">Hourly</span>
-                    </div>
-                    <div class="batch-fetch-toolbar">
-                        <span id="all-stocks-fetch-status" class="pane-count">US stocks: 0</span>
-                        <div class="batch-fetch-actions">
-                            <button id="btn-all-stocks-fetch-run" class="btn-primary btn-xs" title="Fetch hourly bars for all US stocks" disabled>Fetch All</button>
-                            <button id="btn-all-stocks-fetch-stop" class="btn-danger btn-xs hidden">Stop</button>
-                        </div>
-                    </div>
-                    <div class="batch-progress-box">
-                        <div class="batch-progress-meta">
-                            <span id="all-stocks-call-timer" class="batch-call-timer">0/0 calls</span>
-                            <span id="all-stocks-pct-text" class="batch-pct-text">0%</span>
-                        </div>
-                        <div class="batch-progress-track">
-                            <div id="all-stocks-progress-fill" class="batch-progress-fill"></div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="fetching-section batch-fetch-section">
-                    <div class="fetching-section-header">
-                        <span>Batch Fetch</span>
-                        <span class="fetching-section-hint">D · 1h · 15m · 1m</span>
-                    </div>
-                    <div class="batch-fetch-toolbar">
-                        <span id="batch-fetch-status" class="pane-count">Batch queue: 0</span>
-                        <div class="batch-fetch-actions">
-                            <button id="btn-batch-fetch-run" class="btn-primary btn-xs" title="Fetch D, 1h, 15m, 1m" disabled>Fetch All</button>
-                            <button id="btn-batch-fetch-stop" class="btn-danger btn-xs hidden">Stop</button>
-                            <button id="btn-batch-fetch-clear" class="btn-secondary btn-xs" disabled>Clear</button>
-                        </div>
-                    </div>
-                    <div class="batch-progress-box">
-                        <div class="batch-progress-meta">
-                            <span id="batch-call-timer" class="batch-call-timer">0/0 calls</span>
-                            <span id="batch-pct-text" class="batch-pct-text">0%</span>
-                        </div>
-                        <div class="batch-progress-track">
-                            <div id="batch-progress-fill" class="batch-progress-fill"></div>
-                        </div>
-                    </div>
-                    <div id="batch-fetch-list" class="batch-fetch-list"></div>
-                </div>
             </div>
 
             <div id="module-placeholder-pane" class="module-placeholder-pane hidden">

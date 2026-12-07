@@ -98,6 +98,24 @@ public class AppController {
         return screenerService.screen(minDollarVol, minAdrPct, maFilter, exchanges, types);
     }
 
+    @GetMapping("/sentiment/breadth")
+    public List<josef.marketterminal.dto.ChartDtos.SentimentBreadthRow> getSentimentBreadth() {
+        return dailyBarRepository.computeSentimentBreadth(
+            ScreenerService.DEFAULT_EXCHANGES,
+            ScreenerService.DEFAULT_TYPES
+        ).stream().map(row -> new josef.marketterminal.dto.ChartDtos.SentimentBreadthRow(
+            row[0] instanceof java.sql.Date d ? d.toLocalDate() : (java.time.LocalDate) row[0],
+            toNullableDouble(row[1]),
+            toNullableDouble(row[2]),
+            toNullableDouble(row[3]),
+            toNullableDouble(row[4])
+        )).toList();
+    }
+
+    private static Double toNullableDouble(Object val) {
+        return val instanceof Number n ? n.doubleValue() : null;
+    }
+
     @GetMapping("/stocks")
     public List<StockListRow> getAllStocks() {
         java.util.Set<String> watchlist = new java.util.HashSet<>();
@@ -435,6 +453,12 @@ public class AppController {
     @PostMapping("/sync/daily")
     public ResponseEntity<Map<String, Object>> triggerDailySync() {
         boolean started = syncService.startDailySyncAsync();
+        return ResponseEntity.ok(Map.of("started", started));
+    }
+
+    @PostMapping("/sync/sentiment-history")
+    public ResponseEntity<Map<String, Object>> triggerSentimentHistorySync() {
+        boolean started = syncService.startSentimentHistorySyncAsync();
         return ResponseEntity.ok(Map.of("started", started));
     }
 

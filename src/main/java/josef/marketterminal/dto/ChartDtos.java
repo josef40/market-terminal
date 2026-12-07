@@ -123,4 +123,13 @@ public final class ChartDtos {
         long nextCallAtEpochMs
     ) {
     }
+
+    public record SentimentBreadthRow(
+        LocalDate date,
+        Double ma10,
+        Double ma20,
+        Double ma50,
+        Double ma200
+    ) {
+    }
 }

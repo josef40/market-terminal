@@ -58,6 +58,7 @@ const el = {
     hdrSymbol: document.getElementById('hdr-symbol'),
     hdrSymbolInput: document.getElementById('hdr-symbol-input'),
     hdrFetchStatus: document.getElementById('hdr-fetch-status'),
+    fetchingCallTimer: document.getElementById('fetching-call-timer'),
     hdrDataHint: document.querySelector('.hdr-data-hint'),
     btnTfDaily: document.getElementById('btn-tf-daily'),
     btnTfHourly: document.getElementById('btn-tf-hourly'),
@@ -80,6 +81,8 @@ const el = {
     logsCount: document.getElementById('logs-count'),
     drawingsCount: document.getElementById('drawings-count'),
     batchFetchCount: document.getElementById('batch-fetch-count'),
+    batchFetchProgress: document.getElementById('batch-fetch-progress'),
+    batchFetchQueued: document.getElementById('batch-fetch-queued'),
     fetchingPane: document.getElementById('fetching-pane'),
     allStocksFetchStatus: document.getElementById('all-stocks-fetch-status'),
     allStocksCallTimer: document.getElementById('all-stocks-call-timer'),
@@ -151,6 +154,20 @@ const el = {
     modulePlaceholderPane: document.getElementById('module-placeholder-pane'),
     modulePlaceholderTitle: document.getElementById('module-placeholder-title'),
     modulePlaceholderDesc: document.getElementById('module-placeholder-desc'),
+    fetchingDropdown: document.getElementById('fetching-dropdown'),
+    btnFetchingDropdown: document.getElementById('btn-fetching-dropdown'),
+    fetchingDropdownMenu: document.getElementById('fetching-dropdown-menu'),
+    btnSyncSentiment: document.getElementById('btn-sync-sentiment'),
+    btnSyncSentimentStop: document.getElementById('btn-sync-sentiment-stop'),
+    sentimentSyncStatusText: document.getElementById('sentiment-sync-status-text'),
+    sentimentProgressEta: document.getElementById('sentiment-progress-eta'),
+    sentimentPctText: document.getElementById('sentiment-pct-text'),
+    sentimentProgressFill: document.getElementById('sentiment-progress-fill'),
+    sentimentView: document.getElementById('sentiment-view'),
+    sentimentStocksCount: document.getElementById('sentiment-stocks-count'),
+    sentimentChartContainer: document.getElementById('sentiment-chart-container'),
+    sentimentTbody: document.getElementById('sentiment-tbody'),
+    sentimentDaysCount: document.getElementById('sentiment-days-count'),
     calcStockPrice: document.getElementById('calc-stock-price'),
     calcAccountSize: document.getElementById('calc-account-size'),
     calcSharesBadge: document.getElementById('calc-shares-badge'),
@@ -2689,10 +2706,9 @@ let fetchWaitTimer = null;
 let hasHeaderFetchOverride = false;
 
 function renderHeaderCallTimer() {
-    if (hasHeaderFetchOverride || !el.hdrFetchStatus) return;
     const s = lastSyncStatus;
     if (!s) {
-        el.hdrFetchStatus.classList.add('hidden');
+        if (!hasHeaderFetchOverride && el.hdrFetchStatus) el.hdrFetchStatus.classList.add('hidden');
         return;
     }
     const max = s.maxCallsPerMinute || 5;
@@ -2702,10 +2718,18 @@ function renderHeaderCallTimer() {
         ? Math.ceil((s.nextSlotFreeEpochMs - Date.now()) / 1000)
         : 0;
     const isCoolingDown = left < max && refreshSec > 0;
-    el.hdrFetchStatus.textContent = isCoolingDown
+    const statusText = isCoolingDown
         ? `${left}/${max} · ${refreshSec}s`
         : `${max}/${max} calls`;
-    el.hdrFetchStatus.className = `hdr-fetch-status${isCoolingDown ? ' fetching' : ' ok'}`;
+    const statusClass = `hdr-fetch-status${isCoolingDown ? ' fetching' : ' ok'}`;
+    if (!hasHeaderFetchOverride && el.hdrFetchStatus) {
+        el.hdrFetchStatus.textContent = statusText;
+        el.hdrFetchStatus.className = statusClass;
+    }
+    if (el.fetchingCallTimer) {
+        el.fetchingCallTimer.textContent = statusText;
+        el.fetchingCallTimer.className = statusClass;
+    }
     if (el.hdrDataHint) el.hdrDataHint.classList.toggle('active', isCoolingDown);
 }
 
@@ -3223,7 +3247,9 @@ function closeModuleMenu() {
 function setActiveModule(modKey) {
     if (!el.moduleMenu) return;
     const options = Array.from(el.moduleMenu.querySelectorAll('.module-option'));
-    const chosen = options.find(opt => opt.dataset.module === modKey) || options[0];
+    const chosen = options.find(opt => opt.dataset.module === modKey && !opt.disabled)
+        || options.find(opt => !opt.disabled)
+        || options[0];
     if (!chosen) return;
 
     const key = chosen.dataset.module;
@@ -3235,13 +3261,184 @@ function setActiveModule(modKey) {
     options.forEach(opt => opt.classList.toggle('active', opt === chosen));
 
     const isCharting = key === 'charting';
+    const isSentiment = key === 'sentiment';
+    document.body.classList.toggle('non-charting-mode', !isCharting);
     if (el.sidePanel) el.sidePanel.classList.toggle('non-charting-mode', !isCharting);
-    if (el.modulePlaceholderPane) el.modulePlaceholderPane.classList.toggle('hidden', isCharting);
-    if (!isCharting) {
-        if (el.modulePlaceholderTitle) el.modulePlaceholderTitle.textContent = label;
-        if (el.modulePlaceholderDesc) el.modulePlaceholderDesc.textContent = desc;
+    if (el.modulePlaceholderPane) el.modulePlaceholderPane.classList.add('hidden');
+    if (el.sentimentView) el.sentimentView.classList.toggle('hidden', !isSentiment);
+    if (isSentiment) {
+        loadSentimentBreadth();
     }
     closeModuleMenu();
+}
+
+function closeFetchingDropdown() {
+    if (!el.fetchingDropdown || !el.fetchingDropdownMenu || !el.btnFetchingDropdown) return;
+    el.fetchingDropdownMenu.classList.add('hidden');
+    el.fetchingDropdown.classList.remove('open');
+    el.btnFetchingDropdown.setAttribute('aria-expanded', 'false');
+}
+
+function openFetchingDropdown() {
+    if (!el.fetchingDropdown || !el.fetchingDropdownMenu || !el.btnFetchingDropdown) return;
+    closeModuleMenu();
+    el.fetchingDropdownMenu.classList.remove('hidden');
+    el.fetchingDropdown.classList.add('open');
+    el.btnFetchingDropdown.setAttribute('aria-expanded', 'true');
+}
+
+if (el.btnFetchingDropdown && el.fetchingDropdownMenu) {
+    el.btnFetchingDropdown.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (el.fetchingDropdownMenu.classList.contains('hidden')) {
+            openFetchingDropdown();
+        } else {
+            closeFetchingDropdown();
+        }
+    });
+    document.addEventListener('click', (e) => {
+        if (el.fetchingDropdown && !el.fetchingDropdown.contains(e.target)) {
+            closeFetchingDropdown();
+        }
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeFetchingDropdown();
+    });
+}
+
+let sentimentChart = null;
+let sentimentSeries = null;
+
+function ensureSentimentChart() {
+    if (sentimentChart || !el.sentimentChartContainer) return;
+    sentimentChart = LightweightCharts.createChart(el.sentimentChartContainer, {
+        layout: {
+            background: { type: 'solid', color: '#0d1117' },
+            textColor: '#8b949e',
+            fontFamily: 'Inter, sans-serif',
+            fontSize: 11,
+            attributionLogo: false,
+        },
+        grid: {
+            vertLines: { visible: false },
+            horzLines: { visible: true, color: 'rgba(139, 148, 158, 0.22)' },
+        },
+        rightPriceScale: {
+            visible: true,
+            borderVisible: false,
+            scaleMargins: { top: 0.06, bottom: 0.06 },
+        },
+        leftPriceScale: { visible: false },
+        timeScale: {
+            visible: false,
+            borderVisible: false,
+            timeVisible: false,
+        },
+        crosshair: {
+            mode: LightweightCharts.CrosshairMode.Normal,
+            horzLine: { visible: false, labelVisible: false },
+            vertLine: { labelVisible: false },
+        },
+    });
+
+    const makeSeries = (color, fixedRange = false) => sentimentChart.addLineSeries({
+        color,
+        lineWidth: 1,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: true,
+        priceFormat: {
+            type: 'price',
+            precision: 1,
+            minMove: 0.1,
+        },
+        ...(fixedRange ? {
+            autoscaleInfoProvider: () => ({
+                priceRange: { minValue: 0, maxValue: 1 },
+            }),
+        } : {}),
+    });
+
+    sentimentSeries = {
+        ma10: makeSeries('#ffffff', true),
+        ma20: makeSeries('#facc15'),
+        ma50: makeSeries('#ef5350'),
+        ma200: makeSeries('#3b82f6'),
+    };
+
+    sentimentSeries.ma10.createPriceLine({
+        price: 0.5,
+        color: 'rgba(139, 148, 158, 0.65)',
+        lineWidth: 1,
+        lineStyle: LightweightCharts.LineStyle.Dashed,
+        axisLabelVisible: false,
+    });
+
+    const ro = new ResizeObserver(() => {
+        if (!sentimentChart || !el.sentimentChartContainer) return;
+        sentimentChart.applyOptions({
+            width: el.sentimentChartContainer.clientWidth,
+            height: el.sentimentChartContainer.clientHeight,
+        });
+    });
+    ro.observe(el.sentimentChartContainer);
+}
+
+function updateSentimentChart(rows) {
+    ensureSentimentChart();
+    if (!sentimentChart || !sentimentSeries) return;
+    const asc = [...rows].reverse();
+    const buildPoints = (key) => asc
+        .filter(r => r[key] != null && Number.isFinite(r[key]))
+        .map(r => ({
+            time: Math.floor(Date.parse(`${r.date}T00:00:00Z`) / 1000),
+            value: r[key],
+        }));
+
+    sentimentSeries.ma10.setData(buildPoints('ma10'));
+    sentimentSeries.ma20.setData(buildPoints('ma20'));
+    sentimentSeries.ma50.setData(buildPoints('ma50'));
+    sentimentSeries.ma200.setData(buildPoints('ma200'));
+    sentimentChart.applyOptions({
+        width: el.sentimentChartContainer.clientWidth,
+        height: el.sentimentChartContainer.clientHeight,
+    });
+    sentimentChart.timeScale().fitContent();
+}
+
+async function loadSentimentBreadth() {
+    if (!el.sentimentTbody) return;
+    try {
+        const res = await fetch('/api/sentiment/breadth');
+        if (!res.ok) return;
+        const rows = await res.json();
+        if (el.sentimentDaysCount) {
+            el.sentimentDaysCount.textContent = `${rows.length} day${rows.length === 1 ? '' : 's'}`;
+        }
+        updateSentimentChart(rows);
+        if (rows.length === 0) {
+            el.sentimentTbody.innerHTML = '<tr><td colspan="5" class="sent-empty">No daily data yet — open Fetching → Sentiment → Sync 400d</td></tr>';
+            return;
+        }
+        const renderCell = (val) => {
+            if (val == null || !Number.isFinite(val)) {
+                return '<td class="sent-empty">—</td>';
+            }
+            const cls = val >= 0.5 ? 'sent-bull' : 'sent-bear';
+            return `<td class="${cls}">${val.toFixed(2)}</td>`;
+        };
+        el.sentimentTbody.innerHTML = rows.map(r =>
+            `<tr>` +
+            `<td class="sent-date">${r.date}</td>` +
+            renderCell(r.ma10) +
+            renderCell(r.ma20) +
+            renderCell(r.ma50) +
+            renderCell(r.ma200) +
+            `</tr>`
+        ).join('');
+    } catch {
+        // ignore transient error
+    }
 }
 
 if (el.btnModuleSwitcher && el.moduleMenu) {
@@ -3251,6 +3448,7 @@ if (el.btnModuleSwitcher && el.moduleMenu) {
         if (isOpen) {
             closeModuleMenu();
         } else {
+            closeFetchingDropdown();
             el.moduleMenu.classList.remove('hidden');
             el.moduleSwitcher.classList.add('open');
             el.btnModuleSwitcher.setAttribute('aria-expanded', 'true');
@@ -3385,8 +3583,8 @@ el.tabScreener.addEventListener('click', () => switchTab('screener'));
 if (el.tabAllStocks) el.tabAllStocks.addEventListener('click', () => switchTab('all-stocks'));
 el.tabLogs.addEventListener('click', () => switchTab('logs'));
 if (el.tabDrawings) el.tabDrawings.addEventListener('click', () => switchTab('drawings'));
-if (el.tabFetching) el.tabFetching.addEventListener('click', () => switchTab('fetching'));
-if (el.btnGoFetchingTab) el.btnGoFetchingTab.addEventListener('click', () => switchTab('fetching'));
+if (el.tabFetching) el.tabFetching.addEventListener('click', () => openFetchingDropdown());
+if (el.btnGoFetchingTab) el.btnGoFetchingTab.addEventListener('click', () => openFetchingDropdown());
 
 async function unmarkAllWatchlist() {
     if (state.watchlistRows.length === 0) return;
@@ -3544,6 +3742,7 @@ document.addEventListener('keydown', (e) => {
 
 // --- Sync Status Polling & Live Countdown ---
 let lastSyncStatus = null;
+let lastSentimentDaysFetched = -1;
 let wasSyncRunning = false;
 
 function formatDuration(totalSec) {
@@ -3564,7 +3763,7 @@ function renderSyncStatusText() {
     el.syncStatusText.classList.remove('running', 'partial', 'complete', 'error', 'warn');
 
     let statusNote = '';
-    if (s.running) {
+    if (s.running && s.phase !== 'SENTIMENT_HISTORY') {
         const nextWaitSec = (s.nextCallAtEpochMs && s.nextCallAtEpochMs > Date.now())
             ? Math.max(1, Math.ceil((s.nextCallAtEpochMs - Date.now()) / 1000))
             : 0;
@@ -3605,11 +3804,11 @@ function renderSyncStatusText() {
         ? `${s.universePagesFetched || 1}/${s.universePagesFetched || 1}`
         : `${s.universePagesFetched || 0}/?`;
     const sectorsText = `${s.sectorsCount ?? 0}/${s.universeCount ?? 0}`;
-    const dailyText = `${s.dailyDaysFetched}/${s.dailyDaysTarget}`;
+    const dailyText = `${Math.min(s.dailyDaysFetched, s.dailyDaysTarget)}/${s.dailyDaysTarget}`;
     const hourlyText = `${s.hourlyTickersFetched}/${s.hourlyTickersTotal}`;
 
     let statusValHtml;
-    if (s.running && statusNote) {
+    if (s.running && s.phase !== 'SENTIMENT_HISTORY' && statusNote) {
         statusValHtml = statusNote.replace('<span class="sep">·</span>', '');
     } else if (s.phase === 'ERROR' || s.phase === 'NO_NEW_DATA') {
         statusValHtml = statusNote.replace('<span class="sep">·</span>', '');
@@ -3737,6 +3936,38 @@ async function pollSyncStatus() {
             el.screenerSyncAutoBadge.classList.toggle('auto-on', autoOn);
         }
         if (el.tabFetching) el.tabFetching.classList.toggle('auto-sync-on', autoOn && !allDone);
+        updateFetchingTabHighlight();
+        const isSentimentRunning = s.running && s.phase === 'SENTIMENT_HISTORY';
+        const daysHave = s.dailyDaysFetched ?? 0;
+        const sentPct = Math.min(100, Math.round((daysHave / 400) * 100));
+        if (el.sentimentSyncStatusText) {
+            el.sentimentSyncStatusText.textContent = isSentimentRunning
+                ? `${s.message || `${daysHave} / 400 days`}`
+                : `${daysHave} / 400 days`;
+        }
+        if (el.sentimentPctText) el.sentimentPctText.textContent = `${sentPct}%`;
+        if (el.sentimentStocksCount && s.universeCount > 0) {
+            el.sentimentStocksCount.textContent = String(s.universeCount);
+        }
+        if (el.sentimentProgressFill) el.sentimentProgressFill.style.width = `${sentPct}%`;
+        if (el.sentimentProgressEta) {
+            const remDays = Math.max(0, 400 - daysHave);
+            if (remDays === 0) {
+                el.sentimentProgressEta.textContent = 'Complete';
+            } else {
+                const etaSec = remDays * 12;
+                const hrs = Math.floor(etaSec / 3600);
+                const mins = Math.ceil((etaSec % 3600) / 60);
+                const etaStr = hrs > 0 ? `~${hrs}h ${mins}m left` : (etaSec >= 60 ? `~${Math.ceil(etaSec / 60)}m left` : `~${etaSec}s left`);
+                el.sentimentProgressEta.textContent = isSentimentRunning ? etaStr : `Est. ${etaStr}`;
+            }
+        }
+        if (el.btnSyncSentiment) {
+            el.btnSyncSentiment.disabled = s.running || daysHave >= 400;
+        }
+        if (el.btnSyncSentimentStop) {
+            el.btnSyncSentimentStop.classList.toggle('hidden', !isSentimentRunning);
+        }
         el.btnSyncStop.classList.toggle('hidden', autoOn || !s.running);
         const isWaitingData = s.running && s.phase === 'WAITING_DATA';
         if (el.btnSyncCheck) {
@@ -3761,6 +3992,14 @@ async function pollSyncStatus() {
             state.chartCache.clear();
             await Promise.all([loadWatchlist(true), loadScreener(true), loadAllStocks(true)]);
             pollAllStocksFetchStatus();
+            if (localStorage.getItem('cr_active_module') === 'sentiment') {
+                loadSentimentBreadth();
+            }
+        } else if (isSentimentRunning && (s.dailyDaysFetched ?? 0) !== lastSentimentDaysFetched) {
+            lastSentimentDaysFetched = s.dailyDaysFetched ?? 0;
+            if (localStorage.getItem('cr_active_module') === 'sentiment') {
+                loadSentimentBreadth();
+            }
         } else if (hourlyProgressed && state.activeTab !== 'logs' && state.selectedIndex >= 0 && state.activeSymbol) {
             const activeJustFetched = !state.chartCache.has(state.activeSymbol)
                 || (s.message && s.message.includes(`(${state.activeSymbol})`));
@@ -3816,6 +4055,20 @@ el.btnSyncStop.addEventListener('click', async () => {
     await fetch('/api/sync/stop', { method: 'POST' });
     pollSyncStatus();
 });
+
+if (el.btnSyncSentiment) {
+    el.btnSyncSentiment.addEventListener('click', async () => {
+        await fetch('/api/sync/sentiment-history', { method: 'POST' });
+        pollSyncStatus();
+    });
+}
+
+if (el.btnSyncSentimentStop) {
+    el.btnSyncSentimentStop.addEventListener('click', async () => {
+        await fetch('/api/sync/stop', { method: 'POST' });
+        pollSyncStatus();
+    });
+}
 
 el.toggleAutoSync.addEventListener('change', async () => {
     await fetch('/api/sync/auto', {
@@ -4130,7 +4383,12 @@ function renderFetchingTabCount() {
     if (!el.batchFetchCount) return;
     const fetched = lastSyncStatus?.hourlyTickersFetched ?? 0;
     const total = lastSyncStatus?.hourlyTickersTotal ?? 0;
-    el.batchFetchCount.textContent = `${fetched}/${total} · ${state.batchFetchQueue.length}`;
+    if (el.batchFetchProgress && el.batchFetchQueued) {
+        el.batchFetchProgress.textContent = `${fetched}/${total}`;
+        el.batchFetchQueued.textContent = String(state.batchFetchQueue.length);
+    } else {
+        el.batchFetchCount.textContent = `${fetched}/${total} (${state.batchFetchQueue.length})`;
+    }
 }
 
 function renderBatchStatusText() {
@@ -4167,6 +4425,12 @@ function renderBatchStatusText() {
     }
 }
 
+function updateFetchingTabHighlight() {
+    if (!el.btnFetchingDropdown) return;
+    const isActive = Boolean(lastSyncStatus?.running || state.batchFetchRunning || state.allStocksFetchRunning);
+    el.btnFetchingDropdown.classList.toggle('fetching-active', isActive);
+}
+
 async function pollBatchFetchStatus() {
     try {
         const res = await fetch('/api/batch-fetch/status');
@@ -4185,6 +4449,7 @@ async function pollBatchFetchStatus() {
         renderBatchStatusText();
         renderBatchFetchQueue();
         updateTimeframeFetchedIndicators();
+        updateFetchingTabHighlight();
 
         if (state.batchFetchRunning) {
             pollSyncStatus();
@@ -4291,6 +4556,7 @@ async function pollAllStocksFetchStatus() {
         state.allStocksFetchRunning = Boolean(s.running);
 
         renderAllStocksFetchStatus();
+        updateFetchingTabHighlight();
 
         if (state.allStocksFetchRunning) {
             pollSyncStatus();
