@@ -23,6 +23,8 @@ public interface DailyBarRepository extends JpaRepository<DailyBar, Long> {
 
     boolean existsByTradeDate(LocalDate tradeDate);
 
+    boolean existsBySymbol(String symbol);
+
     @Modifying
     @Transactional
     @Query("DELETE FROM DailyBar d WHERE d.tradeDate < :cutoff")

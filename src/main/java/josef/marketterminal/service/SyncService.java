@@ -967,8 +967,15 @@ public class SyncService {
         return new ArrayList<>(out);
     }
 
+    private boolean isKnownSymbol(String symbol) {
+        if (tickerRepository.count() == 0) {
+            return true;
+        }
+        return tickerRepository.existsById(symbol) || dailyBarRepository.existsBySymbol(symbol);
+    }
+
     public DailyFetchResult fetchIntradayChartForSymbolNow(String symbol, int minutes) {
-        if (tickerRepository.count() > 0 && !tickerRepository.existsById(symbol)) {
+        if (!isKnownSymbol(symbol)) {
             return new DailyFetchResult("UNKNOWN", List.of());
         }
         LocalDate latestCompleted = getLatestSyncedTradeDate();
@@ -1007,7 +1014,7 @@ public class SyncService {
     }
 
     public DailyFetchResult fetchDailyChartForSymbolNow(String symbol) {
-        if (tickerRepository.count() > 0 && !tickerRepository.existsById(symbol)) {
+        if (!isKnownSymbol(symbol)) {
             return new DailyFetchResult("UNKNOWN", List.of());
         }
         LocalDate latestCompleted = getLatestSyncedTradeDate();
@@ -1033,7 +1040,7 @@ public class SyncService {
     }
 
     public String fetchHourlyForSymbolNow(String symbol) {
-        if (tickerRepository.count() > 0 && !tickerRepository.existsById(symbol)) {
+        if (!isKnownSymbol(symbol)) {
             return "UNKNOWN";
         }
         if (!massiveClient.isConfigured()) {
