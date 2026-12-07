@@ -8,10 +8,10 @@
     <title>Market Terminal</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="icon" href="favicon.png" type="image/png">
-    <link rel="stylesheet" href="style.css?v=119">
+    <link rel="stylesheet" href="style.css?v=136">
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
         defer></script>
-    <script src="script.js?v=101" defer></script>
+    <script src="script.js?v=110" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -226,6 +226,26 @@
                         </div>
                     </div>
                 </div>
+                <div id="holidays-view" class="holidays-view hidden">
+                    <div class="hol-scroll-wrap">
+                        <div class="hol-top">
+                            <div class="hol-title">Holidays</div>
+                            <div class="hol-year-bar">
+                                <button id="btn-hol-prev-year" class="hol-year-btn" type="button" title="Previous year">&lsaquo;</button>
+                                <span id="hol-year-label" class="hol-year-label">2026</span>
+                                <button id="btn-hol-next-year" class="hol-year-btn" type="button" title="Next year">&rsaquo;</button>
+                            </div>
+                            <div class="hol-legend">
+                                <span class="hol-leg-item"><span class="hol-leg-dot today"></span>Today</span>
+                                <span class="hol-leg-item"><span class="hol-leg-dot closed"></span>Market Closed</span>
+                                <span class="hol-leg-item"><span class="hol-leg-dot early"></span>Early Close (1:00 PM ET)</span>
+                                <span class="hol-leg-item"><span class="hol-leg-dot weekend"></span>Weekend</span>
+                            </div>
+                        </div>
+                        <div id="holidays-grid" class="holidays-grid"></div>
+                    </div>
+                    <div id="hol-tooltip" class="hol-tooltip hidden"></div>
+                </div>
             </div>
         </section>
 
@@ -246,7 +266,7 @@
                         <div class="module-group-label">Market</div>
                         <button class="module-option" type="button" data-module="sentiment" data-desc="Market &amp; ticker sentiment">Sentiment</button>
                         <button class="module-option" type="button" data-module="indices-sectors" data-desc="Major market indices &amp; sector ETFs">Indices &amp; Sectors</button>
-                        <button class="module-option coming-soon" type="button" data-module="holidays" disabled title="Coming soon"><span>Holidays</span><span class="module-soon-sub">Coming soon</span></button>
+                        <button class="module-option" type="button" data-module="holidays" data-desc="Market holidays &amp; early closes">Holidays</button>
                         <div class="module-group-label">Company &amp; News</div>
                         <button class="module-option coming-soon" type="button" data-module="earnings" disabled title="Coming soon"><span>Earnings</span><span class="module-soon-sub">Coming soon</span></button>
                         <button class="module-option coming-soon" type="button" data-module="insider" disabled title="Coming soon"><span>Insider</span><span class="module-soon-sub">Coming soon</span></button>
