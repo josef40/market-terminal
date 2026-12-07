@@ -8,10 +8,10 @@
     <title>Market Terminal</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="icon" href="favicon.png" type="image/png">
-    <link rel="stylesheet" href="style.css?v=36">
+    <link rel="stylesheet" href="style.css?v=54">
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
         defer></script>
-    <script src="script.js?v=46" defer></script>
+    <script src="script.js?v=59" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -119,6 +119,24 @@
                 <div id="sector-indicator" class="sector-indicator hidden"></div>
 
                 <div id="chart-container" class="chart-container"></div>
+                <div id="volume-container" class="volume-container">
+                    <div id="volume-stats" class="volume-stats hidden">
+                        <span id="vol-stat-dv" class="vol-stat-val vol" title="Bar Dollar Volume"></span>
+                        <span class="vol-avg-col">
+                            <span id="vol-stat-avg" class="vol-stat-val avg" title="20-Bar Avg Dollar Volume"></span>
+                            <button id="btn-vol-avg-eye" class="btn-vol-avg-eye" title="Hide / Show 20-bar volume average" aria-label="Toggle 20-bar volume average">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                                    <circle cx="12" cy="12" r="3" />
+                                    <line class="eye-slash" x1="3" y1="3" x2="21" y2="21" />
+                                </svg>
+                            </button>
+                        </span>
+                        <span id="vol-stat-adr" class="vol-stat-val adr" title="20-Bar ADR%"></span>
+                        <span id="vol-stat-rvol" class="vol-stat-val rvol" title="Relative Volume vs Previous Bar"></span>
+                    </div>
+                    <div id="volume-scale-blocker" class="volume-scale-blocker"></div>
+                </div>
                 <canvas id="draw-canvas" class="draw-canvas"></canvas>
                 <div id="hover-time-pill" class="hover-time-pill hidden"></div>
                 <div id="app-version" class="app-version">dev</div>

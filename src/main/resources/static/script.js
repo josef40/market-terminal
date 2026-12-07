@@ -43,6 +43,14 @@ const state = {
 
 const el = {
     chartContainer: document.getElementById('chart-container'),
+    volumeContainer: document.getElementById('volume-container'),
+    volumeStats: document.getElementById('volume-stats'),
+    volStatDv: document.getElementById('vol-stat-dv'),
+    volStatAvg: document.getElementById('vol-stat-avg'),
+    volStatAdr: document.getElementById('vol-stat-adr'),
+    volStatRvol: document.getElementById('vol-stat-rvol'),
+    btnVolAvgEye: document.getElementById('btn-vol-avg-eye'),
+    volumeScaleBlocker: document.getElementById('volume-scale-blocker'),
 
     hdrSymbol: document.getElementById('hdr-symbol'),
     hdrSymbolInput: document.getElementById('hdr-symbol-input'),
@@ -216,6 +224,116 @@ candleSeries.priceScale().applyOptions({
     scaleMargins: { top: 0.2, bottom: 0.2 },
 });
 
+const volumeChart = LightweightCharts.createChart(el.volumeContainer, {
+    layout: {
+        background: { type: 'solid', color: '#0d1117' },
+        textColor: '#8b949e',
+        fontFamily: 'Inter, sans-serif',
+        fontSize: 12,
+        attributionLogo: false,
+    },
+    grid: {
+        vertLines: { visible: false },
+        horzLines: { visible: false },
+    },
+    crosshair: {
+        mode: LightweightCharts.CrosshairMode.Normal,
+        horzLine: { visible: false, labelVisible: false },
+        vertLine: {
+            labelVisible: false,
+            style: LightweightCharts.LineStyle.Solid,
+        },
+    },
+    rightPriceScale: {
+        visible: true,
+        borderVisible: false,
+        textColor: 'transparent',
+        ticksVisible: false,
+        scaleMargins: { top: 0.12, bottom: 0.0 },
+    },
+    leftPriceScale: {
+        visible: false,
+        borderVisible: false,
+    },
+    timeScale: {
+        visible: true,
+        borderVisible: false,
+        minimumHeight: 28,
+        timeVisible: false,
+        secondsVisible: false,
+        rightOffset: 10,
+        barSpacing: 6,
+        tickMarkFormatter: (time, tickMarkType) => {
+            if (tickMarkType !== LightweightCharts.TickMarkType.Month
+                && tickMarkType !== LightweightCharts.TickMarkType.Year) {
+                return '';
+            }
+            const d = new Date(time * 1000);
+            return d.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
+        },
+    },
+    handleScroll: false,
+    handleScale: false,
+});
+
+const volumeSeries = volumeChart.addHistogramSeries({
+    priceFormat: { type: 'volume' },
+    priceLineVisible: false,
+    lastValueVisible: false,
+});
+
+const volumeAvgSeries = volumeChart.addLineSeries({
+    color: 'rgba(226, 232, 240, 0.7)',
+    lineWidth: 1,
+    priceLineVisible: false,
+    lastValueVisible: false,
+    crosshairMarkerVisible: false,
+});
+
+let volumeAvgVisible = localStorage.getItem('cr_vol_avg_visible') !== 'false';
+function applyVolumeAvgVisibility() {
+    volumeAvgSeries.applyOptions({ visible: volumeAvgVisible });
+    if (el.btnVolAvgEye) {
+        el.btnVolAvgEye.classList.toggle('eye-hidden', !volumeAvgVisible);
+    }
+}
+applyVolumeAvgVisibility();
+
+if (el.btnVolAvgEye) {
+    el.btnVolAvgEye.addEventListener('click', (e) => {
+        e.stopPropagation();
+        volumeAvgVisible = !volumeAvgVisible;
+        localStorage.setItem('cr_vol_avg_visible', String(volumeAvgVisible));
+        applyVolumeAvgVisibility();
+    });
+}
+
+let volumeBarStats = [];
+let volumeBarIndexByTime = new Map();
+
+function formatCompactDollarVol(val) {
+    if (!Number.isFinite(val) || val <= 0) return '$0';
+    if (val >= 1e9) return `$${(val / 1e9).toFixed(2)}B`;
+    if (val >= 1e6) return `$${(val / 1e6).toFixed(1)}M`;
+    if (val >= 1e3) return `$${(val / 1e3).toFixed(0)}K`;
+    return `$${Math.round(val)}`;
+}
+
+function updateVolumeStats(index) {
+    if (!el.volumeStats) return;
+    if (!volumeBarStats.length || index < 0 || index >= volumeBarStats.length) {
+        el.volumeStats.classList.add('hidden');
+        return;
+    }
+    const s = volumeBarStats[index];
+    const rvolText = s.relVol != null ? `${s.relVol.toFixed(2)}x` : '—';
+    if (el.volStatDv) el.volStatDv.textContent = formatCompactDollarVol(s.dollarVol);
+    if (el.volStatAvg) el.volStatAvg.textContent = formatCompactDollarVol(s.avgDollarVol20);
+    if (el.volStatAdr) el.volStatAdr.textContent = `${s.adrPct20.toFixed(2)}%`;
+    if (el.volStatRvol) el.volStatRvol.textContent = rvolText;
+    el.volumeStats.classList.remove('hidden');
+}
+
 let ignoreRangeChange = false;
 let hasChartData = false;
 let chartTimeMeta = { firstTime: 0, lastTime: 0, lastIndex: -1, stepSeconds: 3600, bars: [] };
@@ -374,6 +492,12 @@ const chartOverlayRight = document.querySelector('.chart-overlay-right');
 
 function syncOverlayRightOffset() {
     const priceScaleWidth = chart.priceScale('right').width() || 0;
+    if (priceScaleWidth > 0) {
+        volumeChart.priceScale('right').applyOptions({ minimumWidth: priceScaleWidth });
+        if (el.volumeScaleBlocker) {
+            el.volumeScaleBlocker.style.width = `${priceScaleWidth}px`;
+        }
+    }
     const rightPx = `${priceScaleWidth + 10}px`;
     if (chartOverlayRight) {
         chartOverlayRight.style.right = rightPx;
@@ -383,9 +507,12 @@ function syncOverlayRightOffset() {
     }
 }
 
-chart.timeScale().subscribeVisibleLogicalRangeChange(() => {
+chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
     if (!ignoreRangeChange && hasChartData && state.activeSymbol && el.btnChartReset) {
         el.btnChartReset.disabled = false;
+    }
+    if (range) {
+        volumeChart.timeScale().setVisibleLogicalRange(range);
     }
     syncOverlayRightOffset();
     renderDrawings();
@@ -398,6 +525,12 @@ const resizeObserver = new ResizeObserver(() => {
         width: el.chartContainer.clientWidth,
         height: el.chartContainer.clientHeight,
     });
+    if (el.volumeContainer) {
+        volumeChart.applyOptions({
+            width: el.volumeContainer.clientWidth,
+            height: el.volumeContainer.clientHeight,
+        });
+    }
     resizeDrawCanvas();
     renderDrawings();
     if (wasAtDefault) {
@@ -1170,100 +1303,100 @@ if (chartStageEl) {
             menu.appendChild(delBtn);
         } else {
 
-        const resetBtn = document.createElement('button');
-        resetBtn.className = 'chart-context-item';
-        resetBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>Reset</span>`;
-        resetBtn.addEventListener('click', () => {
-            closeChartContextMenu();
-            resetChartView({ preservePushLeft: true });
-        });
-        menu.appendChild(resetBtn);
-
-        const toolItems = [
-            {
-                id: 'draw',
-                label: 'Draw (W)',
-                icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>',
-            },
-            {
-                id: 'measure',
-                label: 'Measure (E)',
-                icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/></svg>',
-            },
-            {
-                id: 'hline',
-                label: 'Horizontal Line (R)',
-                icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="12" x2="21" y2="12"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>',
-            },
-            {
-                id: 'trend',
-                label: 'Trend Line (T)',
-                icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="19" x2="20" y2="5"/><circle cx="4" cy="19" r="2" fill="currentColor" stroke="none"/><circle cx="20" cy="5" r="2" fill="currentColor" stroke="none"/></svg>',
-            },
-            {
-                id: 'box',
-                label: 'Box (Y)',
-                icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="1"/></svg>',
-            },
-        ];
-        for (const item of toolItems) {
-            const btn = document.createElement('button');
-            btn.className = 'chart-context-item';
-            btn.innerHTML = `${item.icon}<span>${item.label}</span>`;
-            btn.addEventListener('click', () => {
+            const resetBtn = document.createElement('button');
+            resetBtn.className = 'chart-context-item';
+            resetBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>Reset</span>`;
+            resetBtn.addEventListener('click', () => {
                 closeChartContextMenu();
-                setTool(item.id);
+                resetChartView({ preservePushLeft: true });
             });
-            menu.appendChild(btn);
-        }
+            menu.appendChild(resetBtn);
 
-        const strokes = sym ? (state.drawingsCache.get(sym) || []) : [];
-        const redo = sym ? (state.redoCache.get(sym) || []) : [];
+            const toolItems = [
+                {
+                    id: 'draw',
+                    label: 'Draw (W)',
+                    icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>',
+                },
+                {
+                    id: 'measure',
+                    label: 'Measure (E)',
+                    icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/></svg>',
+                },
+                {
+                    id: 'hline',
+                    label: 'Horizontal Line (R)',
+                    icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="12" x2="21" y2="12"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>',
+                },
+                {
+                    id: 'trend',
+                    label: 'Trend Line (T)',
+                    icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="19" x2="20" y2="5"/><circle cx="4" cy="19" r="2" fill="currentColor" stroke="none"/><circle cx="20" cy="5" r="2" fill="currentColor" stroke="none"/></svg>',
+                },
+                {
+                    id: 'box',
+                    label: 'Box (Y)',
+                    icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="1"/></svg>',
+                },
+            ];
+            for (const item of toolItems) {
+                const btn = document.createElement('button');
+                btn.className = 'chart-context-item';
+                btn.innerHTML = `${item.icon}<span>${item.label}</span>`;
+                btn.addEventListener('click', () => {
+                    closeChartContextMenu();
+                    setTool(item.id);
+                });
+                menu.appendChild(btn);
+            }
 
-        if (strokes.length > 0 || !drawingsVisible) {
-            const eyeBtn = document.createElement('button');
-            eyeBtn.className = 'chart-context-item';
-            const slash = drawingsVisible ? '' : '<line x1="3" y1="3" x2="21" y2="21"/>';
-            eyeBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>${slash}</svg><span>${drawingsVisible ? 'Hide Drawings' : 'Show Drawings'}</span>`;
-            eyeBtn.addEventListener('click', () => {
-                closeChartContextMenu();
-                toggleDrawingsVisibility();
-            });
-            menu.appendChild(eyeBtn);
-        }
+            const strokes = sym ? (state.drawingsCache.get(sym) || []) : [];
+            const redo = sym ? (state.redoCache.get(sym) || []) : [];
 
-        if (strokes.length > 0) {
-            const undoBtn = document.createElement('button');
-            undoBtn.className = 'chart-context-item';
-            undoBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg><span>Undo (Ctrl+Z)</span>';
-            undoBtn.addEventListener('click', () => {
-                closeChartContextMenu();
-                undoDrawing();
-            });
-            menu.appendChild(undoBtn);
-        }
+            if (strokes.length > 0 || !drawingsVisible) {
+                const eyeBtn = document.createElement('button');
+                eyeBtn.className = 'chart-context-item';
+                const slash = drawingsVisible ? '' : '<line x1="3" y1="3" x2="21" y2="21"/>';
+                eyeBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>${slash}</svg><span>${drawingsVisible ? 'Hide Drawings' : 'Show Drawings'}</span>`;
+                eyeBtn.addEventListener('click', () => {
+                    closeChartContextMenu();
+                    toggleDrawingsVisibility();
+                });
+                menu.appendChild(eyeBtn);
+            }
 
-        if (redo.length > 0) {
-            const redoBtn = document.createElement('button');
-            redoBtn.className = 'chart-context-item';
-            redoBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13"/></svg><span>Redo (Ctrl+Y)</span>';
-            redoBtn.addEventListener('click', () => {
-                closeChartContextMenu();
-                redoDrawing();
-            });
-            menu.appendChild(redoBtn);
-        }
+            if (strokes.length > 0) {
+                const undoBtn = document.createElement('button');
+                undoBtn.className = 'chart-context-item';
+                undoBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg><span>Undo (Ctrl+Z)</span>';
+                undoBtn.addEventListener('click', () => {
+                    closeChartContextMenu();
+                    undoDrawing();
+                });
+                menu.appendChild(undoBtn);
+            }
 
-        if (strokes.length > 0 || redo.length > 0) {
-            const clearDrawBtn = document.createElement('button');
-            clearDrawBtn.className = 'chart-context-item';
-            clearDrawBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span>Clear Drawings</span>';
-            clearDrawBtn.addEventListener('click', () => {
-                closeChartContextMenu();
-                clearCurrentDrawings();
-            });
-            menu.appendChild(clearDrawBtn);
-        }
+            if (redo.length > 0) {
+                const redoBtn = document.createElement('button');
+                redoBtn.className = 'chart-context-item';
+                redoBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13"/></svg><span>Redo (Ctrl+Y)</span>';
+                redoBtn.addEventListener('click', () => {
+                    closeChartContextMenu();
+                    redoDrawing();
+                });
+                menu.appendChild(redoBtn);
+            }
+
+            if (strokes.length > 0 || redo.length > 0) {
+                const clearDrawBtn = document.createElement('button');
+                clearDrawBtn.className = 'chart-context-item';
+                clearDrawBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span>Clear Drawings</span>';
+                clearDrawBtn.addEventListener('click', () => {
+                    closeChartContextMenu();
+                    clearCurrentDrawings();
+                });
+                menu.appendChild(clearDrawBtn);
+            }
 
         }
 
@@ -1351,13 +1484,20 @@ function timestampToLogical(t) {
 chart.subscribeCrosshairMove((param) => {
     if (!param || !param.point) {
         el.hoverTimePill.classList.add('hidden');
+        volumeChart.clearCrosshairPosition();
+        updateVolumeStats(volumeBarStats.length - 1);
         return;
     }
     const hoverTime = resolveHoverTime(param);
     if (!hoverTime) {
         el.hoverTimePill.classList.add('hidden');
+        volumeChart.clearCrosshairPosition();
+        updateVolumeStats(volumeBarStats.length - 1);
         return;
     }
+    const barIdx = volumeBarIndexByTime.get(hoverTime);
+    updateVolumeStats(barIdx != null ? barIdx : volumeBarStats.length - 1);
+    volumeChart.setCrosshairPosition(0, hoverTime, volumeSeries);
     const d = new Date(hoverTime * 1000);
     const yyyy = d.getFullYear();
     const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -1366,7 +1506,7 @@ chart.subscribeCrosshairMove((param) => {
     const min = String(d.getMinutes()).padStart(2, '0');
     el.hoverTimePill.innerHTML = `<span class="hover-date">${yyyy}-${mm}-${dd}</span><span class="hover-sep">|</span><span class="hover-time">${hh}:${min}</span>`;
     el.hoverTimePill.style.left = `${param.point.x}px`;
-    el.hoverTimePill.style.bottom = `${chart.timeScale().height() || 26}px`;
+    el.hoverTimePill.style.bottom = `${(el.volumeContainer && el.volumeContainer.clientHeight) || chart.timeScale().height() || 26}px`;
     el.hoverTimePill.classList.remove('hidden');
 });
 
@@ -1930,7 +2070,7 @@ document.addEventListener('mousemove', (e) => {
     }
     const listRect = el.tickerList.getBoundingClientRect();
     if (e.clientX < listRect.left - 24 || e.clientX > listRect.left + 6
-            || e.clientY < listRect.top || e.clientY > listRect.bottom) {
+        || e.clientY < listRect.top || e.clientY > listRect.bottom) {
         hideSectionInsertArrow();
         return;
     }
@@ -2728,6 +2868,11 @@ function renderChart(row, data) {
         chartTimeMeta = computeChartTimeMeta([]);
         ignoreRangeChange = true;
         candleSeries.setData([]);
+        volumeSeries.setData([]);
+        volumeAvgSeries.setData([]);
+        volumeBarStats = [];
+        volumeBarIndexByTime = new Map();
+        updateVolumeStats(-1);
         if (el.btnChartReset) el.btnChartReset.disabled = true;
         requestAnimationFrame(() => {
             ignoreRangeChange = false;
@@ -2744,6 +2889,55 @@ function renderChart(row, data) {
         low: b.low,
         close: b.close,
     })));
+    volumeSeries.setData(bars.map(b => ({
+        time: b.time,
+        value: b.volume ?? 0,
+        color: b.close >= b.open ? 'rgba(38, 166, 154, 0.75)' : 'rgba(239, 83, 80, 0.75)',
+    })));
+
+    const avgLineData = [];
+    volumeBarStats = new Array(bars.length);
+    volumeBarIndexByTime = new Map();
+    let volSum = 0;
+    let dvSum = 0;
+    let adrSum = 0;
+    const windowSize = 20;
+
+    for (let i = 0; i < bars.length; i++) {
+        const b = bars[i];
+        const vol = b.volume ?? 0;
+        const dv = (b.close ?? 0) * vol;
+        const adr = b.close > 0 ? ((b.high - b.low) / b.close) * 100 : 0;
+
+        volSum += vol;
+        dvSum += dv;
+        adrSum += adr;
+
+        if (i >= windowSize) {
+            const old = bars[i - windowSize];
+            const oldVol = old.volume ?? 0;
+            volSum -= oldVol;
+            dvSum -= (old.close ?? 0) * oldVol;
+            adrSum -= old.close > 0 ? ((old.high - old.low) / old.close) * 100 : 0;
+        }
+
+        const count = Math.min(i + 1, windowSize);
+        if (i >= windowSize - 1 || bars.length < windowSize) {
+            avgLineData.push({ time: b.time, value: volSum / count });
+        }
+
+        const prevVol = i > 0 ? (bars[i - 1].volume ?? 0) : 0;
+        volumeBarStats[i] = {
+            dollarVol: dv,
+            avgDollarVol20: dvSum / count,
+            adrPct20: adrSum / count,
+            relVol: i > 0 && prevVol > 0 ? vol / prevVol : null,
+        };
+        volumeBarIndexByTime.set(b.time, i);
+    }
+
+    volumeAvgSeries.setData(avgLineData);
+    updateVolumeStats(bars.length - 1);
     resetChartView({ preservePushLeft: true });
     requestAnimationFrame(syncOverlayRightOffset);
     loadDrawings(row.symbol);
@@ -3194,7 +3388,7 @@ async function loadSyncLogs() {
         const keys = logs.map(e => `${e.time}|${e.level}|${e.message}`);
 
         if (keys.length === renderedLogKeys.length
-                && keys.every((k, i) => k === renderedLogKeys[i])) {
+            && keys.every((k, i) => k === renderedLogKeys[i])) {
             return;
         }
 
@@ -3923,10 +4117,15 @@ if (el.btnShutdownServer) {
         .then(r => r.ok ? r.json() : null)
         .then(v => {
             if (v && v.version && el.appVersion) {
-                el.appVersion.textContent = v.version;
+                el.appVersion.textContent = v.version
+                    .split(/\r?\n/)
+                    .map(s => s.trim())
+                    .filter(Boolean)
+                    .reverse()
+                    .join(' · ');
             }
         })
-        .catch(() => {});
+        .catch(() => { });
     const savedListTab = localStorage.getItem('cr_active_list_tab');
     state.activeListTab = (savedListTab === 'watchlist' || savedListTab === 'screener' || savedListTab === 'all-stocks')
         ? savedListTab

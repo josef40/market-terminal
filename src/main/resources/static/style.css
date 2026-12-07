@@ -53,20 +53,20 @@ body {
 
 .app-version {
     position: absolute;
-    bottom: 36px;
-    left: 12px;
+    bottom: 6px;
+    left: 6px;
     z-index: 10;
     pointer-events: none;
     font-size: 11px;
     line-height: 1.3;
-    white-space: pre-line;
+    white-space: nowrap;
     color: var(--text-muted);
     opacity: 0.7;
 }
 
 .btn-chart-push-left {
     position: absolute;
-    bottom: 36px;
+    bottom: calc((100% - 28px) * 0.08 + 36px);
     right: 64px;
     z-index: 10;
     width: 26px;
@@ -503,6 +503,109 @@ button:disabled {
     position: relative;
     min-height: 0;
     background: var(--bg-app);
+}
+
+.volume-container {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: calc((100% - 28px) * 0.08 + 28px);
+    background: #0d1117;
+    border-top: 1px solid var(--border);
+    z-index: 4;
+    pointer-events: none;
+}
+
+.volume-stats {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 6;
+    pointer-events: none;
+    display: flex;
+    align-items: flex-start;
+    gap: 0;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.vol-avg-col {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+}
+
+.btn-vol-avg-eye {
+    pointer-events: auto;
+    background: rgba(13, 17, 23, 0.88);
+    border: none;
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    margin-left: -1px;
+    padding: 0;
+    width: calc(100% + 1px);
+    height: 17px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    cursor: pointer;
+    opacity: 0.85;
+    transition: color 0.12s ease, opacity 0.12s ease, background 0.12s ease;
+}
+
+.btn-vol-avg-eye:hover {
+    color: var(--text-primary);
+    background: var(--bg-hover);
+    opacity: 1;
+}
+
+.btn-vol-avg-eye .eye-slash {
+    display: none;
+}
+
+.btn-vol-avg-eye.eye-hidden .eye-slash {
+    display: block;
+}
+
+.volume-scale-blocker {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 56px;
+    z-index: 6;
+    pointer-events: auto;
+    cursor: default;
+}
+
+.vol-stat-val {
+    color: var(--text-secondary);
+    font-weight: 600;
+    padding: 2px 7px;
+    background: rgba(13, 17, 23, 0.88);
+    border-bottom: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+}
+
+.vol-stat-val.vol {
+    color: #4ade80;
+}
+
+.vol-stat-val.avg {
+    color: var(--text-primary);
+}
+
+.vol-stat-val.adr {
+    color: #facc15;
+}
+
+.vol-stat-val.rvol {
+    color: var(--red);
 }
 
 .chart-stage::after {
