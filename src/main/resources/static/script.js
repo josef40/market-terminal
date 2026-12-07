@@ -51,6 +51,8 @@ const el = {
     volStatRvol: document.getElementById('vol-stat-rvol'),
     volStatMcap: document.getElementById('vol-stat-mcap'),
     btnVolAvgEye: document.getElementById('btn-vol-avg-eye'),
+    btnIndMa: document.getElementById('btn-ind-ma'),
+    btnIndLod: document.getElementById('btn-ind-lod'),
     volumeScaleBlocker: document.getElementById('volume-scale-blocker'),
 
     hdrSymbol: document.getElementById('hdr-symbol'),
@@ -222,8 +224,103 @@ const candleSeries = chart.addCandlestickSeries({
 });
 
 candleSeries.priceScale().applyOptions({
-    scaleMargins: { top: 0.2, bottom: 0.2 },
+    scaleMargins: { top: 0.2, bottom: 0.11 },
 });
+
+const MA_CONFIGS = [
+    { period: 10, color: '#ffffff' },
+    { period: 20, color: '#facc15' },
+    { period: 50, color: '#ef5350' },
+    { period: 200, color: '#3b82f6' },
+];
+
+const maSeriesList = MA_CONFIGS.map(cfg => ({
+    period: cfg.period,
+    series: chart.addLineSeries({
+        color: cfg.color,
+        lineWidth: 1,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+    }),
+}));
+
+let lodSegments = [];
+let showMaIndicator = localStorage.getItem('cr_ind_ma') === 'true';
+let showLodIndicator = localStorage.getItem('cr_ind_lod') === 'true';
+
+function applyIndicatorVisibility(redraw = true) {
+    maSeriesList.forEach(({ series }) => series.applyOptions({ visible: showMaIndicator }));
+    if (el.btnIndMa) el.btnIndMa.classList.toggle('active', showMaIndicator);
+    if (el.btnIndLod) el.btnIndLod.classList.toggle('active', showLodIndicator);
+    if (redraw) renderDrawings();
+}
+applyIndicatorVisibility(false);
+
+if (el.btnIndMa) {
+    el.btnIndMa.addEventListener('click', () => {
+        showMaIndicator = !showMaIndicator;
+        localStorage.setItem('cr_ind_ma', String(showMaIndicator));
+        applyIndicatorVisibility();
+    });
+}
+
+if (el.btnIndLod) {
+    el.btnIndLod.addEventListener('click', () => {
+        showLodIndicator = !showLodIndicator;
+        localStorage.setItem('cr_ind_lod', String(showLodIndicator));
+        applyIndicatorVisibility();
+    });
+}
+
+function computeSmaData(bars, period) {
+    if (!bars || bars.length < period) return [];
+    const out = [];
+    let sum = 0;
+    for (let i = 0; i < bars.length; i++) {
+        sum += bars[i].close;
+        if (i >= period) {
+            sum -= bars[i - period].close;
+        }
+        if (i >= period - 1) {
+            out.push({ time: bars[i].time, value: sum / period });
+        }
+    }
+    return out;
+}
+
+const etDayFmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/New_York',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+});
+
+function computeLodSegments(bars) {
+    if (!bars || bars.length === 0) return [];
+    const segments = [];
+    let currentDay = null;
+    let startIdx = 0;
+    let minLow = Infinity;
+
+    for (let i = 0; i < bars.length; i++) {
+        const dayKey = etDayFmt.format(new Date(bars[i].time * 1000));
+        if (dayKey !== currentDay) {
+            if (currentDay !== null) {
+                segments.push({ startIdx, endIdx: i - 1, low: minLow });
+            }
+            currentDay = dayKey;
+            startIdx = i;
+            minLow = bars[i].low;
+        } else if (bars[i].low < minLow) {
+            minLow = bars[i].low;
+        }
+    }
+    if (currentDay !== null) {
+        segments.push({ startIdx, endIdx: bars.length - 1, low: minLow });
+    }
+    return segments;
+}
 
 const volumeChart = LightweightCharts.createChart(el.volumeContainer, {
     layout: {
@@ -776,6 +873,53 @@ function renderDrawings() {
     const totalH = el.drawCanvas.height / dpr;
     const plotW = typeof ts.width === 'function' && ts.width() > 0 ? ts.width() : totalW;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    if (showLodIndicator && lodSegments.length > 0 && hasChartData) {
+        const volH = el.volumeContainer ? el.volumeContainer.clientHeight : (ts.height() || 28);
+        const maxY = totalH - volH;
+        const barSpacing = ts.options().barSpacing || 6;
+        const halfBar = Math.max(2, barSpacing * 0.4);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, plotW, maxY);
+        ctx.clip();
+        ctx.fillStyle = '#3b82f6';
+        let prevY = null;
+        let prevRight = null;
+        for (let i = 0; i < lodSegments.length; i++) {
+            const seg = lodSegments[i];
+            const rawY = candleSeries.priceToCoordinate(seg.low);
+            const x1 = ts.logicalToCoordinate(seg.startIdx);
+            const x2 = ts.logicalToCoordinate(seg.endIdx);
+            if (rawY === null || x1 === null || x2 === null) {
+                prevY = null;
+                prevRight = null;
+                continue;
+            }
+            const y = Math.round(rawY);
+            const left = Math.round(Math.min(x1, x2) - halfBar);
+            const nextSeg = i + 1 < lodSegments.length ? lodSegments[i + 1] : null;
+            const nextX1 = nextSeg ? ts.logicalToCoordinate(nextSeg.startIdx) : null;
+            const right = nextX1 !== null
+                ? Math.round(nextX1 - halfBar)
+                : Math.round(Math.max(x1, x2) + halfBar);
+
+            if (prevY !== null && prevRight !== null) {
+                const vx = left;
+                const vy = Math.min(prevY, y);
+                const vh = Math.abs(y - prevY) + 1;
+                if (vx >= 0 && vx <= plotW) {
+                    ctx.fillRect(vx, vy, 1, vh);
+                }
+            }
+            if (right >= 0 && left <= plotW && y >= 0 && y <= maxY) {
+                ctx.fillRect(left, y, Math.max(1, right - left), 1);
+            }
+            prevY = y;
+            prevRight = right;
+        }
+        ctx.restore();
+    }
 
     if (drawingsVisible && state.activeSymbol) {
         const strokes = state.drawingsCache.get(state.activeSymbol) || [];
@@ -2873,6 +3017,8 @@ function renderChart(row, data) {
         chartTimeMeta = computeChartTimeMeta([]);
         ignoreRangeChange = true;
         candleSeries.setData([]);
+        maSeriesList.forEach(({ series }) => series.setData([]));
+        lodSegments = [];
         volumeSeries.setData([]);
         volumeAvgSeries.setData([]);
         volumeBarStats = [];
@@ -2894,6 +3040,11 @@ function renderChart(row, data) {
         low: b.low,
         close: b.close,
     })));
+    maSeriesList.forEach(({ period, series }) => {
+        series.setData(computeSmaData(bars, period));
+    });
+    lodSegments = computeLodSegments(bars);
+    renderDrawings();
     volumeSeries.setData(bars.map(b => ({
         time: b.time,
         value: b.volume ?? 0,

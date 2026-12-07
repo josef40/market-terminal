@@ -122,6 +122,62 @@ body {
     gap: 10px;
 }
 
+.chart-left-body {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    pointer-events: none;
+}
+
+.chart-indicator-toggles {
+    pointer-events: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+}
+
+.btn-ind {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: rgba(19, 23, 34, 0.78);
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.btn-ind:hover {
+    color: var(--text-primary);
+    background: var(--bg-hover);
+}
+
+.btn-ind.active {
+    color: var(--text-primary);
+    border-color: #3b82f6;
+    background: rgba(59, 130, 246, 0.16);
+}
+
+.ind-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.ind-dot.ma {
+    background: linear-gradient(135deg, #ffffff 0%, #facc15 35%, #ef5350 70%, #3b82f6 100%);
+}
+
+.ind-dot.lod {
+    background: #3b82f6;
+}
+
 .hdr-tf {
     font-size: 12px;
     font-weight: 600;
