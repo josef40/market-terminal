@@ -2827,7 +2827,7 @@ async function loadCustomSymbol(symbol) {
         if (prevRow) prevRow.classList.remove('selected');
         state.selectedIndex = -1;
         state.activeSymbol = symbol;
-        localStorage.setItem('cr_active_symbol', symbol);
+        persistActiveSymbol(symbol);
         updateNavPosition();
         updateHeader({ symbol });
         cache.set(symbol, cached);
@@ -2880,7 +2880,7 @@ async function loadCustomSymbol(symbol) {
         if (prevRow) prevRow.classList.remove('selected');
         state.selectedIndex = -1;
         state.activeSymbol = symbol;
-        localStorage.setItem('cr_active_symbol', symbol);
+        persistActiveSymbol(symbol);
         updateNavPosition();
         updateHeader({ symbol });
         cache.set(symbol, data);
@@ -2947,7 +2947,7 @@ async function selectIndex(index) {
     state.selectedIndex = index;
     const row = rows[index];
     state.activeSymbol = row.symbol;
-    localStorage.setItem('cr_active_symbol', row.symbol);
+    persistActiveSymbol(row.symbol);
     if (state.activeTab === 'screener') {
         state.screenerSymbol = row.symbol;
         localStorage.setItem('cr_screener_symbol', row.symbol);
@@ -2995,7 +2995,7 @@ function clearChart() {
     chartTimeMeta = computeChartTimeMeta([]);
     state.selectedIndex = -1;
     state.activeSymbol = null;
-    localStorage.removeItem('cr_active_symbol');
+    persistActiveSymbol(null);
     updateHeader(null);
     ignoreRangeChange = true;
     candleSeries.setData([]);
@@ -3714,9 +3714,21 @@ function formatDrawingTime(iso) {
     return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function persistActiveSymbol(symbol) {
+    if (symbol) {
+        localStorage.setItem('cr_active_symbol', symbol);
+    } else {
+        localStorage.removeItem('cr_active_symbol');
+    }
+    const targetPath = symbol ? `/${encodeURIComponent(symbol.toUpperCase())}` : '/';
+    if (window.location.pathname !== targetPath || window.location.search) {
+        history.replaceState(null, '', targetPath);
+    }
+}
+
 async function openSymbolChart(symbol) {
     state.activeSymbol = symbol;
-    localStorage.setItem('cr_active_symbol', symbol);
+    persistActiveSymbol(symbol);
     if (el.drawingsListView) {
         el.drawingsListView.querySelectorAll('.drawing-history-row').forEach(r => {
             r.classList.toggle('selected', r.dataset.symbol === symbol);
@@ -4302,7 +4314,9 @@ if (el.btnShutdownServer) {
     state.screenerSymbol = localStorage.getItem('cr_screener_symbol');
     state.watchlistSymbol = localStorage.getItem('cr_watchlist_symbol');
     state.allStocksSymbol = localStorage.getItem('cr_all_stocks_symbol');
-    const savedSymbol = localStorage.getItem('cr_active_symbol');
+    const pathSeg = window.location.pathname.replace(/^\/+|\/+$/g, '');
+    const pathSymbol = pathSeg && pathSeg !== 'index.html' ? decodeURIComponent(pathSeg).trim().toUpperCase() : '';
+    const savedSymbol = pathSymbol || localStorage.getItem('cr_active_symbol');
     if (savedSymbol) {
         state.activeSymbol = savedSymbol;
     }
