@@ -1395,7 +1395,6 @@ body.non-charting-mode .chart-stage::after {
     display: flex;
     flex-direction: column;
     gap: 0;
-    border-left: 1px solid var(--border);
 }
 
 .is-top-bar + .is-section {
@@ -1412,13 +1411,15 @@ body.non-charting-mode .chart-stage::after {
     text-align: center;
     padding: 6px 10px;
     background: rgba(13, 17, 23, 0.55);
+    border-left: 1px solid var(--border);
     border-right: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
 }
 
 .is-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 0;
 }
 
@@ -1426,6 +1427,15 @@ body.non-charting-mode .chart-stage::after {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0;
+}
+
+.is-grid-sectors .is-card {
+    width: 25%;
+}
+
+.is-grid-indices .is-card:first-child,
+.is-grid-sectors .is-card:nth-child(4n + 1) {
+    border-left: 1px solid var(--border);
 }
 
 .is-card {
