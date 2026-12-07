@@ -3630,7 +3630,44 @@ if (el.holidaysGrid && el.holTooltip) {
     });
 }
 
-function setActiveModule(modKey) {
+function parseRouteFromLocation() {
+    const segments = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+    if (!segments.length || segments[0] === 'index.html') {
+        return { module: null, symbol: null };
+    }
+    const first = segments[0].toLowerCase();
+    if (first === 'charting') {
+        const sym = segments[1] ? decodeURIComponent(segments[1]).trim().toUpperCase() : null;
+        return { module: 'charting', symbol: sym || null };
+    }
+    if (first === 'holiday' || first === 'holidays') {
+        return { module: 'holidays', symbol: null };
+    }
+    if (first === 'sentiment' || first === 'indices-sectors') {
+        return { module: first, symbol: null };
+    }
+    if (segments.length === 1) {
+        return { module: 'charting', symbol: decodeURIComponent(segments[0]).trim().toUpperCase() };
+    }
+    return { module: null, symbol: null };
+}
+
+function getTargetPathForState(modKey, symbol) {
+    if (modKey === 'charting') {
+        return symbol ? `/charting/${encodeURIComponent(symbol.toUpperCase())}` : '/charting';
+    }
+    return `/${modKey}`;
+}
+
+function syncUrlFromState() {
+    const modKey = localStorage.getItem('cr_active_module') || 'charting';
+    const targetPath = getTargetPathForState(modKey, state.activeSymbol);
+    if (window.location.pathname !== targetPath || window.location.search) {
+        history.replaceState(null, '', targetPath);
+    }
+}
+
+function setActiveModule(modKey, { updateUrl = true } = {}) {
     if (!el.moduleMenu) return;
     const options = Array.from(el.moduleMenu.querySelectorAll('.module-option'));
     const chosen = options.find(opt => opt.dataset.module === modKey && !opt.disabled)
@@ -3643,6 +3680,9 @@ function setActiveModule(modKey) {
     const desc = chosen.dataset.desc || '';
 
     localStorage.setItem('cr_active_module', key);
+    if (updateUrl) {
+        syncUrlFromState();
+    }
     if (el.activeModuleLabel) el.activeModuleLabel.textContent = label;
     options.forEach(opt => opt.classList.toggle('active', opt === chosen));
 
@@ -3870,7 +3910,8 @@ if (el.btnModuleSwitcher && el.moduleMenu) {
         if (e.key === 'Escape') closeModuleMenu();
     });
 
-    setActiveModule(localStorage.getItem('cr_active_module') || 'charting');
+    const initialRoute = parseRouteFromLocation();
+    setActiveModule(initialRoute.module || localStorage.getItem('cr_active_module') || 'charting', { updateUrl: false });
 }
 
 // --- Tabs & Filters ---
@@ -4492,10 +4533,7 @@ function persistActiveSymbol(symbol) {
     } else {
         localStorage.removeItem('cr_active_symbol');
     }
-    const targetPath = symbol ? `/${encodeURIComponent(symbol.toUpperCase())}` : '/';
-    if (window.location.pathname !== targetPath || window.location.search) {
-        history.replaceState(null, '', targetPath);
-    }
+    syncUrlFromState();
 }
 
 async function openSymbolChart(symbol) {
@@ -5099,12 +5137,12 @@ if (el.btnShutdownServer) {
     state.screenerSymbol = localStorage.getItem('cr_screener_symbol');
     state.watchlistSymbol = localStorage.getItem('cr_watchlist_symbol');
     state.allStocksSymbol = localStorage.getItem('cr_all_stocks_symbol');
-    const pathSeg = window.location.pathname.replace(/^\/+|\/+$/g, '');
-    const pathSymbol = pathSeg && pathSeg !== 'index.html' ? decodeURIComponent(pathSeg).trim().toUpperCase() : '';
-    const savedSymbol = pathSymbol || localStorage.getItem('cr_active_symbol');
+    const initRoute = parseRouteFromLocation();
+    const savedSymbol = initRoute.symbol || localStorage.getItem('cr_active_symbol');
     if (savedSymbol) {
         state.activeSymbol = savedSymbol;
     }
+    syncUrlFromState();
 
     await Promise.all([loadWatchlist(), loadWatchlistSections(), loadBatchFetchQueue(), loadScreener(), loadAllStocks(), loadDrawingHistory(), loadSyncLogs(), loadChartAvailability()]);
     pollSyncStatus();
