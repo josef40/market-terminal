@@ -1279,7 +1279,7 @@ public class SyncService {
         if (sectors.isEmpty()) {
             return 0;
         }
-        String sql = "UPDATE ticker SET sector = ?, industry = ? WHERE symbol = ?";
+        String sql = "UPDATE ticker SET sector = ?, industry = ?, market_cap = ? WHERE symbol = ?";
         int chunkSize = 500;
         int updatedTotal = 0;
         for (int i = 0; i < sectors.size(); i += chunkSize) {
@@ -1290,7 +1290,8 @@ public class SyncService {
             int[][] counts = jdbcTemplate.batchUpdate(sql, chunk, chunk.size(), (ps, item) -> {
                 ps.setString(1, truncate(item.sector(), 128));
                 ps.setString(2, truncate(item.industry(), 256));
-                ps.setString(3, item.symbol());
+                ps.setObject(3, item.marketCap(), java.sql.Types.BIGINT);
+                ps.setString(4, item.symbol());
             });
             for (int[] batch : counts) {
                 for (int c : batch) {
@@ -1321,7 +1322,7 @@ public class SyncService {
         if (tickerRepository.count() == 0) {
             return false;
         }
-        if (!tickerRepository.existsBySectorIsNotNull()) {
+        if (!tickerRepository.existsBySectorIsNotNull() || !tickerRepository.existsByMarketCapIsNotNull()) {
             return true;
         }
         LocalDate latestCompleted = previousTradingDay(LocalDate.now(ET_ZONE));

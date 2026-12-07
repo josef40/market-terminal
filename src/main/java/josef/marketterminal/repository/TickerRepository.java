@@ -20,6 +20,8 @@ public interface TickerRepository extends JpaRepository<Ticker, String> {
 
     boolean existsBySectorIsNotNull();
 
+    boolean existsByMarketCapIsNotNull();
+
     long countBySectorIsNotNull();
 
     long countByActiveTrueAndLastHourlySyncDateGreaterThanEqual(LocalDate date);

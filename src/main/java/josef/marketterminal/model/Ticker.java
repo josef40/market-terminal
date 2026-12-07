@@ -40,6 +40,8 @@ public class Ticker {
     @Column(length = 256)
     private String industry;
 
+    private Long marketCap;
+
     private boolean active;
 
     private boolean detailsSynced;

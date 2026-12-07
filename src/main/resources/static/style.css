@@ -608,6 +608,10 @@ button:disabled {
     color: var(--red);
 }
 
+.vol-stat-val.mcap {
+    color: #60a5fa;
+}
+
 .chart-stage::after {
     content: '';
     position: absolute;

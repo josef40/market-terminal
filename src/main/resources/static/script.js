@@ -49,6 +49,7 @@ const el = {
     volStatAvg: document.getElementById('vol-stat-avg'),
     volStatAdr: document.getElementById('vol-stat-adr'),
     volStatRvol: document.getElementById('vol-stat-rvol'),
+    volStatMcap: document.getElementById('vol-stat-mcap'),
     btnVolAvgEye: document.getElementById('btn-vol-avg-eye'),
     volumeScaleBlocker: document.getElementById('volume-scale-blocker'),
 
@@ -310,9 +311,11 @@ if (el.btnVolAvgEye) {
 
 let volumeBarStats = [];
 let volumeBarIndexByTime = new Map();
+let activeChartMarketCap = null;
 
 function formatCompactDollarVol(val) {
     if (!Number.isFinite(val) || val <= 0) return '$0';
+    if (val >= 1e12) return `$${(val / 1e12).toFixed(2)}T`;
     if (val >= 1e9) return `$${(val / 1e9).toFixed(2)}B`;
     if (val >= 1e6) return `$${(val / 1e6).toFixed(1)}M`;
     if (val >= 1e3) return `$${(val / 1e3).toFixed(0)}K`;
@@ -331,6 +334,7 @@ function updateVolumeStats(index) {
     if (el.volStatAvg) el.volStatAvg.textContent = formatCompactDollarVol(s.avgDollarVol20);
     if (el.volStatAdr) el.volStatAdr.textContent = `${s.adrPct20.toFixed(2)}%`;
     if (el.volStatRvol) el.volStatRvol.textContent = rvolText;
+    if (el.volStatMcap) el.volStatMcap.textContent = activeChartMarketCap ? formatCompactDollarVol(activeChartMarketCap) : '—';
     el.volumeStats.classList.remove('hidden');
 }
 
@@ -2861,6 +2865,7 @@ function clearChart() {
 
 function renderChart(row, data) {
     updateHeader(row, data);
+    activeChartMarketCap = data?.marketCap ?? row?.marketCap ?? null;
 
     const bars = data?.bars || [];
     if (bars.length === 0) {

@@ -45,6 +45,7 @@ public final class ChartDtos {
         String exchange,
         String sector,
         String industry,
+        Long marketCap,
         boolean inWatchlist,
         List<HourlyBarDto> bars
     ) {

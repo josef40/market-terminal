@@ -57,11 +57,29 @@ public class NasdaqClient {
             }
             String sector = cleanText(row.sector());
             String industry = cleanText(row.industry());
-            if (sector != null || industry != null) {
-                result.add(new StockSector(symbol.toUpperCase(Locale.ROOT), sector, industry));
+            Long marketCap = parseMarketCap(row.marketCap());
+            if (sector != null || industry != null || marketCap != null) {
+                result.add(new StockSector(symbol.toUpperCase(Locale.ROOT), sector, industry, marketCap));
             }
         }
         return result;
+    }
+
+    private static Long parseMarketCap(String value) {
+        String cleaned = cleanText(value);
+        if (cleaned == null) {
+            return null;
+        }
+        String normalized = cleaned.replace("$", "").replace(",", "");
+        try {
+            double parsed = Double.parseDouble(normalized);
+            if (!Double.isFinite(parsed) || parsed <= 0) {
+                return null;
+            }
+            return Math.round(parsed);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private static String cleanText(String value) {
@@ -75,7 +93,7 @@ public class NasdaqClient {
         return trimmed;
     }
 
-    public record StockSector(String symbol, String sector, String industry) {
+    public record StockSector(String symbol, String sector, String industry, Long marketCap) {
     }
 
     private record ScreenerResponse(ScreenerData data) {
@@ -87,6 +105,6 @@ public class NasdaqClient {
     private record ScreenerTable(List<ScreenerRow> rows) {
     }
 
-    private record ScreenerRow(String symbol, String sector, String industry) {
+    private record ScreenerRow(String symbol, String sector, String industry, String marketCap) {
     }
 }

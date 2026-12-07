@@ -134,6 +134,7 @@ public class AppController {
             ticker != null ? ticker.getPrimaryExchange() : "",
             ticker != null ? ticker.getSector() : null,
             ticker != null ? ticker.getIndustry() : null,
+            ticker != null ? ticker.getMarketCap() : null,
             inWatchlist,
             bars
         );
@@ -217,6 +218,7 @@ public class AppController {
                 ticker != null ? ticker.getPrimaryExchange() : "",
                 ticker != null ? ticker.getSector() : null,
                 ticker != null ? ticker.getIndustry() : null,
+                ticker != null ? ticker.getMarketCap() : null,
                 inWatchlist,
                 result.bars()
         );
