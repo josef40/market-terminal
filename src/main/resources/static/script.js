@@ -143,6 +143,14 @@ const el = {
     btnShutdownServer: document.getElementById('btn-shutdown-server'),
     sizeCalcBox: document.getElementById('size-calc-box'),
     btnSizeCalcToggle: document.getElementById('btn-size-calc-toggle'),
+    sidePanel: document.getElementById('side-panel'),
+    moduleSwitcher: document.getElementById('module-switcher'),
+    btnModuleSwitcher: document.getElementById('btn-module-switcher'),
+    activeModuleLabel: document.getElementById('active-module-label'),
+    moduleMenu: document.getElementById('module-menu'),
+    modulePlaceholderPane: document.getElementById('module-placeholder-pane'),
+    modulePlaceholderTitle: document.getElementById('module-placeholder-title'),
+    modulePlaceholderDesc: document.getElementById('module-placeholder-desc'),
     calcStockPrice: document.getElementById('calc-stock-price'),
     calcAccountSize: document.getElementById('calc-account-size'),
     calcSharesBadge: document.getElementById('calc-shares-badge'),
@@ -3202,6 +3210,70 @@ async function toggleWatchlist(symbol) {
 
     // 3. Persist to Postgres in background
     fetch(`/api/watchlist/${encodeURIComponent(symbol)}/toggle`, { method: 'POST' }).catch(console.error);
+}
+
+// --- Module Switcher ---
+function closeModuleMenu() {
+    if (!el.moduleMenu || !el.moduleSwitcher || !el.btnModuleSwitcher) return;
+    el.moduleMenu.classList.add('hidden');
+    el.moduleSwitcher.classList.remove('open');
+    el.btnModuleSwitcher.setAttribute('aria-expanded', 'false');
+}
+
+function setActiveModule(modKey) {
+    if (!el.moduleMenu) return;
+    const options = Array.from(el.moduleMenu.querySelectorAll('.module-option'));
+    const chosen = options.find(opt => opt.dataset.module === modKey) || options[0];
+    if (!chosen) return;
+
+    const key = chosen.dataset.module;
+    const label = chosen.textContent.trim();
+    const desc = chosen.dataset.desc || '';
+
+    localStorage.setItem('cr_active_module', key);
+    if (el.activeModuleLabel) el.activeModuleLabel.textContent = label;
+    options.forEach(opt => opt.classList.toggle('active', opt === chosen));
+
+    const isCharting = key === 'charting';
+    if (el.sidePanel) el.sidePanel.classList.toggle('non-charting-mode', !isCharting);
+    if (el.modulePlaceholderPane) el.modulePlaceholderPane.classList.toggle('hidden', isCharting);
+    if (!isCharting) {
+        if (el.modulePlaceholderTitle) el.modulePlaceholderTitle.textContent = label;
+        if (el.modulePlaceholderDesc) el.modulePlaceholderDesc.textContent = desc;
+    }
+    closeModuleMenu();
+}
+
+if (el.btnModuleSwitcher && el.moduleMenu) {
+    el.btnModuleSwitcher.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isOpen = !el.moduleMenu.classList.contains('hidden');
+        if (isOpen) {
+            closeModuleMenu();
+        } else {
+            el.moduleMenu.classList.remove('hidden');
+            el.moduleSwitcher.classList.add('open');
+            el.btnModuleSwitcher.setAttribute('aria-expanded', 'true');
+        }
+    });
+
+    el.moduleMenu.querySelectorAll('.module-option').forEach(opt => {
+        opt.addEventListener('click', () => {
+            setActiveModule(opt.dataset.module);
+        });
+    });
+
+    document.addEventListener('click', (e) => {
+        if (el.moduleSwitcher && !el.moduleSwitcher.contains(e.target)) {
+            closeModuleMenu();
+        }
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeModuleMenu();
+    });
+
+    setActiveModule(localStorage.getItem('cr_active_module') || 'charting');
 }
 
 // --- Tabs & Filters ---
