@@ -3303,7 +3303,7 @@ function ensureIndicesSectorsGridBuilt() {
             `</tr>`
         ).join('');
         el.isRefTbody.innerHTML =
-            `<tr class="is-ref-group-row"><td colspan="3">Market Indices</td></tr>` +
+            `<tr class="is-ref-group-row"><td colspan="3">Major Market Indices</td></tr>` +
             renderRows(MARKET_INDICES) +
             `<tr class="is-ref-group-row"><td colspan="3">Sectors</td></tr>` +
             renderRows(MARKET_SECTORS);

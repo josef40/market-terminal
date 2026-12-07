@@ -1438,7 +1438,7 @@ body.non-charting-mode .chart-stage::after {
     padding: 6px 8px 2px;
     display: flex;
     align-items: baseline;
-    justify-content: center;
+    justify-content: flex-start;
     gap: 6px;
     background: transparent;
     border: none;
