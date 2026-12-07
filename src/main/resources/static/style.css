@@ -1385,50 +1385,56 @@ body.non-charting-mode .chart-stage::after {
     padding: 0 20px 20px;
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 0;
 }
 
 .is-section {
     width: 100%;
-    max-width: 1076px;
+    max-width: 1040px;
     margin: 0 auto;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 0;
+    border-left: 1px solid var(--border);
+}
+
+.is-top-bar + .is-section {
+    margin-top: 14px;
+    border-top: 1px solid var(--border);
 }
 
 .is-section-title {
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: #60a5fa;
     text-align: center;
+    padding: 6px 10px;
+    background: rgba(13, 17, 23, 0.55);
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
 }
 
 .is-grid {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 12px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
 }
 
 .is-grid-indices {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
-}
-
-.is-grid-indices .is-card {
-    width: 100%;
+    gap: 0;
 }
 
 .is-card {
-    width: 260px;
-    flex-shrink: 0;
+    width: 100%;
     background: #0d1117;
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    border: none;
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
     overflow: hidden;
     display: flex;
     flex-direction: column;
