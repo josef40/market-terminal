@@ -3277,6 +3277,7 @@ function closeFetchingDropdown() {
     el.fetchingDropdownMenu.classList.add('hidden');
     el.fetchingDropdown.classList.remove('open');
     el.btnFetchingDropdown.setAttribute('aria-expanded', 'false');
+    localStorage.setItem('cr_fetching_open', 'false');
 }
 
 function openFetchingDropdown() {
@@ -3285,6 +3286,7 @@ function openFetchingDropdown() {
     el.fetchingDropdownMenu.classList.remove('hidden');
     el.fetchingDropdown.classList.add('open');
     el.btnFetchingDropdown.setAttribute('aria-expanded', 'true');
+    localStorage.setItem('cr_fetching_open', 'true');
 }
 
 if (el.btnFetchingDropdown && el.fetchingDropdownMenu) {
@@ -3304,6 +3306,9 @@ if (el.btnFetchingDropdown && el.fetchingDropdownMenu) {
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') closeFetchingDropdown();
     });
+    if (localStorage.getItem('cr_fetching_open') === 'true') {
+        openFetchingDropdown();
+    }
 }
 
 let sentimentChart = null;
