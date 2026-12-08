@@ -8,10 +8,10 @@
     <title>Market Terminal</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="icon" href="/favicon.png" type="image/png">
-    <link rel="stylesheet" href="/style.css?v=149">
+    <link rel="stylesheet" href="/style.css?v=154">
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
         defer></script>
-    <script src="/script.js?v=115" defer></script>
+    <script src="/script.js?v=119" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -163,6 +163,12 @@
                             <div>Sentiment</div>
                             <div class="sentiment-card-subtitle">Price relation between all US stocks (<span id="sentiment-stocks-count">—</span>) and their 10, 20, 50, 200 moving averages.</div>
                         </div>
+                        <div class="sentiment-toolbar">
+                            <select id="sentiment-days-select" class="is-days-select sentiment-days-select" aria-label="Sentiment days">
+                                <option value="200">200 days</option>
+                                <option value="100">100 days</option>
+                            </select>
+                        </div>
                         <div class="sentiment-chart-wrap">
                             <div id="sentiment-chart-container" class="sentiment-chart-container"></div>
                             <div class="sentiment-chart-legend">
@@ -172,7 +178,12 @@
                                 <span class="sent-leg-item"><span class="sent-leg-dot ma200"></span>200</span>
                             </div>
                         </div>
-                        <div class="sentiment-table-wrap">
+                        <div id="sentiment-table-wrap" class="sentiment-table-wrap">
+                            <button id="btn-sentiment-scroll-top" class="btn-sentiment-scroll-top hidden" type="button" title="Back to top" aria-label="Back to top">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                    <polyline points="18 15 12 9 6 15" />
+                                </svg>
+                            </button>
                             <table class="sentiment-table">
                                 <thead>
                                     <tr>

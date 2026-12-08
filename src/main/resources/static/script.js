@@ -173,6 +173,9 @@ const el = {
     sentimentChartContainer: document.getElementById('sentiment-chart-container'),
     sentimentTbody: document.getElementById('sentiment-tbody'),
     sentimentDaysCount: document.getElementById('sentiment-days-count'),
+    sentimentDaysSelect: document.getElementById('sentiment-days-select'),
+    sentimentTableWrap: document.getElementById('sentiment-table-wrap'),
+    btnSentimentScrollTop: document.getElementById('btn-sentiment-scroll-top'),
     indicesSectorsView: document.getElementById('indices-sectors-view'),
     isRefBox: document.getElementById('is-ref-box'),
     btnIsRefToggle: document.getElementById('btn-is-ref-toggle'),
@@ -3783,6 +3786,17 @@ function ensureSentimentChart() {
             horzLine: { visible: false, labelVisible: false },
             vertLine: { labelVisible: false },
         },
+        handleScroll: {
+            mouseWheel: false,
+            pressedMouseMove: true,
+            horzTouchDrag: true,
+            vertTouchDrag: false,
+        },
+        handleScale: {
+            mouseWheel: false,
+            pinch: false,
+            axisPressedMouseMove: false,
+        },
     });
 
     const makeSeries = (color, fixedRange = false) => sentimentChart.addLineSeries({
@@ -3790,7 +3804,7 @@ function ensureSentimentChart() {
         lineWidth: 1,
         priceLineVisible: false,
         lastValueVisible: false,
-        crosshairMarkerVisible: true,
+        crosshairMarkerVisible: false,
         priceFormat: {
             type: 'price',
             precision: 1,
@@ -3850,36 +3864,63 @@ function updateSentimentChart(rows) {
     sentimentChart.timeScale().fitContent();
 }
 
+let sentimentDays = Number(localStorage.getItem('cr_sentiment_days')) === 100 ? 100 : 200;
+let sentimentBreadthRows = [];
+
+if (el.sentimentDaysSelect) {
+    el.sentimentDaysSelect.value = String(sentimentDays);
+    el.sentimentDaysSelect.addEventListener('change', () => {
+        sentimentDays = Number(el.sentimentDaysSelect.value) === 100 ? 100 : 200;
+        localStorage.setItem('cr_sentiment_days', String(sentimentDays));
+        renderSentimentData();
+    });
+}
+
+if (el.sentimentTableWrap && el.btnSentimentScrollTop) {
+    el.sentimentTableWrap.addEventListener('scroll', () => {
+        el.btnSentimentScrollTop.classList.toggle('hidden', el.sentimentTableWrap.scrollTop <= 0);
+    });
+    el.btnSentimentScrollTop.addEventListener('click', () => {
+        el.sentimentTableWrap.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+}
+
+function renderSentimentData() {
+    if (!el.sentimentTbody) return;
+    const rows = sentimentBreadthRows.slice(0, sentimentDays);
+    if (el.sentimentDaysCount) {
+        el.sentimentDaysCount.textContent = `${rows.length} day${rows.length === 1 ? '' : 's'}`;
+    }
+    updateSentimentChart(rows);
+    if (rows.length === 0) {
+        el.sentimentTbody.innerHTML = '<tr><td colspan="5" class="sent-empty">No daily data yet — open Fetching → Sentiment → Sync 400d</td></tr>';
+        return;
+    }
+    const renderCell = (val) => {
+        if (val == null || !Number.isFinite(val)) {
+            return '<td class="sent-empty">—</td>';
+        }
+        const cls = val >= 0.5 ? 'sent-bull' : 'sent-bear';
+        return `<td class="${cls}">${val.toFixed(2)}</td>`;
+    };
+    el.sentimentTbody.innerHTML = rows.map(r =>
+        `<tr>` +
+        `<td class="sent-date">${r.date}</td>` +
+        renderCell(r.ma10) +
+        renderCell(r.ma20) +
+        renderCell(r.ma50) +
+        renderCell(r.ma200) +
+        `</tr>`
+    ).join('');
+}
+
 async function loadSentimentBreadth() {
     if (!el.sentimentTbody) return;
     try {
         const res = await fetch('/api/sentiment/breadth');
         if (!res.ok) return;
-        const rows = await res.json();
-        if (el.sentimentDaysCount) {
-            el.sentimentDaysCount.textContent = `${rows.length} day${rows.length === 1 ? '' : 's'}`;
-        }
-        updateSentimentChart(rows);
-        if (rows.length === 0) {
-            el.sentimentTbody.innerHTML = '<tr><td colspan="5" class="sent-empty">No daily data yet — open Fetching → Sentiment → Sync 400d</td></tr>';
-            return;
-        }
-        const renderCell = (val) => {
-            if (val == null || !Number.isFinite(val)) {
-                return '<td class="sent-empty">—</td>';
-            }
-            const cls = val >= 0.5 ? 'sent-bull' : 'sent-bear';
-            return `<td class="${cls}">${val.toFixed(2)}</td>`;
-        };
-        el.sentimentTbody.innerHTML = rows.map(r =>
-            `<tr>` +
-            `<td class="sent-date">${r.date}</td>` +
-            renderCell(r.ma10) +
-            renderCell(r.ma20) +
-            renderCell(r.ma50) +
-            renderCell(r.ma200) +
-            `</tr>`
-        ).join('');
+        sentimentBreadthRows = await res.json();
+        renderSentimentData();
     } catch {
         // ignore transient error
     }
