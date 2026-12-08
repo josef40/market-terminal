@@ -768,6 +768,7 @@ public class SyncService {
         dailyChartCache.clear();
         chart15mCache.clear();
         chart1mCache.clear();
+        screenerService.invalidateCache();
     }
 
     private final AtomicBoolean allStocksRunning = new AtomicBoolean(false);
@@ -1304,6 +1305,7 @@ public class SyncService {
         if (ticker != null) {
             ticker.setLastHourlySyncDate(targetDate);
             tickerRepository.save(ticker);
+            screenerService.invalidateCache();
         }
     }
 
@@ -1470,6 +1472,7 @@ public class SyncService {
             ps.setDouble(6, bar.c());
             ps.setDouble(7, bar.v());
         });
+        screenerService.invalidateCache();
     }
 
     /**
@@ -1528,6 +1531,7 @@ public class SyncService {
             ps.setDouble(6, bar.c());
             ps.setDouble(7, bar.v());
         });
+        screenerService.invalidateCache();
     }
 
     private void pruneOldHourlyBars(String symbol) {

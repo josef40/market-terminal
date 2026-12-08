@@ -28,6 +28,13 @@ public class ScreenerService {
     private final WatchlistRepository watchlistRepository;
     private final TickerRepository tickerRepository;
 
+    private volatile List<Object[]> cachedDefaultMetrics;
+    private final Object metricsCacheLock = new Object();
+
+    public void invalidateCache() {
+        cachedDefaultMetrics = null;
+    }
+
     public List<ScreenerRow> screen(
         double minDollarVol,
         double minAdrPct,
@@ -44,7 +51,8 @@ public class ScreenerService {
             watchlist.add(item.getSymbol());
         }
 
-        List<Object[]> rawRows = dailyBarRepository.computeScreenerMetrics(exList, typeList);
+        boolean isDefault = exList.equals(DEFAULT_EXCHANGES) && typeList.equals(DEFAULT_TYPES);
+        List<Object[]> rawRows = isDefault ? getOrLoadDefaultMetrics(exList, typeList) : dailyBarRepository.computeScreenerMetrics(exList, typeList);
         List<ScreenerRow> result = new ArrayList<>();
 
         for (Object[] row : rawRows) {
@@ -63,6 +71,22 @@ public class ScreenerService {
         return result;
     }
 
+    private List<Object[]> getOrLoadDefaultMetrics(List<String> exList, List<String> typeList) {
+        List<Object[]> cached = cachedDefaultMetrics;
+        if (cached != null) {
+            return cached;
+        }
+        synchronized (metricsCacheLock) {
+            cached = cachedDefaultMetrics;
+            if (cached != null) {
+                return cached;
+            }
+            List<Object[]> loaded = dailyBarRepository.computeScreenerMetrics(exList, typeList);
+            cachedDefaultMetrics = loaded;
+            return loaded;
+        }
+    }
+
     public List<ScreenerRow> getWatchlistRows() {
         List<WatchlistItem> items = watchlistRepository.findAllByOrderBySortOrderAscAddedAtAsc();
         if (items.isEmpty()) {
@@ -74,13 +98,11 @@ public class ScreenerService {
             watchlist.add(item.getSymbol());
         }
 
-        List<Object[]> rawRows = dailyBarRepository.computeScreenerMetrics(DEFAULT_EXCHANGES, DEFAULT_TYPES);
+        List<Object[]> rawRows = dailyBarRepository.computeWatchlistMetrics(watchlist);
         Map<String, ScreenerRow> bySymbol = new HashMap<>();
         for (Object[] row : rawRows) {
             ScreenerRow dto = mapRow(row, watchlist);
-            if (watchlist.contains(dto.symbol())) {
-                bySymbol.put(dto.symbol(), dto);
-            }
+            bySymbol.put(dto.symbol(), dto);
         }
 
         List<ScreenerRow> ordered = new ArrayList<>(items.size());
