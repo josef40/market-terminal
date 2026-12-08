@@ -882,7 +882,7 @@ button:disabled {
 
 .side-panel-topbar {
     position: relative;
-    z-index: 2;
+    z-index: 70;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: stretch;
@@ -969,6 +969,7 @@ button:disabled {
     max-width: calc(100vw - 24px);
     max-height: calc(100vh - 48px);
     overflow-y: auto;
+    overscroll-behavior: contain;
     z-index: 65;
     background: var(--bg-panel);
     border: 1px solid var(--border);
@@ -1185,7 +1186,7 @@ button:disabled {
     top: 0;
     right: 0;
     width: 300px;
-    z-index: 40;
+    z-index: 70;
     background: transparent;
     border-left-color: transparent;
 }
@@ -1240,7 +1241,7 @@ button:disabled {
     top: 0;
     right: 0;
     width: 300px;
-    z-index: 40;
+    z-index: 70;
     background: transparent;
     border-left-color: transparent;
     pointer-events: none;

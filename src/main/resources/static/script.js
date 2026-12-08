@@ -3736,6 +3736,9 @@ function openFetchingDropdown() {
 }
 
 if (el.btnFetchingDropdown && el.fetchingDropdownMenu) {
+    el.fetchingDropdownMenu.addEventListener('wheel', (e) => {
+        e.stopPropagation();
+    }, { passive: true });
     el.btnFetchingDropdown.addEventListener('click', (e) => {
         e.stopPropagation();
         if (el.fetchingDropdownMenu.classList.contains('hidden')) {
