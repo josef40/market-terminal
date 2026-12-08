@@ -45,6 +45,7 @@ public interface DailyBarRepository extends JpaRepository<DailyBar, Long> {
             WHERE t.active = true
               AND t.primary_exchange IN (:exchanges)
               AND t.type IN (:types)
+              AND b.trade_date >= (SELECT MAX(trade_date) - 60 FROM daily_bar)
         )
         SELECT
             r.symbol,

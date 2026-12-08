@@ -5338,7 +5338,27 @@ if (el.btnShutdownServer) {
     }
     syncUrlFromState();
 
-    await Promise.all([loadWatchlist(), loadWatchlistSections(), loadBatchFetchQueue(), loadScreener(), loadAllStocks(), loadDrawingHistory(), loadSyncLogs(), loadChartAvailability(), loadBackupStatus()]);
+    if (state.activeSymbol) {
+        openSymbolChart(state.activeSymbol);
+    }
+
+    const watchlistPromise = Promise.all([loadWatchlist(), loadWatchlistSections()]);
+    const screenerPromise = loadScreener();
+    const allStocksPromise = loadAllStocks();
+    loadBatchFetchQueue();
+    loadDrawingHistory();
+    loadSyncLogs();
+    loadChartAvailability();
+    loadBackupStatus();
+
+    if (initialTab === 'watchlist') {
+        await watchlistPromise;
+    } else if (initialTab === 'screener') {
+        await screenerPromise;
+    } else if (initialTab === 'all-stocks') {
+        await allStocksPromise;
+    }
+
     pollSyncStatus();
     pollBatchFetchStatus();
     pollAllStocksFetchStatus();
@@ -5348,13 +5368,10 @@ if (el.btnShutdownServer) {
         if (state.activeSymbol) {
             const idx = getActiveRows().findIndex(r => r.symbol === state.activeSymbol);
             if (idx >= 0) {
-                selectIndex(idx);
-            } else {
-                openSymbolChart(state.activeSymbol);
+                state.selectedIndex = idx;
+                renderList();
             }
         }
-    } else if (state.activeSymbol) {
-        openSymbolChart(state.activeSymbol);
     }
     isListScrollInitialized = true;
     pollSyncStatus();
