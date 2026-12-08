@@ -8,10 +8,10 @@
     <title>Market Terminal</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="icon" href="/favicon.png" type="image/png">
-    <link rel="stylesheet" href="/style.css?v=154">
+    <link rel="stylesheet" href="/style.css?v=157">
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
         defer></script>
-    <script src="/script.js?v=119" defer></script>
+    <script src="/script.js?v=121" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -150,7 +150,6 @@
                 </div>
                 <canvas id="draw-canvas" class="draw-canvas"></canvas>
                 <div id="hover-time-pill" class="hover-time-pill hidden"></div>
-                <div id="app-version" class="app-version">dev</div>
                 <button id="btn-chart-push-left" class="btn-chart-push-left" title="Push chart left 2x" aria-label="Push chart left 2x">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                         <line x1="19" y1="12" x2="5" y2="12" />
@@ -264,6 +263,7 @@
             <div id="side-panel-topbar" class="side-panel-topbar">
                 <div id="module-switcher" class="module-switcher">
                     <button id="btn-module-switcher" class="module-switcher-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
+                        <span id="app-version" class="module-switcher-version"></span>
                         <span id="active-module-label">Charting</span>
                         <svg class="module-switcher-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                             <polyline points="6 9 12 15 18 9" />

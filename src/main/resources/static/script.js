@@ -1515,6 +1515,9 @@ document.addEventListener('keydown', (e) => {
 const chartStageEl = el.chartContainer.parentElement;
 if (chartStageEl) {
     chartStageEl.addEventListener('contextmenu', (e) => {
+        if (document.body.classList.contains('non-charting-mode')) {
+            return;
+        }
         e.preventDefault();
         closeChartContextMenu();
 
@@ -5254,12 +5257,11 @@ if (el.btnShutdownServer) {
         .then(r => r.ok ? r.json() : null)
         .then(v => {
             if (v && v.version && el.appVersion) {
-                el.appVersion.textContent = v.version
+                const verLine = v.version
                     .split(/\r?\n/)
                     .map(s => s.trim())
-                    .filter(Boolean)
-                    .reverse()
-                    .join(' · ');
+                    .find(Boolean);
+                if (verLine) el.appVersion.textContent = verLine;
             }
         })
         .catch(() => { });
