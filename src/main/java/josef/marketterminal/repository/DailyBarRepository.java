@@ -138,7 +138,6 @@ public interface DailyBarRepository extends JpaRepository<DailyBar, Long> {
         FROM recent_bars
         GROUP BY trade_date
         ORDER BY trade_date DESC
-        LIMIT 800
         """, nativeQuery = true)
     List<Object[]> computeSentimentBreadth(
         @Param("exchanges") List<String> exchanges,

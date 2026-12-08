@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="/style.css?v=189">
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
         defer></script>
-    <script src="/script.js?v=151" defer></script>
+    <script src="/script.js?v=153" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -172,12 +172,12 @@
                             <div id="sentiment-days-toggle" class="days-toggle-group days-toggle-sm" role="group" aria-label="Sentiment days">
                                 <button type="button" class="btn-days-opt" data-days="100">100d</button>
                                 <button type="button" class="btn-days-opt" data-days="200">200d</button>
-                                <button type="button" class="btn-days-opt" data-days="400">400d</button>
-                                <button type="button" class="btn-days-opt" data-days="800">800d</button>
+                                <button type="button" class="btn-days-opt" data-days="max">Max</button>
                             </div>
                         </div>
                         <div class="sentiment-chart-wrap">
                             <div id="sentiment-chart-container" class="sentiment-chart-container"></div>
+                            <div id="sentiment-y-axis" class="sentiment-y-axis"></div>
                             <div class="sentiment-chart-legend">
                                 <button type="button" class="sent-leg-item active" data-ma="ma10" title="Toggle 10 MA"><span class="sent-leg-dot ma10"></span>10</button>
                                 <button type="button" class="sent-leg-item active" data-ma="ma20" title="Toggle 20 MA"><span class="sent-leg-dot ma20"></span>20</button>
@@ -231,12 +231,18 @@
                                 </div>
                             </div>
                             <div class="is-controls-row">
-                                <button id="btn-is-ma-toggle" class="is-ma-btn active" type="button" title="Toggle 10, 20, 50, 200 moving averages">MA 10·20·50·200</button>
+                                <div id="is-ma-toggle-group" class="is-ma-group" role="group" aria-label="Moving averages">
+                                    <button type="button" class="sent-leg-item active" data-ma="10" title="Toggle 10 MA"><span class="sent-leg-dot ma10"></span>10</button>
+                                    <button type="button" class="sent-leg-item active" data-ma="20" title="Toggle 20 MA"><span class="sent-leg-dot ma20"></span>20</button>
+                                    <button type="button" class="sent-leg-item active" data-ma="50" title="Toggle 50 MA"><span class="sent-leg-dot ma50"></span>50</button>
+                                    <button type="button" class="sent-leg-item active" data-ma="200" title="Toggle 200 MA"><span class="sent-leg-dot ma200"></span>200</button>
+                                </div>
                                 <button id="btn-is-draw-toggle" class="is-ma-btn" type="button" title="Toggle freehand drawing on charts">Draw</button>
                                 <button id="btn-is-clear-drawings" class="is-ma-btn" type="button" title="Delete all drawings on Indices &amp; Sectors charts">Clear Drawings</button>
                                 <div id="is-days-toggle" class="days-toggle-group" role="group" aria-label="Chart days">
                                     <button type="button" class="btn-days-opt" data-days="100">100d</button>
                                     <button type="button" class="btn-days-opt" data-days="200">200d</button>
+                                    <button type="button" class="btn-days-opt" data-days="max">Max</button>
                                 </div>
                             </div>
                         </div>
@@ -419,20 +425,20 @@
                             <div class="fetching-cat-label">Sentiment</div>
                             <div class="fetching-section fetching-sync-box">
                                 <div class="fetching-section-header">
-                                    <span>1000d Daily History</span>
+                                    <span>Max Daily History</span>
                                     <span class="fetching-section-hint">Manual only · 1 call/day</span>
                                 </div>
                                 <div class="fetching-section-body">
                                     <div class="fetching-sync-top">
                                         <span id="sentiment-progress-eta" class="pane-count">Ready</span>
                                         <div class="fetching-sync-buttons">
-                                            <button id="btn-sync-sentiment" class="btn-primary btn-xs" title="Fetch up to 1000 trading days of grouped daily bars for Sentiment (shows 800d with 200d SMA)">Sync 1000d</button>
+                                            <button id="btn-sync-sentiment" class="btn-primary btn-xs" title="Fetch all available trading days of grouped daily bars for Sentiment (stops at plan limit)">Sync Max</button>
                                             <button id="btn-sync-sentiment-stop" class="btn-danger btn-xs hidden">Stop</button>
                                         </div>
                                     </div>
                                     <div class="batch-progress-box">
                                         <div class="batch-progress-meta">
-                                            <span id="sentiment-sync-status-text" class="batch-call-timer">0 / 1000 days</span>
+                                            <span id="sentiment-sync-status-text" class="batch-call-timer">0 days</span>
                                             <span id="sentiment-pct-text" class="batch-pct-text">0%</span>
                                         </div>
                                         <div class="batch-progress-track">
@@ -444,20 +450,20 @@
                             <div class="fetching-cat-label">Indices &amp; Sectors</div>
                             <div class="fetching-section fetching-sync-box">
                                 <div class="fetching-section-header">
-                                    <span>400d Daily History</span>
+                                    <span>Max Daily History</span>
                                     <span class="fetching-section-hint">Manual only</span>
                                 </div>
                                 <div class="fetching-section-body">
                                     <div class="fetching-sync-top">
                                         <span id="is-progress-eta" class="pane-count">Ready</span>
                                         <div class="fetching-sync-buttons">
-                                            <button id="btn-sync-is" class="btn-primary btn-xs" title="Fetch 400+ trading days of daily bars for Indices &amp; Sectors">Sync 400d</button>
+                                            <button id="btn-sync-is" class="btn-primary btn-xs" title="Fetch all available trading days of daily bars for Indices &amp; Sectors (stops at plan limit)">Sync Max</button>
                                             <button id="btn-sync-is-stop" class="btn-danger btn-xs hidden">Stop</button>
                                         </div>
                                     </div>
                                     <div class="batch-progress-box">
                                         <div class="batch-progress-meta">
-                                            <span id="is-sync-status-text" class="batch-call-timer">0 / 400 days</span>
+                                            <span id="is-sync-status-text" class="batch-call-timer">0 days</span>
                                             <span id="is-pct-text" class="batch-pct-text">0%</span>
                                         </div>
                                         <div class="batch-progress-track">

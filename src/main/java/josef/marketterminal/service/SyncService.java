@@ -285,7 +285,7 @@ public class SyncService {
             return false;
         }
         stopRequested.set(false);
-        addLog("INFO", "Started Sentiment 1000d History Sync");
+        addLog("INFO", "Started Sentiment Max History Sync");
         CompletableFuture.runAsync(() -> {
             activeSyncThread = Thread.currentThread();
             try {
@@ -380,6 +380,11 @@ public class SyncService {
 
     @EventListener(ApplicationReadyEvent.class)
     public void catchUpAutoSyncOnStartup() {
+        String placeholders = INDICES_SECTORS_SYMBOLS.stream().map(s -> "?").collect(java.util.stream.Collectors.joining(","));
+        jdbcTemplate.update(
+            "DELETE FROM daily_bar WHERE symbol IN (" + placeholders + ") AND EXTRACT(DOW FROM trade_date) IN (0, 6)",
+            INDICES_SECTORS_SYMBOLS.toArray()
+        );
         syncStateRepository.save(new SyncState(STATE_AUTO_SYNC_ENABLED, "true", Instant.now()));
         triggerAutoSyncIfNeeded("Startup sync");
     }
@@ -1070,13 +1075,14 @@ public class SyncService {
             INDICES_SECTORS_SYMBOLS.toArray()
         );
         int ready = 0;
-        int minDays = counts.size() < INDICES_SECTORS_SYMBOLS.size() ? 0 : 400;
+        int minDays = counts.size() < INDICES_SECTORS_SYMBOLS.size() ? 0 : Integer.MAX_VALUE;
         for (int c : counts) {
-            if (c >= 400) ready++;
+            if (c > 0) ready++;
             if (counts.size() >= INDICES_SECTORS_SYMBOLS.size()) {
-                minDays = Math.min(minDays, Math.min(400, c));
+                minDays = Math.min(minDays, c);
             }
         }
+        if (minDays == Integer.MAX_VALUE) minDays = 0;
         return new int[] { ready, minDays };
     }
 
@@ -1090,71 +1096,95 @@ public class SyncService {
         indicesSectorsStopRequested.set(false);
         indicesSectorsCompleted = 0;
         indicesSectorsTotal = INDICES_SECTORS_SYMBOLS.size();
-        indicesSectorsMessage = "Starting 400d Indices & Sectors fetch...";
-        addLog("INFO", "Started Indices & Sectors 400d Daily History fetch (14 ETFs)");
+        indicesSectorsMessage = "Starting Max Indices & Sectors fetch...";
+        addLog("INFO", "Started Indices & Sectors Max Daily History fetch (14 ETFs)");
 
         CompletableFuture.runAsync(() -> {
             indicesSectorsThread = Thread.currentThread();
             try {
                 LocalDate todayEt = LocalDate.now(ET_ZONE);
                 LocalDate toDate = previousTradingDay(todayEt);
-                LocalDate fromDate = toDate.minusDays(620);
+                LocalDate minFloor = LocalDate.of(1990, 1, 1);
 
                 String placeholders = INDICES_SECTORS_SYMBOLS.stream().map(s -> "?").collect(java.util.stream.Collectors.joining(","));
-                java.util.Map<String, Integer> existingCounts = new java.util.HashMap<>();
+                java.util.Map<String, LocalDate> earliestDates = new java.util.HashMap<>();
+                java.util.Map<String, LocalDate> latestDates = new java.util.HashMap<>();
                 jdbcTemplate.query(
-                    "SELECT symbol, COUNT(*) AS cnt FROM daily_bar WHERE symbol IN (" + placeholders + ") GROUP BY symbol",
+                    "SELECT symbol, MIN(trade_date) AS min_d, MAX(trade_date) AS max_d FROM daily_bar WHERE symbol IN (" + placeholders + ") GROUP BY symbol",
                     (rs) -> {
-                        existingCounts.put(rs.getString("symbol"), rs.getInt("cnt"));
+                        Date minD = rs.getDate("min_d");
+                        Date maxD = rs.getDate("max_d");
+                        if (minD != null) earliestDates.put(rs.getString("symbol"), minD.toLocalDate());
+                        if (maxD != null) latestDates.put(rs.getString("symbol"), maxD.toLocalDate());
                     },
                     INDICES_SECTORS_SYMBOLS.toArray()
                 );
 
+                String insertSql = """
+                    INSERT INTO daily_bar (symbol, trade_date, open, high, low, close, volume)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (symbol, trade_date) DO NOTHING
+                    """;
+
                 for (String sym : INDICES_SECTORS_SYMBOLS) {
                     if (indicesSectorsStopRequested.get()) {
                         indicesSectorsMessage = "Stopped";
-                        addLog("WARN", "Indices & Sectors 400d fetch stopped");
+                        addLog("WARN", "Indices & Sectors fetch stopped");
                         return;
                     }
-                    if (existingCounts.getOrDefault(sym, 0) >= 400) {
-                        indicesSectorsCompleted++;
-                        indicesSectorsMessage = indicesSectorsCompleted + "/" + indicesSectorsTotal + " (" + sym + " ready)";
-                        continue;
-                    }
                     indicesSectorsMessage = "Fetching " + sym + " (" + indicesSectorsCompleted + "/" + indicesSectorsTotal + ")...";
-                    HourlyAggsResponse aggs = massiveClient.fetchDailyBars(sym, fromDate, toDate);
-                    if (aggs != null && aggs.results() != null && !aggs.results().isEmpty()) {
-                        String sql = """
-                            INSERT INTO daily_bar (symbol, trade_date, open, high, low, close, volume)
-                            VALUES (?, ?, ?, ?, ?, ?, ?)
-                            ON CONFLICT (symbol, trade_date) DO NOTHING
-                            """;
-                        List<HourlyAggBar> valid = aggs.results().stream()
-                            .filter(r -> r != null && r.t() > 0)
-                            .toList();
-                        jdbcTemplate.batchUpdate(sql, valid, 500, (ps, bar) -> {
-                            LocalDate d = Instant.ofEpochMilli(bar.t()).atZone(ET_ZONE).toLocalDate();
-                            ps.setString(1, sym);
-                            ps.setDate(2, Date.valueOf(d));
-                            ps.setDouble(3, bar.o());
-                            ps.setDouble(4, bar.h());
-                            ps.setDouble(5, bar.l());
-                            ps.setDouble(6, bar.c());
-                            ps.setDouble(7, bar.v());
-                        });
+                    int savedBars = 0;
+
+                    LocalDate latest = latestDates.get(sym);
+                    if (latest != null && latest.isBefore(toDate)) {
+                        try {
+                            HourlyAggsResponse recent = massiveClient.fetchDailyBars(sym, latest.plusDays(1), toDate);
+                            savedBars += insertIndicesSectorsBars(insertSql, sym, recent);
+                        } catch (org.springframework.web.client.HttpClientErrorException.Forbidden ignored) {
+                            // keep going with older check below
+                        }
                     }
+
+                    LocalDate earliest = earliestDates.get(sym);
+                    LocalDate chunkEnd = earliest != null ? earliest.minusDays(1) : toDate;
+                    int emptyChunks = 0;
+                    while (!chunkEnd.isBefore(minFloor)) {
+                        if (indicesSectorsStopRequested.get()) {
+                            indicesSectorsMessage = "Stopped";
+                            addLog("WARN", "Indices & Sectors fetch stopped");
+                            return;
+                        }
+                        LocalDate chunkFrom = chunkEnd.minusDays(364);
+                        if (chunkFrom.isBefore(minFloor)) chunkFrom = minFloor;
+                        try {
+                            HourlyAggsResponse aggs = massiveClient.fetchDailyBars(sym, chunkFrom, chunkEnd);
+                            int inserted = insertIndicesSectorsBars(insertSql, sym, aggs);
+                            savedBars += inserted;
+                            if (inserted == 0) {
+                                emptyChunks++;
+                                if (emptyChunks >= 2) break;
+                            } else {
+                                emptyChunks = 0;
+                            }
+                        } catch (org.springframework.web.client.HttpClientErrorException.Forbidden e) {
+                            addLog("INFO", sym + ": reached Massive historical limit at " + chunkFrom);
+                            break;
+                        }
+                        chunkEnd = chunkFrom.minusDays(1);
+                    }
+
                     indicesSectorsCompleted++;
                     indicesSectorsMessage = indicesSectorsCompleted + "/" + indicesSectorsTotal + " (" + sym + " fetched)";
-                    addLog("OK", sym + " (" + indicesSectorsCompleted + "/" + indicesSectorsTotal + "): 400d daily bars synced");
+                    addLog("OK", sym + " (" + indicesSectorsCompleted + "/" + indicesSectorsTotal + "): +" + savedBars + " daily bars synced");
                 }
                 screenerService.invalidateCache();
                 indicesSectorsMessage = "Complete (14/14 ETFs)";
-                addLog("OK", "Indices & Sectors 400d Daily History complete");
+                addLog("OK", "Indices & Sectors Max Daily History complete");
             } catch (Exception e) {
                 if (indicesSectorsStopRequested.get()) {
                     indicesSectorsMessage = "Stopped";
                 } else {
-                    log.error("Indices & Sectors 400d fetch failed", e);
+                    log.error("Indices & Sectors fetch failed", e);
                     indicesSectorsMessage = "Error: " + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
                     addLog("ERROR", "Indices & Sectors fetch failed: " + indicesSectorsMessage);
                 }
@@ -1164,6 +1194,27 @@ public class SyncService {
             }
         });
         return true;
+    }
+
+    private int insertIndicesSectorsBars(String sql, String sym, HourlyAggsResponse aggs) {
+        if (aggs == null || aggs.results() == null || aggs.results().isEmpty()) {
+            return 0;
+        }
+        List<HourlyAggBar> valid = aggs.results().stream()
+            .filter(r -> r != null && r.t() > 0)
+            .toList();
+        if (valid.isEmpty()) return 0;
+        jdbcTemplate.batchUpdate(sql, valid, 500, (ps, bar) -> {
+            LocalDate d = Instant.ofEpochMilli(bar.t()).atZone(java.time.ZoneOffset.UTC).toLocalDate();
+            ps.setString(1, sym);
+            ps.setDate(2, Date.valueOf(d));
+            ps.setDouble(3, bar.o());
+            ps.setDouble(4, bar.h());
+            ps.setDouble(5, bar.l());
+            ps.setDouble(6, bar.c());
+            ps.setDouble(7, bar.v());
+        });
+        return valid.size();
     }
 
     public void stopIndicesSectorsFetch() {
@@ -1320,7 +1371,6 @@ public class SyncService {
             }
         }
 
-        dailyBarRepository.deleteOlderThan(todayEt.minusDays(1550));
         sentimentBreadthService.refreshSentimentBreadth();
         phase = "IDLE";
         message = "Daily sync complete";
@@ -1338,50 +1388,59 @@ public class SyncService {
         if (!massiveClient.isConfigured()) {
             throw new IllegalStateException("MASSIVE_API_KEY is missing in .env");
         }
-        final int targetDays = 1000;
         phase = "SENTIMENT_HISTORY";
         LocalDate todayEt = LocalDate.now(ET_ZONE);
+        LocalDate minFloor = LocalDate.of(1990, 1, 1);
         java.util.Set<LocalDate> groupedDates = new java.util.HashSet<>(getGroupedDailyDates());
         int daysHave = groupedDates.size();
+        int newlyFetched = 0;
         completed = daysHave;
-        total = targetDays;
-        message = String.format("%d/%d days fetched", daysHave, targetDays);
+        total = 0;
+        message = daysHave + " days fetched";
 
-        LocalDate cursor = todayEt.minusDays(1);
-        for (int i = 0; i < 1600 && daysHave < targetDays; i++) {
-            if (stopRequested.get()) {
-                phase = "STOPPED";
-                message = "Stopped during 1000d history sync";
-                return;
-            }
-            if (cursor.getDayOfWeek() != DayOfWeek.SATURDAY
-                    && cursor.getDayOfWeek() != DayOfWeek.SUNDAY
-                    && !groupedDates.contains(cursor)
-                    && !isKnownHoliday(cursor)) {
-                try {
-                    GroupedDailyResponse resp = massiveClient.fetchGroupedDaily(cursor);
-                    if (resp != null && resp.results() != null && !resp.results().isEmpty()) {
-                        batchInsertDailyBars(cursor, resp.results());
-                        daysHave++;
-                        completed = daysHave;
-                        message = String.format("%d/%d days fetched", daysHave, targetDays);
-                        addLog("OK", cursor + ": saved " + resp.results().size() + " daily bars (" + daysHave + "/" + targetDays + ")");
-                    } else {
-                        markHoliday(cursor);
-                        addLog("INFO", cursor + ": no trading data (holiday), skipped");
-                    }
-                } catch (org.springframework.web.client.HttpClientErrorException.NotFound e) {
-                    markHoliday(cursor);
-                    addLog("INFO", cursor + ": market holiday, skipped");
+        try {
+            LocalDate cursor = todayEt.minusDays(1);
+            while (!cursor.isBefore(minFloor)) {
+                if (stopRequested.get()) {
+                    phase = "STOPPED";
+                    message = "Stopped (" + daysHave + " days)";
+                    return;
                 }
+                if (cursor.getDayOfWeek() != DayOfWeek.SATURDAY
+                        && cursor.getDayOfWeek() != DayOfWeek.SUNDAY
+                        && !groupedDates.contains(cursor)
+                        && !isKnownHoliday(cursor)) {
+                    try {
+                        GroupedDailyResponse resp = massiveClient.fetchGroupedDaily(cursor);
+                        if (resp != null && resp.results() != null && !resp.results().isEmpty()) {
+                            batchInsertDailyBars(cursor, resp.results());
+                            daysHave++;
+                            newlyFetched++;
+                            completed = daysHave;
+                            message = daysHave + " days fetched (" + cursor + ")";
+                            addLog("OK", cursor + ": saved " + resp.results().size() + " daily bars (" + daysHave + " days total)");
+                        } else {
+                            markHoliday(cursor);
+                            addLog("INFO", cursor + ": no trading data (holiday), skipped");
+                        }
+                    } catch (org.springframework.web.client.HttpClientErrorException.NotFound e) {
+                        markHoliday(cursor);
+                        addLog("INFO", cursor + ": market holiday, skipped");
+                    } catch (org.springframework.web.client.HttpClientErrorException.Forbidden e) {
+                        addLog("WARN", "Reached Massive historical limit at " + daysHave + " days (" + cursor + ")");
+                        break;
+                    }
+                }
+                cursor = cursor.minusDays(1);
             }
-            cursor = cursor.minusDays(1);
+            phase = "IDLE";
+            message = "Sentiment sync complete (" + daysHave + " days)";
+            addLog("OK", "Sentiment Max History Sync finished (" + daysHave + " days)");
+        } finally {
+            if (newlyFetched > 0) {
+                sentimentBreadthService.refreshSentimentBreadth();
+            }
         }
-
-        sentimentBreadthService.refreshSentimentBreadth();
-        phase = "IDLE";
-        message = "Sentiment 1000d sync complete (" + daysHave + " days)";
-        addLog("OK", "Sentiment 1000d History Sync finished (" + daysHave + " days)");
     }
 
     private void runHourlySyncInternal(double minDollarVol, double minAdrPct, String maFilter) {

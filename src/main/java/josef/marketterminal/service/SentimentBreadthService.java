@@ -1,5 +1,6 @@
 package josef.marketterminal.service;
 
+import jakarta.persistence.EntityManager;
 import josef.marketterminal.dto.ChartDtos.SentimentBreadthRow;
 import josef.marketterminal.model.SentimentBreadth;
 import josef.marketterminal.repository.DailyBarRepository;
@@ -18,10 +19,11 @@ public class SentimentBreadthService {
 
     private final SentimentBreadthRepository sentimentBreadthRepository;
     private final DailyBarRepository dailyBarRepository;
+    private final EntityManager entityManager;
 
     @Transactional
     public List<SentimentBreadthRow> getSentimentBreadth() {
-        List<SentimentBreadth> stored = sentimentBreadthRepository.findTop800ByOrderByTradeDateDesc();
+        List<SentimentBreadth> stored = sentimentBreadthRepository.findAllByOrderByTradeDateDesc();
         if (stored.isEmpty() && dailyBarRepository.count() > 0) {
             stored = recomputeAndSave();
         }
@@ -55,6 +57,7 @@ public class SentimentBreadthService {
             ))
             .toList();
         sentimentBreadthRepository.deleteAllInBatch();
+        entityManager.clear();
         return sentimentBreadthRepository.saveAll(entities);
     }
 

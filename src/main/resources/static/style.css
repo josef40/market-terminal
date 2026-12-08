@@ -1466,12 +1466,32 @@ body.non-charting-mode .chart-stage::after {
     height: 220px;
     flex-shrink: 0;
     border-bottom: 1px solid var(--border);
-    background: #0d1117;
+    background: transparent;
 }
 
 .sentiment-chart-container {
-    width: 100%;
+    width: calc(100% - 34px);
     height: 100%;
+}
+
+.sentiment-y-axis {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 34px;
+    pointer-events: none;
+    z-index: 4;
+}
+
+.sentiment-y-tick {
+    position: absolute;
+    right: 8px;
+    transform: translateY(-50%);
+    font-size: 10.5px;
+    color: #8b949e;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
 }
 
 .sentiment-chart-legend {
@@ -1523,6 +1543,12 @@ body.non-charting-mode .chart-stage::after {
 .sent-leg-dot.ma20 { background: #facc15; }
 .sent-leg-dot.ma50 { background: #ef5350; }
 .sent-leg-dot.ma200 { background: #3b82f6; }
+
+.is-ma-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
 
 .sentiment-table-wrap {
     flex: 1;
@@ -1581,10 +1607,6 @@ body.non-charting-mode .chart-stage::after {
     border-right: 1px solid var(--border);
 }
 
-.sentiment-table thead th:first-child {
-    text-align: left;
-}
-
 .sentiment-table thead th:last-child,
 .sentiment-table tbody td:last-child {
     border-right: none;
@@ -1599,8 +1621,15 @@ body.non-charting-mode .chart-stage::after {
     white-space: nowrap;
 }
 
+.sentiment-table thead th:first-child,
 .sentiment-table tbody td.sent-date {
-    text-align: left;
+    width: 1%;
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+.sentiment-table tbody td.sent-date {
+    text-align: center;
     color: var(--text-secondary);
     font-weight: 500;
     background: rgba(13, 17, 23, 0.25);
