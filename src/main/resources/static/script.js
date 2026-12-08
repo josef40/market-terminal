@@ -4396,7 +4396,12 @@ let renderedLogKeys = [];
 
 function createLogRow(entry) {
     const row = document.createElement('div');
-    row.className = 'log-entry';
+    const isSectionStart = typeof entry.message === 'string' && (
+        entry.message.includes('stocks queued for hourly sync')
+        || entry.message.startsWith('Starting ')
+        || entry.message.startsWith('Checking Massive for new data')
+    );
+    row.className = isSectionStart ? 'log-entry log-entry-section' : 'log-entry';
     const t = document.createElement('span');
     t.className = 'log-time';
     t.textContent = entry.time;

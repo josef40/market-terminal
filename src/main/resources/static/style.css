@@ -2767,6 +2767,18 @@ body.non-charting-mode .chart-stage::after {
     word-break: break-word;
 }
 
+.log-entry-section {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px dashed rgba(96, 165, 250, 0.45);
+}
+
+.log-entry-section:first-child {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+}
+
 .log-time {
     color: var(--text-muted);
     flex-shrink: 0;
