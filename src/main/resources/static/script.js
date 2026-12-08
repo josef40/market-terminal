@@ -60,6 +60,7 @@ const el = {
     hdrFetchStatus: document.getElementById('hdr-fetch-status'),
     fetchingCallTimer: document.getElementById('fetching-call-timer'),
     hdrDataHint: document.querySelector('.hdr-data-hint'),
+    hdrMarketStatus: document.getElementById('hdr-market-status'),
     btnTfDaily: document.getElementById('btn-tf-daily'),
     btnTfHourly: document.getElementById('btn-tf-hourly'),
     btnTf15m: document.getElementById('btn-tf-15m'),
@@ -5336,8 +5337,140 @@ if (el.btnShutdownServer) {
     setInterval(pollSyncStatus, 2000);
     setInterval(renderSyncStatusText, 1000);
     updateChartClock();
-    setInterval(updateChartClock, 1000);
+    updateMarketStatusPill();
+    setInterval(() => {
+        updateChartClock();
+        updateMarketStatusPill();
+    }, 1000);
 })();
+
+const etStatusFormatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    weekday: 'short',
+    hour12: false,
+});
+
+const etWeekdayFormatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'UTC',
+    weekday: 'short',
+});
+
+function getUsDayStatus(year, monthIdx, day) {
+    const iso = fmtIsoDate(year, monthIdx, day);
+    const { closed, early } = getUsMarketHolidays(year);
+    if (closed.has(iso)) {
+        return { kind: 'closed', label: 'Closed', detail: `${closed.get(iso)} (Closed)` };
+    }
+    if (early.has(iso)) {
+        return { kind: 'early', label: 'Early Close', detail: `${early.get(iso)} (Early Close 1:00 PM ET)` };
+    }
+    return { kind: 'open', label: 'Open', detail: 'Regular Hours (9:30 AM – 4:00 PM ET)' };
+}
+
+function updateMarketStatusPill() {
+    if (!el.hdrMarketStatus) return;
+    const parts = {};
+    for (const p of etStatusFormatter.formatToParts(new Date())) {
+        if (p.type !== 'literal') parts[p.type] = p.value;
+    }
+    const year = Number(parts.year);
+    const month = Number(parts.month);
+    const day = Number(parts.day);
+    const hour = Number(parts.hour) % 24;
+    const minute = Number(parts.minute);
+    const mins = hour * 60 + minute;
+    const baseUtc = Date.UTC(year, month - 1, day);
+
+    const getDayInfo = (offset) => {
+        const dt = new Date(baseUtc + offset * 86400000);
+        const wd = dt.getUTCDay();
+        const y = dt.getUTCFullYear();
+        const m = dt.getUTCMonth();
+        const d = dt.getUTCDate();
+        return {
+            offset,
+            wd,
+            dayShort: etWeekdayFormatter.format(dt),
+            iso: fmtIsoDate(y, m, d),
+            ...getUsDayStatus(y, m, d),
+        };
+    };
+
+    const todayInfo = getDayInfo(0);
+    const todayIsWeekend = todayInfo.wd === 0 || todayInfo.wd === 6;
+    const todayCloseMins = todayInfo.kind === 'early' ? 13 * 60 : 16 * 60;
+    const afterCloseToday = !todayIsWeekend && (todayInfo.kind === 'closed' ? mins >= 16 * 60 : mins >= todayCloseMins);
+
+    let anchorOffset = 0;
+    if (todayIsWeekend || afterCloseToday) {
+        for (let off = 1; off <= 4; off++) {
+            const info = getDayInfo(off);
+            if (info.wd !== 0 && info.wd !== 6) {
+                anchorOffset = off;
+                break;
+            }
+        }
+    }
+
+    const anchor = getDayInfo(anchorOffset);
+    const pillParts = [`${anchor.dayShort} · ${anchor.label}`];
+
+    const fmtCountdown = (totalMins) => {
+        const d = Math.floor(totalMins / 1440);
+        const h = Math.floor((totalMins % 1440) / 60);
+        const m = totalMins % 60;
+        const parts = [];
+        if (d > 0) parts.push(`${d}d`);
+        if (d > 0 || h > 0) parts.push(`${h}h`);
+        parts.push(`${m}m`);
+        return parts.join(' ');
+    };
+
+    let tooltipText = '';
+    if (!todayIsWeekend && todayInfo.kind !== 'closed' && mins >= 570 && mins < todayCloseMins) {
+        tooltipText = `Open · Closes in ${fmtCountdown(todayCloseMins - mins)}`;
+    } else {
+        let openOffset = null;
+        for (let off = (todayIsWeekend || todayInfo.kind === 'closed' || mins >= 570) ? 1 : 0; off <= 10; off++) {
+            const info = getDayInfo(off);
+            if (info.wd === 0 || info.wd === 6 || info.kind === 'closed') continue;
+            openOffset = off;
+            break;
+        }
+        const totalDiffMins = openOffset !== null ? (openOffset * 1440 + 570 - mins) : 0;
+        tooltipText = `Opens in ${fmtCountdown(Math.max(0, totalDiffMins))}`;
+    }
+
+    if (anchor.kind === 'open') {
+        for (let off = anchorOffset + 1; off <= anchorOffset + 6; off++) {
+            const next = getDayInfo(off);
+            if (next.wd === 0 || next.wd === 6) continue;
+            if (next.kind === 'closed' || next.kind === 'early') {
+                pillParts.push(`${next.dayShort} · ${next.label}`);
+                break;
+            }
+        }
+    } else {
+        for (let off = anchorOffset + 1; off <= anchorOffset + 4; off++) {
+            const next = getDayInfo(off);
+            if (next.wd === 0 || next.wd === 6) continue;
+            pillParts.push(`${next.dayShort} · ${next.label}`);
+            break;
+        }
+    }
+
+    el.hdrMarketStatus.className = `hdr-market-status ${anchor.kind}`;
+    el.hdrMarketStatus.textContent = pillParts.join(' · ');
+    el.hdrMarketStatus.setAttribute('data-tooltip', tooltipText);
+    el.hdrMarketStatus.removeAttribute('title');
+}
+
+updateMarketStatusPill();
 
 function updateChartClock() {
     if (!el.chartClock) return;
