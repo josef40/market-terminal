@@ -61,6 +61,7 @@ const el = {
     fetchingCallTimer: document.getElementById('fetching-call-timer'),
     hdrDataHint: document.querySelector('.hdr-data-hint'),
     hdrMarketStatus: document.getElementById('hdr-market-status'),
+    hdrCandleHl: document.getElementById('hdr-candle-hl'),
     btnTfDaily: document.getElementById('btn-tf-daily'),
     btnTfHourly: document.getElementById('btn-tf-hourly'),
     btnTf15m: document.getElementById('btn-tf-15m'),
@@ -1724,11 +1725,23 @@ function timestampToLogical(t) {
     return lo;
 }
 
+function updateCandleHlPill(barIdx) {
+    if (!el.hdrCandleHl) return;
+    const stat = (barIdx != null && barIdx >= 0 && barIdx < volumeBarStats.length) ? volumeBarStats[barIdx] : null;
+    if (!stat || !Number.isFinite(stat.high) || !Number.isFinite(stat.low)) {
+        el.hdrCandleHl.classList.add('hidden');
+        return;
+    }
+    el.hdrCandleHl.innerHTML = `<span class="hl-lbl">L</span> ${stat.low.toFixed(2)}<span class="hl-sep">·</span><span class="hl-lbl">H</span> ${stat.high.toFixed(2)}`;
+    el.hdrCandleHl.classList.remove('hidden');
+}
+
 chart.subscribeCrosshairMove((param) => {
     if (!param || !param.point) {
         el.hoverTimePill.classList.add('hidden');
         volumeChart.clearCrosshairPosition();
         updateVolumeStats(volumeBarStats.length - 1);
+        updateCandleHlPill(-1);
         return;
     }
     const hoverTime = resolveHoverTime(param);
@@ -1736,10 +1749,12 @@ chart.subscribeCrosshairMove((param) => {
         el.hoverTimePill.classList.add('hidden');
         volumeChart.clearCrosshairPosition();
         updateVolumeStats(volumeBarStats.length - 1);
+        updateCandleHlPill(-1);
         return;
     }
     const barIdx = volumeBarIndexByTime.get(hoverTime);
     updateVolumeStats(barIdx != null ? barIdx : volumeBarStats.length - 1);
+    updateCandleHlPill(barIdx);
     volumeChart.setCrosshairPosition(0, hoverTime, volumeSeries);
     const d = new Date(hoverTime * 1000);
     const yyyy = d.getFullYear();
@@ -3133,6 +3148,7 @@ function renderChart(row, data) {
         volumeBarStats = [];
         volumeBarIndexByTime = new Map();
         updateVolumeStats(-1);
+        updateCandleHlPill(-1);
         if (el.btnChartReset) el.btnChartReset.disabled = true;
         requestAnimationFrame(() => {
             ignoreRangeChange = false;
@@ -3195,6 +3211,8 @@ function renderChart(row, data) {
 
         const prevVol = i > 0 ? (bars[i - 1].volume ?? 0) : 0;
         volumeBarStats[i] = {
+            high: b.high,
+            low: b.low,
             dollarVol: dv,
             avgDollarVol20: dvSum / count,
             adrPct20: adrSum / count,
