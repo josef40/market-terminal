@@ -8,10 +8,10 @@
     <title>Market Terminal</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="icon" href="/favicon.png" type="image/png">
-    <link rel="stylesheet" href="/style.css?v=139">
+    <link rel="stylesheet" href="/style.css?v=149">
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
         defer></script>
-    <script src="/script.js?v=113" defer></script>
+    <script src="/script.js?v=114" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -443,17 +443,20 @@
             </div>
 
             <div id="watchlist-toolbar" class="watchlist-toolbar hidden">
-                <div class="watchlist-actions">
-                    <button id="btn-sort-color" class="btn-secondary btn-xs">Sort by Color</button>
-                    <button id="btn-clear-colors" class="btn-clear-blue btn-xs" title="Clear colors from all stocks (keeps stocks)">Clear Colors</button>
+                <div class="watchlist-toolbar-row watchlist-toolbar-row-colors">
+                    <span class="toolbar-label">Clear specific color</span>
+                    <div class="unmark-colors">
+                        <button class="btn-color-unmark c-amber" data-color="amber" title="Clear amber color"></button>
+                        <button class="btn-color-unmark c-green" data-color="green" title="Clear green color"></button>
+                        <button class="btn-color-unmark c-blue" data-color="blue" title="Clear blue color"></button>
+                        <button class="btn-color-unmark c-red" data-color="red" title="Clear red color"></button>
+                        <button class="btn-color-unmark c-none" data-color="none" title="Clear all colors"></button>
+                    </div>
+                    <button id="btn-clear-colors" class="btn-clear-blue btn-xs" title="Clear colors from all stocks (keeps stocks)">Clear All Colors</button>
                 </div>
-                <div class="unmark-colors">
-                    <span class="toolbar-label">Uncolor</span>
-                    <button class="btn-color-unmark c-amber" data-color="amber" title="Clear amber color"></button>
-                    <button class="btn-color-unmark c-green" data-color="green" title="Clear green color"></button>
-                    <button class="btn-color-unmark c-blue" data-color="blue" title="Clear blue color"></button>
-                    <button class="btn-color-unmark c-red" data-color="red" title="Clear red color"></button>
-                    <button class="btn-color-unmark c-none" data-color="none" title="Clear all colors"></button>
+                <div class="watchlist-toolbar-row watchlist-toolbar-row-actions">
+                    <button id="btn-sort-color" class="btn-secondary btn-xs">Sort by Color</button>
+                    <button id="btn-clear-watchlist" class="btn-clear-red btn-xs" title="Unmark all stocks and remove all sections">Clear</button>
                 </div>
             </div>
 

@@ -103,6 +103,7 @@ const el = {
     btnGoFetchingTab: document.getElementById('btn-go-fetching-tab'),
     btnUnmarkAll: document.getElementById('btn-unmark-all'),
     btnClearColors: document.getElementById('btn-clear-colors'),
+    btnClearWatchlist: document.getElementById('btn-clear-watchlist'),
     watchlistToolbar: document.getElementById('watchlist-toolbar'),
     btnSortColor: document.getElementById('btn-sort-color'),
     navPosition: document.getElementById('nav-position'),
@@ -4049,8 +4050,8 @@ if (el.tabFetching) el.tabFetching.addEventListener('click', () => openFetchingD
 if (el.btnGoFetchingTab) el.btnGoFetchingTab.addEventListener('click', () => openFetchingDropdown());
 
 async function unmarkAllWatchlist() {
-    if (state.watchlistRows.length === 0) return;
-    if (!confirm('Are you sure you want to unmark all stocks from the watchlist?')) return;
+    if (state.watchlistRows.length === 0 && state.watchlistSections.length === 0) return;
+    if (!confirm('Are you sure you want to unmark all stocks from the watchlist and remove all sections?')) return;
     state.watchlistRows = [];
     state.watchlistSections = [];
     state.watchlistSymbol = null;
@@ -4067,6 +4068,9 @@ async function unmarkAllWatchlist() {
 }
 
 el.btnUnmarkAll.addEventListener('click', unmarkAllWatchlist);
+if (el.btnClearWatchlist) {
+    el.btnClearWatchlist.addEventListener('click', unmarkAllWatchlist);
+}
 if (el.btnClearColors) {
     el.btnClearColors.addEventListener('click', async () => {
         if (state.watchlistRows.length === 0) return;

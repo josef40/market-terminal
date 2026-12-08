@@ -2418,20 +2418,88 @@ body.non-charting-mode .chart-stage::after {
     cursor: default;
 }
 
+.btn-clear-red {
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    color: #fca5a5;
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.btn-clear-red:hover {
+    background: rgba(239, 68, 68, 0.24);
+    border-color: #f87171;
+    color: #fecaca;
+}
+
+.btn-clear-red:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
 .watchlist-toolbar {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 6px 12px;
+    gap: 6px;
+    padding: 6px;
     border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+}
+
+.watchlist-toolbar-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 3px;
+    width: 100%;
+}
+
+.watchlist-toolbar-row-colors {
+    gap: 8px;
+}
+
+.watchlist-toolbar-row-actions {
+    justify-content: space-between;
+}
+
+.watchlist-toolbar .toolbar-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #fff;
+    margin-right: 0;
+    white-space: nowrap;
+}
+
+.watchlist-toolbar .btn-xs {
+    font-size: 10.5px;
+    padding: 2px 6px;
+}
+
+.watchlist-toolbar #btn-sort-color {
+    border: none;
+}
+
+.watchlist-toolbar .btn-color-unmark {
+    width: 12px;
+    height: 12px;
+}
+
+.watchlist-toolbar-sep {
+    width: 1px;
+    height: 14px;
+    background: var(--border);
     flex-shrink: 0;
 }
 
 .unmark-colors {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 3px;
 }
 
 .watchlist-actions {
