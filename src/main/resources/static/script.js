@@ -175,6 +175,12 @@ const el = {
     sentimentProgressEta: document.getElementById('sentiment-progress-eta'),
     sentimentPctText: document.getElementById('sentiment-pct-text'),
     sentimentProgressFill: document.getElementById('sentiment-progress-fill'),
+    btnSyncIs: document.getElementById('btn-sync-is'),
+    btnSyncIsStop: document.getElementById('btn-sync-is-stop'),
+    isSyncStatusText: document.getElementById('is-sync-status-text'),
+    isProgressEta: document.getElementById('is-progress-eta'),
+    isPctText: document.getElementById('is-pct-text'),
+    isProgressFill: document.getElementById('is-progress-fill'),
     sentimentView: document.getElementById('sentiment-view'),
     sentimentStocksCount: document.getElementById('sentiment-stocks-count'),
     sentimentChartContainer: document.getElementById('sentiment-chart-container'),
@@ -3864,7 +3870,43 @@ if (el.btnFetchingDropdown && el.fetchingDropdownMenu) {
 }
 
 let sentimentChart = null;
+let sentimentBaseSeries = null;
 let sentimentSeries = null;
+const sentimentMaVis = (() => {
+    const def = { ma10: true, ma20: true, ma50: true, ma200: true };
+    try {
+        const saved = JSON.parse(localStorage.getItem('cr_sentiment_ma_vis') || '{}');
+        return {
+            ma10: saved.ma10 !== false,
+            ma20: saved.ma20 !== false,
+            ma50: saved.ma50 !== false,
+            ma200: saved.ma200 !== false,
+        };
+    } catch {
+        return def;
+    }
+})();
+
+function applySentimentMaButtons() {
+    document.querySelectorAll('.sent-leg-item[data-ma]').forEach(btn => {
+        const key = btn.dataset.ma;
+        btn.classList.toggle('active', Boolean(sentimentMaVis[key]));
+    });
+}
+
+applySentimentMaButtons();
+document.querySelectorAll('.sent-leg-item[data-ma]').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const key = btn.dataset.ma;
+        if (!(key in sentimentMaVis)) return;
+        sentimentMaVis[key] = !sentimentMaVis[key];
+        localStorage.setItem('cr_sentiment_ma_vis', JSON.stringify(sentimentMaVis));
+        applySentimentMaButtons();
+        if (sentimentSeries && sentimentSeries[key]) {
+            sentimentSeries[key].applyOptions({ visible: sentimentMaVis[key] });
+        }
+    });
+});
 
 function ensureSentimentChart() {
     if (sentimentChart || !el.sentimentChartContainer) return;
@@ -3909,9 +3951,10 @@ function ensureSentimentChart() {
         },
     });
 
-    const makeSeries = (color, fixedRange = false) => sentimentChart.addLineSeries({
+    const makeSeries = (color, fixedRange = false, visible = true) => sentimentChart.addLineSeries({
         color,
         lineWidth: 1,
+        visible,
         priceLineVisible: false,
         lastValueVisible: false,
         crosshairMarkerVisible: false,
@@ -3927,14 +3970,15 @@ function ensureSentimentChart() {
         } : {}),
     });
 
+    sentimentBaseSeries = makeSeries('rgba(0,0,0,0)', true, true);
     sentimentSeries = {
-        ma10: makeSeries('#ffffff', true),
-        ma20: makeSeries('#facc15'),
-        ma50: makeSeries('#ef5350'),
-        ma200: makeSeries('#3b82f6'),
+        ma10: makeSeries('#ffffff', true, sentimentMaVis.ma10),
+        ma20: makeSeries('#facc15', false, sentimentMaVis.ma20),
+        ma50: makeSeries('#ef5350', false, sentimentMaVis.ma50),
+        ma200: makeSeries('#3b82f6', false, sentimentMaVis.ma200),
     };
 
-    sentimentSeries.ma10.createPriceLine({
+    sentimentBaseSeries.createPriceLine({
         price: 0.5,
         color: 'rgba(139, 148, 158, 0.65)',
         lineWidth: 1,
@@ -3963,6 +4007,12 @@ function updateSentimentChart(rows) {
             value: r[key],
         }));
 
+    if (sentimentBaseSeries) {
+        sentimentBaseSeries.setData(asc.map(r => ({
+            time: Math.floor(Date.parse(`${r.date}T00:00:00Z`) / 1000),
+            value: 0.5,
+        })));
+    }
     sentimentSeries.ma10.setData(buildPoints('ma10'));
     sentimentSeries.ma20.setData(buildPoints('ma20'));
     sentimentSeries.ma50.setData(buildPoints('ma50'));
@@ -3974,13 +4024,17 @@ function updateSentimentChart(rows) {
     sentimentChart.timeScale().fitContent();
 }
 
-let sentimentDays = Number(localStorage.getItem('cr_sentiment_days')) === 100 ? 100 : 200;
+const SENTIMENT_DAYS_OPTIONS = [800, 400, 200, 100];
+let sentimentDays = SENTIMENT_DAYS_OPTIONS.includes(Number(localStorage.getItem('cr_sentiment_days')))
+    ? Number(localStorage.getItem('cr_sentiment_days'))
+    : 800;
 let sentimentBreadthRows = [];
 
 if (el.sentimentDaysSelect) {
     el.sentimentDaysSelect.value = String(sentimentDays);
     el.sentimentDaysSelect.addEventListener('change', () => {
-        sentimentDays = Number(el.sentimentDaysSelect.value) === 100 ? 100 : 200;
+        const chosen = Number(el.sentimentDaysSelect.value);
+        sentimentDays = SENTIMENT_DAYS_OPTIONS.includes(chosen) ? chosen : 800;
         localStorage.setItem('cr_sentiment_days', String(sentimentDays));
         renderSentimentData();
     });
@@ -4003,7 +4057,7 @@ function renderSentimentData() {
     }
     updateSentimentChart(rows);
     if (rows.length === 0) {
-        el.sentimentTbody.innerHTML = '<tr><td colspan="5" class="sent-empty">No daily data yet — open Fetching → Sentiment → Sync 400d</td></tr>';
+        el.sentimentTbody.innerHTML = '<tr><td colspan="5" class="sent-empty">No daily data yet — open Fetching → Sentiment → Sync 1000d</td></tr>';
         return;
     }
     const renderCell = (val) => {
@@ -4605,12 +4659,12 @@ async function pollSyncStatus() {
         if (el.tabFetching) el.tabFetching.classList.toggle('auto-sync-on', autoOn && !allDone);
         updateFetchingTabHighlight();
         const isSentimentRunning = s.running && s.phase === 'SENTIMENT_HISTORY';
-        const daysHave = s.dailyDaysFetched ?? 0;
-        const sentPct = Math.min(100, Math.round((daysHave / 400) * 100));
+        const daysHave = s.sentimentDaysFetched ?? s.dailyDaysFetched ?? 0;
+        const sentPct = Math.min(100, Math.round((daysHave / 1000) * 100));
         if (el.sentimentSyncStatusText) {
             el.sentimentSyncStatusText.textContent = isSentimentRunning
-                ? `${s.message || `${daysHave} / 400 days`}`
-                : `${daysHave} / 400 days`;
+                ? `${s.message || `${daysHave} / 1000 days`}`
+                : `${daysHave} / 1000 days`;
         }
         if (el.sentimentPctText) el.sentimentPctText.textContent = `${sentPct}%`;
         if (el.sentimentStocksCount && s.universeCount > 0) {
@@ -4618,7 +4672,7 @@ async function pollSyncStatus() {
         }
         if (el.sentimentProgressFill) el.sentimentProgressFill.style.width = `${sentPct}%`;
         if (el.sentimentProgressEta) {
-            const remDays = Math.max(0, 400 - daysHave);
+            const remDays = Math.max(0, 1000 - daysHave);
             if (remDays === 0) {
                 el.sentimentProgressEta.textContent = 'Complete';
             } else {
@@ -4630,7 +4684,7 @@ async function pollSyncStatus() {
             }
         }
         if (el.btnSyncSentiment) {
-            el.btnSyncSentiment.disabled = s.running || daysHave >= 400;
+            el.btnSyncSentiment.disabled = s.running || daysHave >= 1000;
         }
         if (el.btnSyncSentimentStop) {
             el.btnSyncSentimentStop.classList.toggle('hidden', !isSentimentRunning);
@@ -5268,6 +5322,79 @@ if (el.btnAllStocksFetchStop) el.btnAllStocksFetchStop.addEventListener('click',
     }
 });
 
+let isFetchPollTimer = null;
+
+async function pollIndicesSectorsFetchStatus() {
+    try {
+        const res = await fetch('/api/indices-sectors-fetch/status');
+        if (!res.ok) return;
+        const s = await res.json();
+        const total = s.total || 14;
+        const completed = s.completed || 0;
+        const etfsReady = s.etfsReady || 0;
+        const minDays = Math.min(400, s.minDays || 0);
+        const pct = s.running
+            ? Math.min(100, Math.round((completed / total) * 100))
+            : Math.min(100, Math.round((minDays / 400) * 100));
+        if (el.isSyncStatusText) {
+            el.isSyncStatusText.textContent = s.running
+                ? (s.message || `${completed} / ${total}`)
+                : `${minDays} / 400 days`;
+        }
+        if (el.isPctText) el.isPctText.textContent = `${pct}%`;
+        if (el.isProgressFill) el.isProgressFill.style.width = `${pct}%`;
+        if (el.isProgressEta) {
+            const rem = s.running ? Math.max(0, total - completed) : Math.max(0, total - etfsReady);
+            if (rem === 0 && minDays >= 400) {
+                el.isProgressEta.textContent = 'Complete';
+            } else {
+                const etaSec = rem * 12;
+                const mins = Math.ceil(etaSec / 60);
+                const etaStr = etaSec >= 60 ? `~${mins}m left` : `~${etaSec}s left`;
+                el.isProgressEta.textContent = s.running ? etaStr : `Est. ${etaStr}`;
+            }
+        }
+        if (el.btnSyncIs) {
+            el.btnSyncIs.disabled = s.running || (etfsReady >= total && minDays >= 400);
+        }
+        if (el.btnSyncIsStop) {
+            el.btnSyncIsStop.classList.toggle('hidden', !s.running);
+        }
+        if (s.running && !isFetchPollTimer) {
+            isFetchPollTimer = setInterval(pollIndicesSectorsFetchStatus, 2000);
+        } else if (!s.running && isFetchPollTimer) {
+            clearInterval(isFetchPollTimer);
+            isFetchPollTimer = null;
+            if (document.body.classList.contains('non-charting-mode') && !el.indicesSectorsView?.classList.contains('hidden')) {
+                loadIndicesSectors();
+            }
+        }
+    } catch {
+        // ignore
+    }
+}
+
+if (el.btnSyncIs) {
+    el.btnSyncIs.addEventListener('click', async () => {
+        try {
+            await fetch('/api/indices-sectors-fetch/start', { method: 'POST' });
+            await pollIndicesSectorsFetchStatus();
+        } catch (err) {
+            console.error('Failed to start Indices & Sectors 400d fetch:', err);
+        }
+    });
+}
+if (el.btnSyncIsStop) {
+    el.btnSyncIsStop.addEventListener('click', async () => {
+        try {
+            await fetch('/api/indices-sectors-fetch/stop', { method: 'POST' });
+            await pollIndicesSectorsFetchStatus();
+        } catch (err) {
+            console.error('Failed to stop Indices & Sectors 400d fetch:', err);
+        }
+    });
+}
+
 async function loadChartAvailability() {
     try {
         const res = await fetch('/api/charts/availability');
@@ -5471,6 +5598,7 @@ if (el.btnShutdownServer) {
     pollSyncStatus();
     pollBatchFetchStatus();
     pollAllStocksFetchStatus();
+    pollIndicesSectorsFetchStatus();
     if (initialTab !== 'logs' && initialTab !== 'drawings' && initialTab !== 'fetching') {
         switchTab(initialTab);
         restoreListScroll(initialTab);

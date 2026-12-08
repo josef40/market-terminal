@@ -21,7 +21,7 @@ public class SentimentBreadthService {
 
     @Transactional
     public List<SentimentBreadthRow> getSentimentBreadth() {
-        List<SentimentBreadth> stored = sentimentBreadthRepository.findTop200ByOrderByTradeDateDesc();
+        List<SentimentBreadth> stored = sentimentBreadthRepository.findTop800ByOrderByTradeDateDesc();
         if (stored.isEmpty() && dailyBarRepository.count() > 0) {
             stored = recomputeAndSave();
         }

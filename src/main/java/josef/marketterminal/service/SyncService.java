@@ -165,6 +165,8 @@ public class SyncService {
                 : 0L;
         boolean autoSync = isAutoSyncEnabled();
 
+        int sentimentDaysFetched = getGroupedDailyDates().size();
+
         return new SyncStatusDto(
                 running.get(),
                 phase,
@@ -188,7 +190,8 @@ public class SyncService {
                 autoSync,
                 massiveClient.getCallsInLastMinute(),
                 massiveClient.getMaxCallsPerMinute(),
-                massiveClient.getNextSlotFreeEpochMs());
+                massiveClient.getNextSlotFreeEpochMs(),
+                sentimentDaysFetched);
     }
 
     public void requestStop() {
@@ -282,7 +285,7 @@ public class SyncService {
             return false;
         }
         stopRequested.set(false);
-        addLog("INFO", "Started Sentiment 400d History Sync");
+        addLog("INFO", "Started Sentiment 1000d History Sync");
         CompletableFuture.runAsync(() -> {
             activeSyncThread = Thread.currentThread();
             try {
@@ -1017,6 +1020,160 @@ public class SyncService {
         return minuteOfDay >= (9 * 60 + 30) && minuteOfDay < closeMinute;
     }
 
+    private static final List<String> INDICES_SECTORS_SYMBOLS = List.of(
+        "SPY", "QQQ", "IWM",
+        "XLK", "XLC", "XLV", "XLY", "XLP", "XLF", "XLRE", "XLE", "XLB", "XLU", "XLI"
+    );
+
+    private final AtomicBoolean indicesSectorsRunning = new AtomicBoolean(false);
+    private final AtomicBoolean indicesSectorsStopRequested = new AtomicBoolean(false);
+    private volatile Thread indicesSectorsThread = null;
+    private volatile int indicesSectorsCompleted = 0;
+    private volatile int indicesSectorsTotal = INDICES_SECTORS_SYMBOLS.size();
+    private volatile String indicesSectorsMessage = "Ready";
+
+    public record IndicesSectorsFetchStatusDto(
+        boolean running,
+        int completed,
+        int total,
+        int etfsReady,
+        int minDays,
+        String message,
+        int callsInLastMinute,
+        int maxCallsPerMinute,
+        long nextSlotFreeEpochMs
+    ) {}
+
+    public IndicesSectorsFetchStatusDto getIndicesSectorsFetchStatus() {
+        int[] stats = countIndicesSectorsStats();
+        int ready = stats[0];
+        int minDays = stats[1];
+        return new IndicesSectorsFetchStatusDto(
+            indicesSectorsRunning.get(),
+            indicesSectorsCompleted,
+            INDICES_SECTORS_SYMBOLS.size(),
+            ready,
+            minDays,
+            indicesSectorsMessage,
+            massiveClient.getCallsInLastMinute(),
+            massiveClient.getMaxCallsPerMinute(),
+            massiveClient.getNextSlotFreeEpochMs()
+        );
+    }
+
+    private int[] countIndicesSectorsStats() {
+        String placeholders = INDICES_SECTORS_SYMBOLS.stream().map(s -> "?").collect(java.util.stream.Collectors.joining(","));
+        String sql = "SELECT symbol, COUNT(*) AS cnt FROM daily_bar WHERE symbol IN (" + placeholders + ") GROUP BY symbol";
+        List<Integer> counts = jdbcTemplate.query(
+            sql,
+            (rs, rowNum) -> rs.getInt("cnt"),
+            INDICES_SECTORS_SYMBOLS.toArray()
+        );
+        int ready = 0;
+        int minDays = counts.size() < INDICES_SECTORS_SYMBOLS.size() ? 0 : 400;
+        for (int c : counts) {
+            if (c >= 400) ready++;
+            if (counts.size() >= INDICES_SECTORS_SYMBOLS.size()) {
+                minDays = Math.min(minDays, Math.min(400, c));
+            }
+        }
+        return new int[] { ready, minDays };
+    }
+
+    public boolean startIndicesSectorsFetchAsync() {
+        if (!massiveClient.isConfigured()) {
+            throw new IllegalStateException("MASSIVE_API_KEY is missing in .env");
+        }
+        if (!indicesSectorsRunning.compareAndSet(false, true)) {
+            return false;
+        }
+        indicesSectorsStopRequested.set(false);
+        indicesSectorsCompleted = 0;
+        indicesSectorsTotal = INDICES_SECTORS_SYMBOLS.size();
+        indicesSectorsMessage = "Starting 400d Indices & Sectors fetch...";
+        addLog("INFO", "Started Indices & Sectors 400d Daily History fetch (14 ETFs)");
+
+        CompletableFuture.runAsync(() -> {
+            indicesSectorsThread = Thread.currentThread();
+            try {
+                LocalDate todayEt = LocalDate.now(ET_ZONE);
+                LocalDate toDate = previousTradingDay(todayEt);
+                LocalDate fromDate = toDate.minusDays(620);
+
+                String placeholders = INDICES_SECTORS_SYMBOLS.stream().map(s -> "?").collect(java.util.stream.Collectors.joining(","));
+                java.util.Map<String, Integer> existingCounts = new java.util.HashMap<>();
+                jdbcTemplate.query(
+                    "SELECT symbol, COUNT(*) AS cnt FROM daily_bar WHERE symbol IN (" + placeholders + ") GROUP BY symbol",
+                    (rs) -> {
+                        existingCounts.put(rs.getString("symbol"), rs.getInt("cnt"));
+                    },
+                    INDICES_SECTORS_SYMBOLS.toArray()
+                );
+
+                for (String sym : INDICES_SECTORS_SYMBOLS) {
+                    if (indicesSectorsStopRequested.get()) {
+                        indicesSectorsMessage = "Stopped";
+                        addLog("WARN", "Indices & Sectors 400d fetch stopped");
+                        return;
+                    }
+                    if (existingCounts.getOrDefault(sym, 0) >= 400) {
+                        indicesSectorsCompleted++;
+                        indicesSectorsMessage = indicesSectorsCompleted + "/" + indicesSectorsTotal + " (" + sym + " ready)";
+                        continue;
+                    }
+                    indicesSectorsMessage = "Fetching " + sym + " (" + indicesSectorsCompleted + "/" + indicesSectorsTotal + ")...";
+                    HourlyAggsResponse aggs = massiveClient.fetchDailyBars(sym, fromDate, toDate);
+                    if (aggs != null && aggs.results() != null && !aggs.results().isEmpty()) {
+                        String sql = """
+                            INSERT INTO daily_bar (symbol, trade_date, open, high, low, close, volume)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)
+                            ON CONFLICT (symbol, trade_date) DO NOTHING
+                            """;
+                        List<HourlyAggBar> valid = aggs.results().stream()
+                            .filter(r -> r != null && r.t() > 0)
+                            .toList();
+                        jdbcTemplate.batchUpdate(sql, valid, 500, (ps, bar) -> {
+                            LocalDate d = Instant.ofEpochMilli(bar.t()).atZone(ET_ZONE).toLocalDate();
+                            ps.setString(1, sym);
+                            ps.setDate(2, Date.valueOf(d));
+                            ps.setDouble(3, bar.o());
+                            ps.setDouble(4, bar.h());
+                            ps.setDouble(5, bar.l());
+                            ps.setDouble(6, bar.c());
+                            ps.setDouble(7, bar.v());
+                        });
+                    }
+                    indicesSectorsCompleted++;
+                    indicesSectorsMessage = indicesSectorsCompleted + "/" + indicesSectorsTotal + " (" + sym + " fetched)";
+                    addLog("OK", sym + " (" + indicesSectorsCompleted + "/" + indicesSectorsTotal + "): 400d daily bars synced");
+                }
+                screenerService.invalidateCache();
+                indicesSectorsMessage = "Complete (14/14 ETFs)";
+                addLog("OK", "Indices & Sectors 400d Daily History complete");
+            } catch (Exception e) {
+                if (indicesSectorsStopRequested.get()) {
+                    indicesSectorsMessage = "Stopped";
+                } else {
+                    log.error("Indices & Sectors 400d fetch failed", e);
+                    indicesSectorsMessage = "Error: " + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+                    addLog("ERROR", "Indices & Sectors fetch failed: " + indicesSectorsMessage);
+                }
+            } finally {
+                indicesSectorsThread = null;
+                indicesSectorsRunning.set(false);
+            }
+        });
+        return true;
+    }
+
+    public void stopIndicesSectorsFetch() {
+        indicesSectorsStopRequested.set(true);
+        Thread t = indicesSectorsThread;
+        if (t != null) {
+            t.interrupt();
+        }
+    }
+
     public DailyFetchResult fetchDailyChartForSymbolNow(String symbol) {
         if (!isKnownSymbol(symbol)) {
             return new DailyFetchResult("UNKNOWN", List.of());
@@ -1163,35 +1320,43 @@ public class SyncService {
             }
         }
 
-        dailyBarRepository.deleteOlderThan(todayEt.minusDays(650));
+        dailyBarRepository.deleteOlderThan(todayEt.minusDays(1550));
         sentimentBreadthService.refreshSentimentBreadth();
         phase = "IDLE";
         message = "Daily sync complete";
         addLog("OK", "Sync Daily finished");
     }
 
+    private List<LocalDate> getGroupedDailyDates() {
+        return jdbcTemplate.query(
+            "SELECT trade_date FROM daily_bar GROUP BY trade_date HAVING COUNT(*) >= 100",
+            (rs, rowNum) -> rs.getDate("trade_date").toLocalDate()
+        );
+    }
+
     private void runSentimentHistorySyncInternal() {
         if (!massiveClient.isConfigured()) {
             throw new IllegalStateException("MASSIVE_API_KEY is missing in .env");
         }
-        final int targetDays = 400;
+        final int targetDays = 1000;
         phase = "SENTIMENT_HISTORY";
         LocalDate todayEt = LocalDate.now(ET_ZONE);
-        int daysHave = dailyBarRepository.findDistinctTradeDatesDesc().size();
+        java.util.Set<LocalDate> groupedDates = new java.util.HashSet<>(getGroupedDailyDates());
+        int daysHave = groupedDates.size();
         completed = daysHave;
         total = targetDays;
         message = String.format("%d/%d days fetched", daysHave, targetDays);
 
         LocalDate cursor = todayEt.minusDays(1);
-        for (int i = 0; i < 650 && daysHave < targetDays; i++) {
+        for (int i = 0; i < 1600 && daysHave < targetDays; i++) {
             if (stopRequested.get()) {
                 phase = "STOPPED";
-                message = "Stopped during 400d history sync";
+                message = "Stopped during 1000d history sync";
                 return;
             }
             if (cursor.getDayOfWeek() != DayOfWeek.SATURDAY
                     && cursor.getDayOfWeek() != DayOfWeek.SUNDAY
-                    && !dailyBarRepository.existsByTradeDate(cursor)
+                    && !groupedDates.contains(cursor)
                     && !isKnownHoliday(cursor)) {
                 try {
                     GroupedDailyResponse resp = massiveClient.fetchGroupedDaily(cursor);
@@ -1215,8 +1380,8 @@ public class SyncService {
 
         sentimentBreadthService.refreshSentimentBreadth();
         phase = "IDLE";
-        message = "Sentiment 400d sync complete (" + daysHave + " days)";
-        addLog("OK", "Sentiment 400d History Sync finished (" + daysHave + " days)");
+        message = "Sentiment 1000d sync complete (" + daysHave + " days)";
+        addLog("OK", "Sentiment 1000d History Sync finished (" + daysHave + " days)");
     }
 
     private void runHourlySyncInternal(double minDollarVol, double minAdrPct, String maFilter) {

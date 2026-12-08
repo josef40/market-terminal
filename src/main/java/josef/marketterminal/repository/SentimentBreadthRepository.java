@@ -8,5 +8,5 @@ import java.util.List;
 
 public interface SentimentBreadthRepository extends JpaRepository<SentimentBreadth, LocalDate> {
 
-    List<SentimentBreadth> findTop200ByOrderByTradeDateDesc();
+    List<SentimentBreadth> findTop800ByOrderByTradeDateDesc();
 }

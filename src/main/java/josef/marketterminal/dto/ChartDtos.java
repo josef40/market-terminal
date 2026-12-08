@@ -74,7 +74,8 @@ public final class ChartDtos {
         boolean autoSyncEnabled,
         int callsInLastMinute,
         int maxCallsPerMinute,
-        long nextSlotFreeEpochMs
+        long nextSlotFreeEpochMs,
+        int sentimentDaysFetched
     ) {
     }
 

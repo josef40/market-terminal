@@ -498,6 +498,23 @@ public class AppController {
         return ResponseEntity.ok(Map.of("autoSyncEnabled", syncService.isAutoSyncEnabled()));
     }
 
+    @GetMapping("/indices-sectors-fetch/status")
+    public SyncService.IndicesSectorsFetchStatusDto getIndicesSectorsFetchStatus() {
+        return syncService.getIndicesSectorsFetchStatus();
+    }
+
+    @PostMapping("/indices-sectors-fetch/start")
+    public ResponseEntity<Map<String, Object>> startIndicesSectorsFetch() {
+        boolean started = syncService.startIndicesSectorsFetchAsync();
+        return ResponseEntity.ok(Map.of("started", started));
+    }
+
+    @PostMapping("/indices-sectors-fetch/stop")
+    public ResponseEntity<Map<String, Object>> stopIndicesSectorsFetch() {
+        syncService.stopIndicesSectorsFetch();
+        return ResponseEntity.ok(Map.of("stopped", true));
+    }
+
     @GetMapping("/batch-fetch/queue")
     public List<String> getBatchFetchQueue() {
         return batchFetchQueueRepository.findAllByOrderBySortOrderAsc().stream()

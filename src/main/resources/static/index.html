@@ -8,10 +8,10 @@
     <title>Market Terminal</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="icon" href="/favicon.png" type="image/png">
-    <link rel="stylesheet" href="/style.css?v=182">
+    <link rel="stylesheet" href="/style.css?v=183">
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
         defer></script>
-    <script src="/script.js?v=141" defer></script>
+    <script src="/script.js?v=146" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -166,6 +166,8 @@
                         </div>
                         <div class="sentiment-toolbar">
                             <select id="sentiment-days-select" class="is-days-select sentiment-days-select" aria-label="Sentiment days">
+                                <option value="800">800 days</option>
+                                <option value="400">400 days</option>
                                 <option value="200">200 days</option>
                                 <option value="100">100 days</option>
                             </select>
@@ -173,10 +175,10 @@
                         <div class="sentiment-chart-wrap">
                             <div id="sentiment-chart-container" class="sentiment-chart-container"></div>
                             <div class="sentiment-chart-legend">
-                                <span class="sent-leg-item"><span class="sent-leg-dot ma10"></span>10</span>
-                                <span class="sent-leg-item"><span class="sent-leg-dot ma20"></span>20</span>
-                                <span class="sent-leg-item"><span class="sent-leg-dot ma50"></span>50</span>
-                                <span class="sent-leg-item"><span class="sent-leg-dot ma200"></span>200</span>
+                                <button type="button" class="sent-leg-item active" data-ma="ma10" title="Toggle 10 MA"><span class="sent-leg-dot ma10"></span>10</button>
+                                <button type="button" class="sent-leg-item active" data-ma="ma20" title="Toggle 20 MA"><span class="sent-leg-dot ma20"></span>20</button>
+                                <button type="button" class="sent-leg-item active" data-ma="ma50" title="Toggle 50 MA"><span class="sent-leg-dot ma50"></span>50</button>
+                                <button type="button" class="sent-leg-item active" data-ma="ma200" title="Toggle 200 MA"><span class="sent-leg-dot ma200"></span>200</button>
                             </div>
                         </div>
                         <div id="sentiment-table-wrap" class="sentiment-table-wrap">
@@ -408,27 +410,52 @@
                         </div>
 
                         <div class="fetching-col">
-                            <div class="fetching-cat-label">Sentiment / Indices &amp; Sectors</div>
+                            <div class="fetching-cat-label">Sentiment</div>
                             <div class="fetching-section fetching-sync-box">
                                 <div class="fetching-section-header">
-                                    <span>400d Daily History</span>
+                                    <span>1000d Daily History</span>
                                     <span class="fetching-section-hint">Manual only · 1 call/day</span>
                                 </div>
                                 <div class="fetching-section-body">
                                     <div class="fetching-sync-top">
                                         <span id="sentiment-progress-eta" class="pane-count">Ready</span>
                                         <div class="fetching-sync-buttons">
-                                            <button id="btn-sync-sentiment" class="btn-primary btn-xs" title="Fetch up to 400 trading days of grouped daily bars for Sentiment">Sync 400d</button>
+                                            <button id="btn-sync-sentiment" class="btn-primary btn-xs" title="Fetch up to 1000 trading days of grouped daily bars for Sentiment (shows 800d with 200d SMA)">Sync 1000d</button>
                                             <button id="btn-sync-sentiment-stop" class="btn-danger btn-xs hidden">Stop</button>
                                         </div>
                                     </div>
                                     <div class="batch-progress-box">
                                         <div class="batch-progress-meta">
-                                            <span id="sentiment-sync-status-text" class="batch-call-timer">0 / 400 days</span>
+                                            <span id="sentiment-sync-status-text" class="batch-call-timer">0 / 1000 days</span>
                                             <span id="sentiment-pct-text" class="batch-pct-text">0%</span>
                                         </div>
                                         <div class="batch-progress-track">
                                             <div id="sentiment-progress-fill" class="batch-progress-fill"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="fetching-cat-label">Indices &amp; Sectors</div>
+                            <div class="fetching-section fetching-sync-box">
+                                <div class="fetching-section-header">
+                                    <span>400d Daily History</span>
+                                    <span class="fetching-section-hint">Manual only</span>
+                                </div>
+                                <div class="fetching-section-body">
+                                    <div class="fetching-sync-top">
+                                        <span id="is-progress-eta" class="pane-count">Ready</span>
+                                        <div class="fetching-sync-buttons">
+                                            <button id="btn-sync-is" class="btn-primary btn-xs" title="Fetch 400+ trading days of daily bars for Indices &amp; Sectors">Sync 400d</button>
+                                            <button id="btn-sync-is-stop" class="btn-danger btn-xs hidden">Stop</button>
+                                        </div>
+                                    </div>
+                                    <div class="batch-progress-box">
+                                        <div class="batch-progress-meta">
+                                            <span id="is-sync-status-text" class="batch-call-timer">0 / 400 days</span>
+                                            <span id="is-pct-text" class="batch-pct-text">0%</span>
+                                        </div>
+                                        <div class="batch-progress-track">
+                                            <div id="is-progress-fill" class="batch-progress-fill"></div>
                                         </div>
                                     </div>
                                 </div>
