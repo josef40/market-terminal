@@ -188,6 +188,7 @@ const el = {
     btnIsRefToggle: document.getElementById('btn-is-ref-toggle'),
     isRefTbody: document.getElementById('is-ref-tbody'),
     isDaysSelect: document.getElementById('is-days-select'),
+    btnIsMaToggle: document.getElementById('btn-is-ma-toggle'),
     indicesGrid: document.getElementById('indices-grid'),
     sectorsGrid: document.getElementById('sectors-grid'),
     holidaysView: document.getElementById('holidays-view'),
@@ -3353,6 +3354,27 @@ if (el.indicesSectorsCount) {
 const indicesSectorsChartMap = new Map();
 let indicesSectorsRawData = null;
 let indicesSectorsDays = Number(localStorage.getItem('cr_is_days')) === 100 ? 100 : 200;
+let indicesSectorsShowMa = localStorage.getItem('cr_is_ma') !== 'false';
+
+function applyIndicesSectorsMaVisibility() {
+    if (el.btnIsMaToggle) {
+        el.btnIsMaToggle.classList.toggle('active', indicesSectorsShowMa);
+    }
+    for (const entry of indicesSectorsChartMap.values()) {
+        if (entry.maSeriesList) {
+            entry.maSeriesList.forEach(({ series }) => series.applyOptions({ visible: indicesSectorsShowMa }));
+        }
+    }
+}
+
+if (el.btnIsMaToggle) {
+    el.btnIsMaToggle.classList.toggle('active', indicesSectorsShowMa);
+    el.btnIsMaToggle.addEventListener('click', () => {
+        indicesSectorsShowMa = !indicesSectorsShowMa;
+        localStorage.setItem('cr_is_ma', String(indicesSectorsShowMa));
+        applyIndicesSectorsMaVisibility();
+    });
+}
 
 if (el.isDaysSelect) {
     el.isDaysSelect.value = String(indicesSectorsDays);
@@ -3452,6 +3474,18 @@ function ensureIndicesSectorsGridBuilt() {
                 lastValueVisible: false,
             });
 
+            const maSeriesList = MA_CONFIGS.map(cfg => ({
+                period: cfg.period,
+                series: miniChart.addLineSeries({
+                    color: cfg.color,
+                    lineWidth: 1,
+                    priceLineVisible: false,
+                    lastValueVisible: false,
+                    crosshairMarkerVisible: false,
+                    visible: indicesSectorsShowMa,
+                }),
+            }));
+
             const ro = new ResizeObserver(() => {
                 miniChart.applyOptions({
                     width: chartEl.clientWidth,
@@ -3463,6 +3497,7 @@ function ensureIndicesSectorsGridBuilt() {
             indicesSectorsChartMap.set(item.symbol, {
                 chart: miniChart,
                 series,
+                maSeriesList,
                 chartEl,
             });
         }
@@ -3475,7 +3510,9 @@ function ensureIndicesSectorsGridBuilt() {
 function renderIndicesSectorsData() {
     if (!indicesSectorsRawData) return;
     for (const [sym, entry] of indicesSectorsChartMap.entries()) {
-        const bars = (indicesSectorsRawData[sym] || []).slice(-indicesSectorsDays);
+        const allBars = indicesSectorsRawData[sym] || [];
+        const bars = allBars.slice(-indicesSectorsDays);
+        const minVisibleTime = bars.length > 0 ? bars[0].time : Infinity;
         entry.series.setData(bars.map(b => ({
             time: b.time,
             open: b.open,
@@ -3483,6 +3520,11 @@ function renderIndicesSectorsData() {
             low: b.low,
             close: b.close,
         })));
+        if (entry.maSeriesList) {
+            entry.maSeriesList.forEach(({ period, series }) => {
+                series.setData(computeSmaData(allBars, period).filter(p => p.time >= minVisibleTime));
+            });
+        }
         entry.chart.applyOptions({
             width: entry.chartEl.clientWidth,
             height: entry.chartEl.clientHeight,

@@ -8,10 +8,10 @@
     <title>Market Terminal</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="icon" href="/favicon.png" type="image/png">
-    <link rel="stylesheet" href="/style.css?v=181">
+    <link rel="stylesheet" href="/style.css?v=182">
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
         defer></script>
-    <script src="/script.js?v=140" defer></script>
+    <script src="/script.js?v=141" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -224,10 +224,13 @@
                                     </table>
                                 </div>
                             </div>
-                            <select id="is-days-select" class="is-days-select" aria-label="Chart days">
-                                <option value="200">200 days</option>
-                                <option value="100">100 days</option>
-                            </select>
+                            <div class="is-controls-row">
+                                <button id="btn-is-ma-toggle" class="is-ma-btn active" type="button" title="Toggle 10, 20, 50, 200 moving averages">MA 10·20·50·200</button>
+                                <select id="is-days-select" class="is-days-select" aria-label="Chart days">
+                                    <option value="200">200 days</option>
+                                    <option value="100">100 days</option>
+                                </select>
+                            </div>
                         </div>
                         <div class="is-section">
                             <div class="is-section-title">Major Market Indices</div>
