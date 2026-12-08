@@ -780,6 +780,8 @@ button:disabled {
     align-items: center;
     gap: 4px;
     padding: 0;
+    background: rgba(11, 15, 23, 0.88);
+    border-radius: 4px;
 }
 
 .btn-draw-tool {
