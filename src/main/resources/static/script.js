@@ -147,6 +147,7 @@ const el = {
     sizeCalcBox: document.getElementById('size-calc-box'),
     btnSizeCalcToggle: document.getElementById('btn-size-calc-toggle'),
     sidePanel: document.getElementById('side-panel'),
+    btnPanelCollapse: document.getElementById('btn-panel-collapse'),
     moduleSwitcher: document.getElementById('module-switcher'),
     btnModuleSwitcher: document.getElementById('btn-module-switcher'),
     activeModuleLabel: document.getElementById('active-module-label'),
@@ -3912,6 +3913,27 @@ if (el.btnModuleSwitcher && el.moduleMenu) {
 
     const initialRoute = parseRouteFromLocation();
     setActiveModule(initialRoute.module || localStorage.getItem('cr_active_module') || 'charting', { updateUrl: false });
+}
+
+function setSidePanelCollapsed(collapsed) {
+    if (!el.sidePanel) return;
+    el.sidePanel.classList.toggle('panel-collapsed', collapsed);
+    document.body.classList.toggle('side-panel-collapsed', collapsed);
+    localStorage.setItem('cr_side_panel_collapsed', collapsed ? 'true' : 'false');
+    if (el.btnPanelCollapse) {
+        const label = collapsed ? 'Show side panel' : 'Hide side panel';
+        el.btnPanelCollapse.title = label;
+        el.btnPanelCollapse.setAttribute('aria-label', label);
+        el.btnPanelCollapse.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    }
+}
+
+if (el.btnPanelCollapse) {
+    setSidePanelCollapsed(localStorage.getItem('cr_side_panel_collapsed') === 'true');
+    el.btnPanelCollapse.addEventListener('click', () => {
+        const nextCollapsed = !el.sidePanel?.classList.contains('panel-collapsed');
+        setSidePanelCollapsed(nextCollapsed);
+    });
 }
 
 // --- Tabs & Filters ---

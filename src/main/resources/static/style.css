@@ -1197,6 +1197,89 @@ button:disabled {
     display: none !important;
 }
 
+.panel-collapse-bar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 5px 6px;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-panel);
+    flex-shrink: 0;
+}
+
+.btn-panel-collapse {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.btn-panel-collapse:hover {
+    background: rgba(255, 255, 255, 0.09);
+    color: var(--text-primary);
+    border-color: #4b5563;
+}
+
+.panel-collapse-icon {
+    transition: transform 0.15s ease;
+}
+
+.side-panel.panel-collapsed:not(.non-charting-mode) {
+    position: fixed;
+    top: 0;
+    right: 0;
+    width: 300px;
+    z-index: 40;
+    background: transparent;
+    border-left-color: transparent;
+    pointer-events: none;
+}
+
+.side-panel.panel-collapsed:not(.non-charting-mode) #side-panel-topbar,
+.side-panel.panel-collapsed:not(.non-charting-mode) .btn-panel-collapse {
+    pointer-events: auto;
+}
+
+.side-panel.panel-collapsed:not(.non-charting-mode)> :not(#side-panel-topbar):not(#panel-collapse-bar) {
+    display: none !important;
+}
+
+.side-panel.panel-collapsed:not(.non-charting-mode) .panel-collapse-bar {
+    justify-content: flex-end;
+    background: transparent;
+    border-top-color: transparent;
+    border-bottom-color: transparent;
+}
+
+.side-panel.panel-collapsed:not(.non-charting-mode) .btn-panel-collapse {
+    background: var(--bg-panel);
+}
+
+.side-panel.panel-collapsed:not(.non-charting-mode) .btn-panel-collapse:hover {
+    background: var(--bg-hover);
+}
+
+.side-panel.panel-collapsed:not(.non-charting-mode) .panel-collapse-icon {
+    transform: rotate(180deg);
+}
+
+body.side-panel-collapsed .chart-tf-toggle {
+    top: 48px;
+}
+
+body.side-panel-collapsed .chart-clock {
+    top: 74px;
+}
+
 body.non-charting-mode .chart-stage> :not(.sentiment-view):not(.indices-sectors-view):not(.holidays-view),
 body.non-charting-mode .chart-stage::after {
     display: none !important;
