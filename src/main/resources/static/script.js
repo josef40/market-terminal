@@ -99,6 +99,7 @@ const el = {
     btnBatchFetchStop: document.getElementById('btn-batch-fetch-stop'),
     btnBatchFetchClear: document.getElementById('btn-batch-fetch-clear'),
     screenerFilters: document.getElementById('screener-filters'),
+    btnScreenerFiltersToggle: document.getElementById('btn-screener-filters-toggle'),
     allStocksInfo: document.getElementById('all-stocks-info'),
     btnGoFetchingTab: document.getElementById('btn-go-fetching-tab'),
     btnUnmarkAll: document.getElementById('btn-unmark-all'),
@@ -3981,6 +3982,26 @@ if (el.btnPanelCollapse) {
     el.btnPanelCollapse.addEventListener('click', () => {
         const nextCollapsed = !el.sidePanel?.classList.contains('panel-collapsed');
         setSidePanelCollapsed(nextCollapsed);
+    });
+}
+
+function setScreenerFiltersCollapsed(collapsed) {
+    if (!el.screenerFilters) return;
+    el.screenerFilters.classList.toggle('collapsed', collapsed);
+    localStorage.setItem('cr_screener_filters_collapsed', collapsed ? 'true' : 'false');
+    if (el.btnScreenerFiltersToggle) {
+        const label = collapsed ? 'Expand filters' : 'Collapse filters';
+        el.btnScreenerFiltersToggle.title = label;
+        el.btnScreenerFiltersToggle.setAttribute('aria-label', label);
+        el.btnScreenerFiltersToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    }
+}
+
+if (el.btnScreenerFiltersToggle) {
+    setScreenerFiltersCollapsed(localStorage.getItem('cr_screener_filters_collapsed') === 'true');
+    el.btnScreenerFiltersToggle.addEventListener('click', () => {
+        const nextCollapsed = !el.screenerFilters?.classList.contains('collapsed');
+        setScreenerFiltersCollapsed(nextCollapsed);
     });
 }
 

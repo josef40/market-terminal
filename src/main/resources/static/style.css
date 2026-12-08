@@ -2439,12 +2439,70 @@ body.non-charting-mode .chart-stage::after {
 }
 
 .filter-meta {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
+    gap: 6px;
     font-size: 11px;
     font-weight: 600;
     color: #cbd5e1;
+}
+
+.filter-meta .btn-unmark-all {
+    justify-self: start;
+}
+
+.filter-meta #nav-position {
+    justify-self: end;
+}
+
+.btn-filters-collapse {
+    justify-self: center;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: color 0.12s ease;
+}
+
+.filters-collapse-circle {
+    width: 20px;
+    height: 20px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.04);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.btn-filters-collapse:hover {
+    color: var(--text-primary);
+}
+
+.btn-filters-collapse:hover .filters-collapse-circle {
+    background: rgba(255, 255, 255, 0.09);
+    border-color: #4b5563;
+}
+
+.btn-filters-collapse svg {
+    transition: transform 0.15s ease;
+}
+
+.filters-box.collapsed .filter-spec {
+    display: none;
+}
+
+.filters-box.collapsed .btn-filters-collapse svg {
+    transform: rotate(180deg);
 }
 
 .btn-unmark-all,

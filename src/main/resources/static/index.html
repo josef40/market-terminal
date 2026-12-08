@@ -8,10 +8,10 @@
     <title>Market Terminal</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="icon" href="/favicon.png" type="image/png">
-    <link rel="stylesheet" href="/style.css?v=160">
+    <link rel="stylesheet" href="/style.css?v=162">
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
         defer></script>
-    <script src="/script.js?v=121" defer></script>
+    <script src="/script.js?v=122" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -466,6 +466,14 @@
                 <div class="filter-spec"><span>MA Rule</span><strong>Above 10 or 20 SMA</strong></div>
                 <div class="filter-meta">
                     <button id="btn-unmark-all" class="btn-unmark-all btn-xs">Unmark All</button>
+                    <button id="btn-screener-filters-toggle" class="btn-filters-collapse" type="button" title="Collapse filters" aria-label="Collapse filters" aria-expanded="true">
+                        <span class="filters-collapse-label">Filters</span>
+                        <span class="filters-collapse-circle">
+                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="6 9 12 15 18 9" />
+                            </svg>
+                        </span>
+                    </button>
                     <span id="nav-position">0 / 0</span>
                 </div>
             </div>
