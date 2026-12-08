@@ -3355,6 +3355,15 @@ body.non-charting-mode .chart-stage::after {
     border-left: 1px solid var(--border);
 }
 
+.panel-system-actions #btn-clear-db {
+    color: #c25c5c;
+}
+
+.panel-system-actions #btn-clear-db:hover {
+    color: #d96b6b;
+    background: rgba(194, 92, 92, 0.14);
+}
+
 kbd {
     background: var(--bg-elevated);
     border: 1px solid var(--border);
