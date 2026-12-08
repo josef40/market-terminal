@@ -2622,7 +2622,8 @@ body.non-charting-mode .chart-stage::after {
 }
 
 .watchlist-toolbar-row-colors {
-    gap: 8px;
+    justify-content: space-between;
+    gap: 6px;
 }
 
 .watchlist-toolbar-row-actions {
