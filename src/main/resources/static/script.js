@@ -2747,15 +2747,10 @@ function renderHeaderCallTimer() {
         ? `${left}/${max} · ${refreshSec}s`
         : `${max}/${max} calls`;
     const statusClass = `hdr-fetch-status${isCoolingDown ? ' fetching' : ' ok'}`;
-    if (!hasHeaderFetchOverride && el.hdrFetchStatus) {
-        el.hdrFetchStatus.textContent = statusText;
-        el.hdrFetchStatus.className = statusClass;
-    }
     if (el.fetchingCallTimer) {
         el.fetchingCallTimer.textContent = statusText;
         el.fetchingCallTimer.className = statusClass;
     }
-    if (el.hdrDataHint) el.hdrDataHint.classList.toggle('active', isCoolingDown);
 }
 
 function setHeaderFetchStatus(text, type = '', autoClearMs = 0) {
@@ -2766,7 +2761,8 @@ function setHeaderFetchStatus(text, type = '', autoClearMs = 0) {
     if (!el.hdrFetchStatus) return;
     if (!text) {
         hasHeaderFetchOverride = false;
-        renderHeaderCallTimer();
+        el.hdrFetchStatus.textContent = '';
+        el.hdrFetchStatus.className = 'hdr-fetch-status hidden';
         return;
     }
     hasHeaderFetchOverride = true;
