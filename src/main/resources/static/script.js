@@ -69,6 +69,7 @@ const el = {
     btnTf15m: document.getElementById('btn-tf-15m'),
     btnTf1m: document.getElementById('btn-tf-1m'),
     hoverTimePill: document.getElementById('hover-time-pill'),
+    chartMarketSignal: document.getElementById('chart-market-signal'),
     chartClock: document.getElementById('chart-clock'),
     sectorIndicator: document.getElementById('sector-indicator'),
 
@@ -4078,13 +4079,29 @@ function renderSentimentData() {
     ).join('');
 }
 
+function updateMarketSignal(rows) {
+    if (!el.chartMarketSignal) return;
+    const latest = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+    if (!latest || latest.ma50 == null || !Number.isFinite(latest.ma50)) {
+        el.chartMarketSignal.classList.add('hidden');
+        return;
+    }
+    const isBull = latest.ma50 >= 0.5;
+    el.chartMarketSignal.className = `chart-market-signal ${isBull ? 'bull' : 'bear'}`;
+    el.chartMarketSignal.title = `Sentiment 50 MA (${latest.date}): ${latest.ma50.toFixed(2)}`;
+}
+
 async function loadSentimentBreadth() {
-    if (!el.sentimentTbody) return;
     try {
         const res = await fetch('/api/sentiment/breadth');
         if (!res.ok) return;
         sentimentBreadthRows = await res.json();
-        renderSentimentData();
+        updateMarketSignal(sentimentBreadthRows);
+        if (el.sentimentTbody && !el.sentimentView?.classList.contains('hidden')) {
+            renderSentimentData();
+        } else if (el.sentimentTbody) {
+            renderSentimentData();
+        }
     } catch {
         // ignore transient error
     }
@@ -5586,6 +5603,7 @@ if (el.btnShutdownServer) {
     loadSyncLogs();
     loadChartAvailability();
     loadBackupStatus();
+    loadSentimentBreadth();
 
     if (initialTab === 'watchlist') {
         await watchlistPromise;

@@ -335,9 +335,42 @@ body {
     gap: 6px;
 }
 
-.chart-clock {
+.chart-market-signal {
     position: absolute;
     top: 38px;
+    right: 64px;
+    padding-right: 6px;
+    z-index: 10;
+    pointer-events: auto;
+    cursor: default;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.market-signal-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    flex-shrink: 0;
+}
+
+.chart-market-signal.bull .market-signal-dot {
+    background: var(--green);
+}
+
+.chart-market-signal.bear .market-signal-dot {
+    background: var(--red);
+}
+
+.chart-clock {
+    position: absolute;
+    top: 58px;
     right: 64px;
     padding-right: 6px;
     z-index: 10;
@@ -1346,8 +1379,12 @@ body.side-panel-collapsed .chart-tf-toggle {
     top: 48px;
 }
 
-body.side-panel-collapsed .chart-clock {
+body.side-panel-collapsed .chart-market-signal {
     top: 74px;
+}
+
+body.side-panel-collapsed .chart-clock {
+    top: 94px;
 }
 
 body.non-charting-mode .chart-stage> :not(.sentiment-view):not(.indices-sectors-view):not(.holidays-view),
