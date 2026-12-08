@@ -187,14 +187,14 @@ const el = {
     sentimentChartContainer: document.getElementById('sentiment-chart-container'),
     sentimentTbody: document.getElementById('sentiment-tbody'),
     sentimentDaysCount: document.getElementById('sentiment-days-count'),
-    sentimentDaysSelect: document.getElementById('sentiment-days-select'),
+    sentimentDaysToggle: document.getElementById('sentiment-days-toggle'),
     sentimentTableWrap: document.getElementById('sentiment-table-wrap'),
     btnSentimentScrollTop: document.getElementById('btn-sentiment-scroll-top'),
     indicesSectorsView: document.getElementById('indices-sectors-view'),
     isRefBox: document.getElementById('is-ref-box'),
     btnIsRefToggle: document.getElementById('btn-is-ref-toggle'),
     isRefTbody: document.getElementById('is-ref-tbody'),
-    isDaysSelect: document.getElementById('is-days-select'),
+    isDaysToggle: document.getElementById('is-days-toggle'),
     btnIsMaToggle: document.getElementById('btn-is-ma-toggle'),
     indicesGrid: document.getElementById('indices-grid'),
     sectorsGrid: document.getElementById('sectors-grid'),
@@ -3383,12 +3383,20 @@ if (el.btnIsMaToggle) {
     });
 }
 
-if (el.isDaysSelect) {
-    el.isDaysSelect.value = String(indicesSectorsDays);
-    el.isDaysSelect.addEventListener('change', () => {
-        indicesSectorsDays = Number(el.isDaysSelect.value) === 100 ? 100 : 200;
-        localStorage.setItem('cr_is_days', String(indicesSectorsDays));
-        renderIndicesSectorsData();
+if (el.isDaysToggle) {
+    const syncIsDaysBtns = () => {
+        el.isDaysToggle.querySelectorAll('.btn-days-opt').forEach(btn => {
+            btn.classList.toggle('active', Number(btn.dataset.days) === indicesSectorsDays);
+        });
+    };
+    syncIsDaysBtns();
+    el.isDaysToggle.querySelectorAll('.btn-days-opt').forEach(btn => {
+        btn.addEventListener('click', () => {
+            indicesSectorsDays = Number(btn.dataset.days) === 100 ? 100 : 200;
+            localStorage.setItem('cr_is_days', String(indicesSectorsDays));
+            syncIsDaysBtns();
+            renderIndicesSectorsData();
+        });
     });
 }
 
@@ -4022,7 +4030,12 @@ function updateSentimentChart(rows) {
         width: el.sentimentChartContainer.clientWidth,
         height: el.sentimentChartContainer.clientHeight,
     });
-    sentimentChart.timeScale().fitContent();
+    if (asc.length > 0) {
+        sentimentChart.timeScale().setVisibleLogicalRange({
+            from: asc.length - sentimentDays,
+            to: asc.length - 1,
+        });
+    }
 }
 
 const SENTIMENT_DAYS_OPTIONS = [800, 400, 200, 100];
@@ -4031,13 +4044,21 @@ let sentimentDays = SENTIMENT_DAYS_OPTIONS.includes(Number(localStorage.getItem(
     : 800;
 let sentimentBreadthRows = [];
 
-if (el.sentimentDaysSelect) {
-    el.sentimentDaysSelect.value = String(sentimentDays);
-    el.sentimentDaysSelect.addEventListener('change', () => {
-        const chosen = Number(el.sentimentDaysSelect.value);
-        sentimentDays = SENTIMENT_DAYS_OPTIONS.includes(chosen) ? chosen : 800;
-        localStorage.setItem('cr_sentiment_days', String(sentimentDays));
-        renderSentimentData();
+if (el.sentimentDaysToggle) {
+    const syncSentimentDaysBtns = () => {
+        el.sentimentDaysToggle.querySelectorAll('.btn-days-opt').forEach(btn => {
+            btn.classList.toggle('active', Number(btn.dataset.days) === sentimentDays);
+        });
+    };
+    syncSentimentDaysBtns();
+    el.sentimentDaysToggle.querySelectorAll('.btn-days-opt').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const chosen = Number(btn.dataset.days);
+            sentimentDays = SENTIMENT_DAYS_OPTIONS.includes(chosen) ? chosen : 800;
+            localStorage.setItem('cr_sentiment_days', String(sentimentDays));
+            syncSentimentDaysBtns();
+            renderSentimentData();
+        });
     });
 }
 

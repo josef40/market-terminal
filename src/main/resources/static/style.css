@@ -1791,6 +1791,52 @@ body.non-charting-mode .chart-stage::after {
     color: #93c5fd;
 }
 
+.days-toggle-group {
+    display: inline-flex;
+    align-items: center;
+    height: 28px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.days-toggle-group.days-toggle-sm {
+    height: 24px;
+}
+
+.btn-days-opt {
+    height: 100%;
+    padding: 0 9px;
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease;
+}
+
+.days-toggle-group.days-toggle-sm .btn-days-opt {
+    padding: 0 8px;
+    font-size: 11px;
+}
+
+.btn-days-opt + .btn-days-opt {
+    border-left: 1px solid var(--border);
+}
+
+.btn-days-opt:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.btn-days-opt.active {
+    background: rgba(59, 130, 246, 0.18);
+    color: #93c5fd;
+}
+
 .is-days-select {
     height: 28px;
     padding: 0 10px;
