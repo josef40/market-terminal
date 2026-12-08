@@ -196,6 +196,8 @@ const el = {
     isRefTbody: document.getElementById('is-ref-tbody'),
     isDaysToggle: document.getElementById('is-days-toggle'),
     btnIsMaToggle: document.getElementById('btn-is-ma-toggle'),
+    btnIsDrawToggle: document.getElementById('btn-is-draw-toggle'),
+    btnIsClearDrawings: document.getElementById('btn-is-clear-drawings'),
     indicesGrid: document.getElementById('indices-grid'),
     sectorsGrid: document.getElementById('sectors-grid'),
     holidaysView: document.getElementById('holidays-view'),
@@ -3362,6 +3364,74 @@ const indicesSectorsChartMap = new Map();
 let indicesSectorsRawData = null;
 let indicesSectorsDays = Number(localStorage.getItem('cr_is_days')) === 100 ? 100 : 200;
 let indicesSectorsShowMa = localStorage.getItem('cr_is_ma') !== 'false';
+let indicesSectorsDrawMode = false;
+const isDrawingsMap = (() => {
+    try {
+        const raw = JSON.parse(localStorage.getItem('cr_is_drawings') || '{}');
+        return raw && typeof raw === 'object' ? raw : {};
+    } catch {
+        return {};
+    }
+})();
+
+function saveIsDrawings() {
+    localStorage.setItem('cr_is_drawings', JSON.stringify(isDrawingsMap));
+}
+
+function redrawIsCanvas(sym) {
+    const entry = indicesSectorsChartMap.get(sym);
+    if (!entry || !entry.canvas) return;
+    const { canvas, chartEl } = entry;
+    const w = chartEl.clientWidth;
+    const h = chartEl.clientHeight;
+    if (w <= 0 || h <= 0) return;
+    if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+    const strokes = isDrawingsMap[sym];
+    if (!Array.isArray(strokes) || strokes.length === 0) return;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const stroke of strokes) {
+        if (!Array.isArray(stroke) || stroke.length === 0) continue;
+        ctx.beginPath();
+        stroke.forEach((pt, idx) => {
+            const x = pt.nx * w;
+            const y = pt.ny * h;
+            if (idx === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        });
+        if (stroke.length === 1) {
+            ctx.lineTo(stroke[0].nx * w + 0.5, stroke[0].ny * h + 0.5);
+        }
+        ctx.stroke();
+    }
+}
+
+if (el.btnIsDrawToggle) {
+    el.btnIsDrawToggle.addEventListener('click', () => {
+        indicesSectorsDrawMode = !indicesSectorsDrawMode;
+        el.btnIsDrawToggle.classList.toggle('active', indicesSectorsDrawMode);
+        if (el.indicesSectorsView) {
+            el.indicesSectorsView.classList.toggle('draw-mode', indicesSectorsDrawMode);
+        }
+    });
+}
+
+if (el.btnIsClearDrawings) {
+    el.btnIsClearDrawings.addEventListener('click', () => {
+        Object.keys(isDrawingsMap).forEach(k => delete isDrawingsMap[k]);
+        saveIsDrawings();
+        for (const sym of indicesSectorsChartMap.keys()) {
+            redrawIsCanvas(sym);
+        }
+    });
+}
 
 function applyIndicesSectorsMaVisibility() {
     if (el.btnIsMaToggle) {
@@ -3445,6 +3515,45 @@ function ensureIndicesSectorsGridBuilt() {
             const chartEl = document.createElement('div');
             chartEl.className = 'is-card-chart';
 
+            const drawCanvas = document.createElement('canvas');
+            drawCanvas.className = 'is-draw-canvas';
+            chartEl.appendChild(drawCanvas);
+
+            let activeIsStroke = null;
+            drawCanvas.addEventListener('pointerdown', (e) => {
+                if (!indicesSectorsDrawMode || e.button !== 0) return;
+                e.preventDefault();
+                drawCanvas.setPointerCapture(e.pointerId);
+                const rect = drawCanvas.getBoundingClientRect();
+                if (rect.width <= 0 || rect.height <= 0) return;
+                activeIsStroke = [{
+                    nx: (e.clientX - rect.left) / rect.width,
+                    ny: (e.clientY - rect.top) / rect.height,
+                }];
+                if (!Array.isArray(isDrawingsMap[item.symbol])) {
+                    isDrawingsMap[item.symbol] = [];
+                }
+                isDrawingsMap[item.symbol].push(activeIsStroke);
+                redrawIsCanvas(item.symbol);
+            });
+            drawCanvas.addEventListener('pointermove', (e) => {
+                if (!activeIsStroke) return;
+                const rect = drawCanvas.getBoundingClientRect();
+                if (rect.width <= 0 || rect.height <= 0) return;
+                activeIsStroke.push({
+                    nx: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
+                    ny: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
+                });
+                redrawIsCanvas(item.symbol);
+            });
+            const finishIsStroke = () => {
+                if (!activeIsStroke) return;
+                activeIsStroke = null;
+                saveIsDrawings();
+            };
+            drawCanvas.addEventListener('pointerup', finishIsStroke);
+            drawCanvas.addEventListener('pointercancel', finishIsStroke);
+
             card.append(head, chartEl);
             container.appendChild(card);
 
@@ -3506,6 +3615,7 @@ function ensureIndicesSectorsGridBuilt() {
                     width: chartEl.clientWidth,
                     height: chartEl.clientHeight,
                 });
+                redrawIsCanvas(item.symbol);
             });
             ro.observe(chartEl);
 
@@ -3514,7 +3624,9 @@ function ensureIndicesSectorsGridBuilt() {
                 series,
                 maSeriesList,
                 chartEl,
+                canvas: drawCanvas,
             });
+            requestAnimationFrame(() => redrawIsCanvas(item.symbol));
         }
     };
 

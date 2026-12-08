@@ -1739,10 +1739,25 @@ body.non-charting-mode .chart-stage::after {
 }
 
 .is-card-chart {
+    position: relative;
     width: 100%;
     height: auto;
     aspect-ratio: 1 / 1;
     background: #0d1117;
+}
+
+.is-draw-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 4;
+    pointer-events: none;
+}
+
+.indices-sectors-view.draw-mode .is-draw-canvas {
+    pointer-events: auto;
+    cursor: crosshair;
 }
 
 .is-top-bar {
