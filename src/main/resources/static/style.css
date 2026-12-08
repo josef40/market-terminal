@@ -1706,10 +1706,188 @@ body.non-charting-mode .chart-stage::after {
     border-bottom: 1px solid var(--border);
 }
 
+.is-card-head-tools {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.is-card-chk-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 18px;
+    padding: 0 5px;
+    background: #0d1117;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    color: var(--text-secondary);
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+}
+
+.is-card-chk-label:hover {
+    color: var(--text-primary);
+}
+
+.is-card-chk-label input[type="checkbox"] {
+    accent-color: #3b82f6;
+    cursor: pointer;
+    width: 11px;
+    height: 11px;
+    margin: 0;
+}
+
+.is-wick-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 18px;
+    padding: 0 5px;
+    background: #0d1117;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    color: var(--text-secondary);
+    font-size: 10px;
+    font-weight: 600;
+    user-select: none;
+}
+
+.is-wick-label input[type="number"] {
+    width: 28px;
+    height: 14px;
+    padding: 0 1px;
+    background: transparent;
+    border: none;
+    color: var(--text-primary);
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    outline: none;
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
+.is-wick-label input[type="number"]::-webkit-inner-spin-button,
+.is-wick-label input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
 .is-grid {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
+    gap: 0;
+}
+
+.is-section-custom {
+    position: relative;
+}
+
+.is-movers-panel {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: clamp(145px, calc((100vw - 1080px) / 2), 180px);
+    display: flex;
+    flex-direction: column;
+    background: #0d1117;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    overflow: hidden;
+    z-index: 3;
+}
+
+.is-movers-left {
+    right: 100%;
+    border-left: 1px solid var(--border);
+}
+
+.is-movers-right {
+    left: 100%;
+    width: clamp(135px, calc((100vw - 1080px) / 2), 160px);
+    border-right: 1px solid var(--border);
+}
+
+@media (max-width: 1350px) {
+    .is-movers-panel {
+        display: none;
+    }
+}
+
+.is-movers-head {
+    padding: 4px 6px;
+    font-size: 9.5px;
+    font-weight: 700;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    background: rgba(13, 17, 23, 0.45);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+}
+
+.is-movers-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    font-size: 10px;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+}
+
+.is-mover-row {
+    display: grid;
+    grid-template-columns: 40px 1fr auto;
+    align-items: center;
+    gap: 4px;
+    padding: 1.5px 5px;
+    border-bottom: 1px solid rgba(48, 54, 61, 0.35);
+}
+
+.is-mover-row.is-rank-row {
+    grid-template-columns: 1fr auto;
+}
+
+.is-mover-row:hover {
+    background: var(--bg-hover);
+}
+
+.is-mover-sym {
+    font-weight: 700;
+    color: var(--text-primary);
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.is-mover-sym:hover {
+    color: #60a5fa;
+}
+
+.is-mover-meta {
+    color: var(--text-muted);
+    font-size: 9.5px;
+    white-space: nowrap;
+}
+
+.is-mover-val {
+    font-weight: 600;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.is-mover-val.pos { color: #4ade80; }
+.is-mover-val.neg { color: #f87171; }
+
+.is-grid-custom {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0;
 }
 
@@ -1723,6 +1901,7 @@ body.non-charting-mode .chart-stage::after {
     width: 25%;
 }
 
+.is-grid-custom .is-card:first-child,
 .is-grid-indices .is-card:first-child,
 .is-grid-sectors .is-card:nth-child(4n + 1) {
     border-left: 1px solid var(--border);
@@ -1773,6 +1952,23 @@ body.non-charting-mode .chart-stage::after {
     height: auto;
     aspect-ratio: 1 / 1;
     background: #0d1117;
+}
+
+.is-hover-date {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    z-index: 6;
+    pointer-events: none;
+    padding: 2px 6px;
+    border-radius: 3px 3px 0 0;
+    background: rgba(22, 27, 34, 0.94);
+    border: 1px solid var(--border);
+    border-bottom: none;
+    color: var(--text-primary);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.25;
 }
 
 .is-draw-canvas {

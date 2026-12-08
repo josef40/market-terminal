@@ -74,6 +74,7 @@ public class SyncService {
     private final ScreenerService screenerService;
     private final ScreenerBackupService screenerBackupService;
     private final SentimentBreadthService sentimentBreadthService;
+    private final CustomIndexService customIndexService;
     private final JdbcTemplate jdbcTemplate;
 
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -637,6 +638,7 @@ public class SyncService {
             if (resp != null && resp.results() != null && !resp.results().isEmpty()) {
                 batchInsertDailyBars(targetDate, resp.results());
                 sentimentBreadthService.refreshSentimentBreadth();
+        customIndexService.refreshCustomIndices();
                 addLog("OK", targetDate + ": saved " + resp.results().size() + " daily bars");
                 return true;
             }
@@ -1372,6 +1374,7 @@ public class SyncService {
         }
 
         sentimentBreadthService.refreshSentimentBreadth();
+        customIndexService.refreshCustomIndices();
         phase = "IDLE";
         message = "Daily sync complete";
         addLog("OK", "Sync Daily finished");
@@ -1439,6 +1442,7 @@ public class SyncService {
         } finally {
             if (newlyFetched > 0) {
                 sentimentBreadthService.refreshSentimentBreadth();
+        customIndexService.refreshCustomIndices();
             }
         }
     }

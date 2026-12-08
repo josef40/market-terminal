@@ -25,6 +25,7 @@ import josef.marketterminal.repository.SyncStateRepository;
 import josef.marketterminal.repository.TickerRepository;
 import josef.marketterminal.repository.WatchlistRepository;
 import josef.marketterminal.repository.WatchlistSectionRepository;
+import josef.marketterminal.service.CustomIndexService;
 import josef.marketterminal.service.ScreenerBackupService;
 import josef.marketterminal.service.ScreenerService;
 import josef.marketterminal.service.SentimentBreadthService;
@@ -64,6 +65,7 @@ public class AppController {
     private final ScreenerService screenerService;
     private final ScreenerBackupService screenerBackupService;
     private final SentimentBreadthService sentimentBreadthService;
+    private final CustomIndexService customIndexService;
     private final SyncService syncService;
     private final DailyBarRepository dailyBarRepository;
     private final HourlyBarRepository hourlyBarRepository;
@@ -124,7 +126,20 @@ public class AppController {
                 list.add(new HourlyBarDto(epochSec, bar.getOpen(), bar.getHigh(), bar.getLow(), bar.getClose(), bar.getVolume()));
             }
         }
+        result.putAll(customIndexService.getCustomIndexBars());
         return result;
+    }
+
+    @GetMapping("/custom-indices/jj")
+    public List<HourlyBarDto> getCustomJjWithCap(@RequestParam(defaultValue = "0") double capPct) {
+        return customIndexService.getEqualWeightWithCap(capPct);
+    }
+
+    @GetMapping("/custom-indices/movers")
+    public Map<String, List<CustomIndexService.CustomIndexMoverRow>> getCustomIndexMovers(
+            @RequestParam(defaultValue = "0") double capPct,
+            @RequestParam(defaultValue = "false") boolean dv20) {
+        return customIndexService.getCustomIndexMovers(capPct, dv20);
     }
 
     @GetMapping("/stocks")

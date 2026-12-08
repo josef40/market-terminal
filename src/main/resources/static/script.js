@@ -3360,8 +3360,34 @@ if (el.indicesSectorsCount) {
     el.indicesSectorsCount.textContent = state.indicesSectorsRows.length;
 }
 
+const CUSTOM_INDICES = [
+    { symbol: 'JJ', isCustom: true, name: 'Equal-Weight (All US)' },
+    { symbol: 'JJDV', isCustom: true, name: 'Dollar-Vol (All US)' },
+];
+
 const indicesSectorsChartMap = new Map();
 let indicesSectorsRawData = null;
+let syncingIsCrosshair = false;
+let indicesSectorsSyncCross = localStorage.getItem('cr_is_cross_sync') !== 'false';
+let jjCapPct = (() => {
+    const raw = localStorage.getItem('cr_is_jj_cap_pct');
+    if (raw == null || raw === '') return 0;
+    const num = Number(raw);
+    return Number.isFinite(num) && num > 0 ? num : 0;
+})();
+let jjCapTimer = null;
+let jjCapBars = null;
+let jjdvUse20d = localStorage.getItem('cr_is_jj_dv20') === 'true';
+const loadWickScale = (sym, fallback) => {
+    const raw = localStorage.getItem(`cr_is_wick_${sym}`);
+    if (raw == null || raw === '') return fallback;
+    const num = Number(raw);
+    return Number.isFinite(num) && num >= 0 && num <= 5 ? num : fallback;
+};
+const customWickScale = {
+    JJ: loadWickScale('JJ', 0.15),
+    JJDV: loadWickScale('JJDV', 0.25),
+};
 const IS_DAYS_OPTIONS = ['100', '200', 'max'];
 let indicesSectorsDays = (() => {
     const raw = localStorage.getItem('cr_is_days');
@@ -3485,6 +3511,27 @@ if (isMaGroupEl) {
     });
 }
 
+const btnIsCrossToggle = document.getElementById('btn-is-cross-toggle');
+function applyIndicesSectorsCrosshair() {
+    if (btnIsCrossToggle) {
+        btnIsCrossToggle.classList.toggle('active', indicesSectorsSyncCross);
+    }
+    if (!indicesSectorsSyncCross) {
+        for (const entry of indicesSectorsChartMap.values()) {
+            entry.chart.clearCrosshairPosition();
+        }
+    }
+}
+
+if (btnIsCrossToggle) {
+    applyIndicesSectorsCrosshair();
+    btnIsCrossToggle.addEventListener('click', () => {
+        indicesSectorsSyncCross = !indicesSectorsSyncCross;
+        localStorage.setItem('cr_is_cross_sync', String(indicesSectorsSyncCross));
+        applyIndicesSectorsCrosshair();
+    });
+}
+
 if (el.isDaysToggle) {
     const syncIsDaysBtns = () => {
         el.isDaysToggle.querySelectorAll('.btn-days-opt').forEach(btn => {
@@ -3536,14 +3583,97 @@ function ensureIndicesSectorsGridBuilt() {
 
             const head = document.createElement('div');
             head.className = 'is-card-head';
-            head.title = `Open ${item.symbol} in Charting`;
+            head.title = item.isCustom ? `${item.symbol} — ${item.name}` : `Open ${item.symbol} in Charting`;
             head.innerHTML =
                 `<span class="is-card-sym">${item.symbol}</span>` +
                 `<span class="is-card-name">${item.name}</span>`;
-            head.addEventListener('click', () => {
-                setActiveModule('charting');
-                openSymbolChart(item.symbol);
-            });
+            if (item.isCustom) {
+                const tools = document.createElement('div');
+                tools.className = 'is-card-head-tools';
+
+                if (item.symbol === 'JJ') {
+                    const capLabel = document.createElement('label');
+                    capLabel.className = 'is-wick-label';
+                    capLabel.title = 'Cap each stock daily move at ±% (empty or 0 = uncapped)';
+                    capLabel.innerHTML = `<span>Cap%</span>`;
+                    const capInput = document.createElement('input');
+                    capInput.type = 'number';
+                    capInput.min = '0';
+                    capInput.step = '5';
+                    capInput.placeholder = '∞';
+                    capInput.value = jjCapPct > 0 ? String(jjCapPct) : '';
+                    const applyCapChange = () => {
+                        const raw = capInput.value.trim();
+                        const val = raw === '' ? 0 : Number(raw);
+                        jjCapPct = (Number.isFinite(val) && val > 0) ? val : 0;
+                        localStorage.setItem('cr_is_jj_cap_pct', jjCapPct > 0 ? String(jjCapPct) : '');
+                        jjCapBars = null;
+                        if (jjCapTimer) clearTimeout(jjCapTimer);
+                        if (jjCapPct <= 0 || Math.abs(jjCapPct - 50) < 1e-6) {
+                            renderIndicesSectorsData();
+                            loadCustomIndexMovers();
+                            return;
+                        }
+                        jjCapTimer = setTimeout(async () => {
+                            try {
+                                const res = await fetch(`/api/custom-indices/jj?capPct=${encodeURIComponent(jjCapPct)}`);
+                                if (!res.ok) return;
+                                jjCapBars = await res.json();
+                                renderIndicesSectorsData();
+                                loadCustomIndexMovers();
+                            } catch {
+                                // ignore
+                            }
+                        }, 300);
+                    };
+                    capInput.addEventListener('input', applyCapChange);
+                    capLabel.appendChild(capInput);
+                    tools.appendChild(capLabel);
+                } else {
+                    const chkLabel = document.createElement('label');
+                    chkLabel.className = 'is-card-chk-label';
+                    const chk = document.createElement('input');
+                    chk.type = 'checkbox';
+                    chkLabel.title = 'Use 20-day avg lagged dollar volume instead of 1-day';
+                    chk.checked = jjdvUse20d;
+                    chk.addEventListener('change', () => {
+                        jjdvUse20d = chk.checked;
+                        localStorage.setItem('cr_is_jj_dv20', String(jjdvUse20d));
+                        renderIndicesSectorsData();
+                        loadCustomIndexMovers();
+                    });
+                    chkLabel.appendChild(chk);
+                    chkLabel.appendChild(document.createTextNode('20d'));
+                    tools.appendChild(chkLabel);
+                }
+
+                const wickLabel = document.createElement('label');
+                wickLabel.className = 'is-wick-label';
+                wickLabel.title = `Wick scaling for ${item.symbol} (0 = no wicks, 0.25 = default, 1 = full raw average)`;
+                wickLabel.innerHTML = `<span>Wick</span>`;
+                const wickInput = document.createElement('input');
+                wickInput.type = 'number';
+                wickInput.min = '0';
+                wickInput.max = '5';
+                wickInput.step = '0.05';
+                wickInput.value = String(customWickScale[item.symbol] ?? 0.25);
+                wickInput.addEventListener('input', () => {
+                    const val = Number(wickInput.value);
+                    if (!Number.isFinite(val) || val < 0) return;
+                    customWickScale[item.symbol] = Math.min(5, val);
+                    localStorage.setItem(`cr_is_wick_${item.symbol}`, String(customWickScale[item.symbol]));
+                    renderIndicesSectorsData();
+                });
+                wickLabel.appendChild(wickInput);
+                tools.appendChild(wickLabel);
+
+                head.appendChild(tools);
+            } else {
+                head.addEventListener('click', () => {
+                    setActiveModule('charting');
+                    openSymbolChart(item.symbol);
+                });
+            }
 
             const chartEl = document.createElement('div');
             chartEl.className = 'is-card-chart';
@@ -3551,6 +3681,10 @@ function ensureIndicesSectorsGridBuilt() {
             const drawCanvas = document.createElement('canvas');
             drawCanvas.className = 'is-draw-canvas';
             chartEl.appendChild(drawCanvas);
+
+            const hoverDateEl = document.createElement('span');
+            hoverDateEl.className = 'is-hover-date hidden';
+            chartEl.appendChild(hoverDateEl);
 
             let activeIsStroke = null;
             drawCanvas.addEventListener('pointerdown', (e) => {
@@ -3616,8 +3750,8 @@ function ensureIndicesSectorsGridBuilt() {
                 handleScale: false,
                 crosshair: {
                     mode: LightweightCharts.CrosshairMode.Normal,
-                    horzLine: { labelVisible: false, style: LightweightCharts.LineStyle.Solid },
-                    vertLine: { labelVisible: false, style: LightweightCharts.LineStyle.Solid },
+                    horzLine: { visible: true, labelVisible: false, style: LightweightCharts.LineStyle.Solid },
+                    vertLine: { visible: true, labelVisible: false, style: LightweightCharts.LineStyle.Solid },
                 },
             });
 
@@ -3652,29 +3786,91 @@ function ensureIndicesSectorsGridBuilt() {
             });
             ro.observe(chartEl);
 
+            miniChart.subscribeCrosshairMove((param) => {
+                if (syncingIsCrosshair) return;
+                syncingIsCrosshair = true;
+                try {
+                    const hasPoint = param && param.point && param.time != null && param.point.x >= 0 && param.point.y >= 0;
+                    if (hasPoint) {
+                        hoverDateEl.textContent = new Date(Number(param.time) * 1000).toISOString().slice(0, 10);
+                        hoverDateEl.classList.remove('hidden');
+                        const maxLeft = Math.max(0, chartEl.clientWidth - hoverDateEl.offsetWidth);
+                        const left = Math.max(0, Math.min(maxLeft, param.point.x - hoverDateEl.offsetWidth / 2));
+                        hoverDateEl.style.left = `${left}px`;
+                    } else {
+                        hoverDateEl.classList.add('hidden');
+                    }
+
+                    for (const [otherSym, other] of indicesSectorsChartMap.entries()) {
+                        if (otherSym === item.symbol) continue;
+                        if (!hasPoint || !indicesSectorsSyncCross) {
+                            other.chart.clearCrosshairPosition();
+                            continue;
+                        }
+                        const bar = other.barByTime?.get(param.time);
+                        if (bar) {
+                            other.chart.setCrosshairPosition(bar.close, param.time, other.series);
+                        } else {
+                            other.chart.clearCrosshairPosition();
+                        }
+                    }
+                } finally {
+                    syncingIsCrosshair = false;
+                }
+            });
+
             indicesSectorsChartMap.set(item.symbol, {
                 chart: miniChart,
                 series,
                 maSeriesList,
                 chartEl,
                 canvas: drawCanvas,
+                isCustom: Boolean(item.isCustom),
+                barByTime: new Map(),
             });
             requestAnimationFrame(() => redrawIsCanvas(item.symbol));
         }
     };
 
+    const customGridEl = document.getElementById('is-grid-custom');
+    if (customGridEl) {
+        buildGroup(CUSTOM_INDICES, customGridEl);
+    }
     buildGroup(MARKET_INDICES, el.indicesGrid);
     buildGroup(MARKET_SECTORS, el.sectorsGrid);
+}
+
+function scaleCustomWicks(bars, wickScale) {
+    return bars.map(b => {
+        const bodyTop = Math.max(b.open, b.close);
+        const bodyBot = Math.min(b.open, b.close);
+        const high = bodyTop + Math.max(0, b.high - bodyTop) * wickScale;
+        const low = Math.max(0.01, bodyBot - Math.max(0, bodyBot - b.low) * wickScale);
+        return { time: b.time, open: b.open, high, low, close: b.close, volume: b.volume };
+    });
 }
 
 function renderIndicesSectorsData() {
     if (!indicesSectorsRawData) return;
     let maxBarsCount = 0;
     for (const [sym, entry] of indicesSectorsChartMap.entries()) {
-        const allBars = indicesSectorsRawData[sym] || [];
+        let rawBars;
+        if (sym === 'JJ') {
+            if (jjCapPct > 0 && Math.abs(jjCapPct - 50) >= 1e-6 && Array.isArray(jjCapBars)) {
+                rawBars = jjCapBars;
+            } else {
+                rawBars = indicesSectorsRawData[jjCapPct > 0 && Math.abs(jjCapPct - 50) < 1e-6 ? 'JJ_CAP' : 'JJ'] || [];
+            }
+        } else if (sym === 'JJDV') {
+            rawBars = indicesSectorsRawData[jjdvUse20d ? 'JJDV20' : 'JJDV'] || [];
+        } else {
+            rawBars = indicesSectorsRawData[sym] || [];
+        }
+        const allBars = entry.isCustom ? scaleCustomWicks(rawBars, customWickScale[sym] ?? 0.25) : rawBars;
         if (allBars.length > maxBarsCount) maxBarsCount = allBars.length;
         const bars = indicesSectorsDays === 'max' ? allBars : allBars.slice(-indicesSectorsDays);
         const minVisibleTime = bars.length > 0 ? bars[0].time : Infinity;
+        entry.barByTime = new Map(bars.map(b => [b.time, b]));
         entry.series.setData(bars.map(b => ({
             time: b.time,
             open: b.open,
@@ -3707,13 +3903,93 @@ function renderIndicesSectorsData() {
     }
 }
 
+function formatCompactDv(val) {
+    if (!Number.isFinite(val)) return '—';
+    if (val >= 1e9) return `$${(val / 1e9).toFixed(1)}B`;
+    if (val >= 1e6) return `$${(val / 1e6).toFixed(0)}M`;
+    return `$${Math.round(val / 1e3)}K`;
+}
+
+function renderCustomMoversPanel(bodyEl, rows, mode) {
+    if (!bodyEl) return;
+    if (!Array.isArray(rows) || rows.length === 0) {
+        bodyEl.innerHTML = '<div class="is-mover-row"><span class="is-mover-meta">No rows</span></div>';
+        return;
+    }
+    bodyEl.innerHTML = '';
+    rows.forEach((r, idx) => {
+        const rowEl = document.createElement('div');
+        rowEl.className = mode === 'jjdv' ? 'is-mover-row is-rank-row' : 'is-mover-row';
+
+        const symEl = document.createElement('span');
+        symEl.className = 'is-mover-sym';
+        symEl.textContent = r.symbol;
+        symEl.title = `${r.symbol} (${r.date}) · Close $${Number(r.close).toFixed(2)}`;
+        symEl.addEventListener('click', () => {
+            setActiveModule('charting');
+            openSymbolChart(r.symbol);
+        });
+
+        if (mode === 'jjdv') {
+            const dvEl = document.createElement('span');
+            dvEl.className = 'is-mover-meta';
+            dvEl.style.textAlign = 'right';
+            dvEl.textContent = formatCompactDv(r.dollarVolume);
+
+            rowEl.append(symEl, dvEl);
+        } else {
+            const dateEl = document.createElement('span');
+            dateEl.className = 'is-mover-meta';
+            dateEl.textContent = String(r.date).slice(2);
+
+            const valEl = document.createElement('span');
+            valEl.className = 'is-mover-val pos';
+            valEl.textContent = `+${Math.round(Number(r.pctMove))}%`;
+
+            rowEl.append(symEl, dateEl, valEl);
+        }
+        bodyEl.appendChild(rowEl);
+    });
+}
+
+async function loadCustomIndexMovers() {
+    const highTitle = document.getElementById('is-jj-high-title');
+    const jjdvTitle = document.getElementById('is-jjdv-movers-title');
+    try {
+        const res = await fetch(`/api/custom-indices/movers?capPct=${encodeURIComponent(jjCapPct)}&dv20=${jjdvUse20d}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const jjRows = data.jj || [];
+        const jjdvRows = data.jjdv || [];
+        if (highTitle) {
+            highTitle.textContent = `>500% (${jjRows.length})`;
+        }
+        if (jjdvTitle) {
+            jjdvTitle.textContent = `Top ${jjdvRows.length} Most Liquid`;
+        }
+        renderCustomMoversPanel(document.getElementById('is-jj-high-body'), jjRows, 'jj');
+        renderCustomMoversPanel(document.getElementById('is-jjdv-movers-body'), jjdvRows, 'jjdv');
+    } catch {
+        // ignore
+    }
+}
+
 async function loadIndicesSectors() {
     ensureIndicesSectorsGridBuilt();
     try {
         const res = await fetch('/api/indices-sectors/daily');
         if (!res.ok) return;
         indicesSectorsRawData = await res.json();
+        if (jjCapPct > 0 && Math.abs(jjCapPct - 50) >= 1e-6) {
+            try {
+                const capRes = await fetch(`/api/custom-indices/jj?capPct=${encodeURIComponent(jjCapPct)}`);
+                if (capRes.ok) jjCapBars = await capRes.json();
+            } catch {
+                // ignore
+            }
+        }
         renderIndicesSectorsData();
+        loadCustomIndexMovers();
     } catch {
         // ignore transient error
     }
