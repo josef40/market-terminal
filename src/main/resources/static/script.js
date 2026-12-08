@@ -2556,6 +2556,15 @@ function renderList() {
                 });
                 menu.appendChild(addBtn);
 
+                const clearColorsBtn = document.createElement('button');
+                clearColorsBtn.className = 'chart-context-item';
+                clearColorsBtn.textContent = 'Clear All Colors';
+                clearColorsBtn.addEventListener('click', () => {
+                    closeChartContextMenu();
+                    clearAllWatchlistColors();
+                });
+                menu.appendChild(clearColorsBtn);
+
                 document.body.appendChild(menu);
                 const maxLeft = window.innerWidth - menu.offsetWidth - 6;
                 const maxTop = window.innerHeight - menu.offsetHeight - 6;
@@ -4135,17 +4144,19 @@ async function unmarkAllWatchlist() {
     await fetch('/api/watchlist', { method: 'DELETE' });
 }
 
+async function clearAllWatchlistColors() {
+    if (state.watchlistRows.length === 0) return;
+    state.watchlistRows.forEach(r => { r.color = null; });
+    renderList();
+    await fetch('/api/watchlist/colors', { method: 'DELETE' });
+}
+
 el.btnUnmarkAll.addEventListener('click', unmarkAllWatchlist);
 if (el.btnClearWatchlist) {
     el.btnClearWatchlist.addEventListener('click', unmarkAllWatchlist);
 }
 if (el.btnClearColors) {
-    el.btnClearColors.addEventListener('click', async () => {
-        if (state.watchlistRows.length === 0) return;
-        state.watchlistRows.forEach(r => { r.color = null; });
-        renderList();
-        await fetch('/api/watchlist/colors', { method: 'DELETE' });
-    });
+    el.btnClearColors.addEventListener('click', clearAllWatchlistColors);
 }
 
 el.btnSortColor.addEventListener('click', () => {
@@ -4185,6 +4196,20 @@ document.querySelectorAll('.btn-color-unmark').forEach(btn => {
 document.addEventListener('keydown', (e) => {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
+        return;
+    }
+
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'a' || e.key === 'A')) {
+        if (state.activeTab === 'watchlist' && !document.body.classList.contains('non-charting-mode')
+            && state.watchlistRows.length > 0
+            && (state.selectedIndex >= 0 || state.multiSelectedIndices.size > 0)) {
+            e.preventDefault();
+            state.multiSelectedIndices.clear();
+            for (let i = 0; i < state.watchlistRows.length; i++) {
+                state.multiSelectedIndices.add(i);
+            }
+            updateMultiSelectedDom();
+        }
         return;
     }
 
