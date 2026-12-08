@@ -27,6 +27,7 @@ import josef.marketterminal.repository.WatchlistRepository;
 import josef.marketterminal.repository.WatchlistSectionRepository;
 import josef.marketterminal.service.ScreenerBackupService;
 import josef.marketterminal.service.ScreenerService;
+import josef.marketterminal.service.SentimentBreadthService;
 import josef.marketterminal.service.SyncService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -62,6 +63,7 @@ public class AppController {
 
     private final ScreenerService screenerService;
     private final ScreenerBackupService screenerBackupService;
+    private final SentimentBreadthService sentimentBreadthService;
     private final SyncService syncService;
     private final DailyBarRepository dailyBarRepository;
     private final HourlyBarRepository hourlyBarRepository;
@@ -102,20 +104,7 @@ public class AppController {
 
     @GetMapping("/sentiment/breadth")
     public List<josef.marketterminal.dto.ChartDtos.SentimentBreadthRow> getSentimentBreadth() {
-        return dailyBarRepository.computeSentimentBreadth(
-            ScreenerService.DEFAULT_EXCHANGES,
-            ScreenerService.DEFAULT_TYPES
-        ).stream().map(row -> new josef.marketterminal.dto.ChartDtos.SentimentBreadthRow(
-            row[0] instanceof java.sql.Date d ? d.toLocalDate() : (java.time.LocalDate) row[0],
-            toNullableDouble(row[1]),
-            toNullableDouble(row[2]),
-            toNullableDouble(row[3]),
-            toNullableDouble(row[4])
-        )).toList();
-    }
-
-    private static Double toNullableDouble(Object val) {
-        return val instanceof Number n ? n.doubleValue() : null;
+        return sentimentBreadthService.getSentimentBreadth();
     }
 
     @GetMapping("/indices-sectors/daily")
@@ -549,6 +538,7 @@ public class AppController {
         syncService.requestStop();
         syncService.stopBatchFetch();
         ScreenerBackupService.BackupStatusDto status = screenerBackupService.restoreScreenerBackup();
+        sentimentBreadthService.refreshSentimentBreadth();
         syncService.clearChartCaches();
         return ResponseEntity.ok(status);
     }
@@ -560,6 +550,7 @@ public class AppController {
         syncService.stopBatchFetch();
         hourlyBarRepository.deleteAllInBatch();
         dailyBarRepository.deleteAllInBatch();
+        sentimentBreadthService.clear();
         watchlistRepository.deleteAllInBatch();
         watchlistSectionRepository.deleteAllInBatch();
         batchFetchQueueRepository.deleteAllInBatch();

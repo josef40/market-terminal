@@ -73,6 +73,7 @@ public class SyncService {
     private final SyncLogRepository syncLogRepository;
     private final ScreenerService screenerService;
     private final ScreenerBackupService screenerBackupService;
+    private final SentimentBreadthService sentimentBreadthService;
     private final JdbcTemplate jdbcTemplate;
 
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -627,6 +628,7 @@ public class SyncService {
             GroupedDailyResponse resp = massiveClient.fetchGroupedDaily(targetDate);
             if (resp != null && resp.results() != null && !resp.results().isEmpty()) {
                 batchInsertDailyBars(targetDate, resp.results());
+                sentimentBreadthService.refreshSentimentBreadth();
                 addLog("OK", targetDate + ": saved " + resp.results().size() + " daily bars");
                 return true;
             }
@@ -1161,6 +1163,7 @@ public class SyncService {
         }
 
         dailyBarRepository.deleteOlderThan(todayEt.minusDays(650));
+        sentimentBreadthService.refreshSentimentBreadth();
         phase = "IDLE";
         message = "Daily sync complete";
         addLog("OK", "Sync Daily finished");
@@ -1209,6 +1212,7 @@ public class SyncService {
             cursor = cursor.minusDays(1);
         }
 
+        sentimentBreadthService.refreshSentimentBreadth();
         phase = "IDLE";
         message = "Sentiment 400d sync complete (" + daysHave + " days)";
         addLog("OK", "Sentiment 400d History Sync finished (" + daysHave + " days)");
