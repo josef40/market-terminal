@@ -1,11 +1,12 @@
 'use strict';
 
 const state = {
-    activeTab: 'screener', // 'watchlist' | 'screener' | 'all-stocks' | 'logs' | 'drawings' | 'fetching'
-    activeListTab: 'screener', // 'watchlist' | 'screener' | 'all-stocks'
+    activeTab: 'screener', // 'watchlist' | 'screener' | 'all-stocks' | 'indices-sectors' | 'logs' | 'drawings' | 'fetching'
+    activeListTab: 'screener', // 'watchlist' | 'screener' | 'all-stocks' | 'indices-sectors'
     screenerRows: [],
     watchlistRows: [],
     allStocksRows: [],
+    indicesSectorsRows: [],
     watchlistSections: [], // [{ id, title, collapsed, index }]
     multiSelectedIndices: new Set(),
     lastClickedWatchlistIndex: null,
@@ -14,6 +15,7 @@ const state = {
     screenerSymbol: null,
     watchlistSymbol: null,
     allStocksSymbol: null,
+    indicesSectorsSymbol: null,
     timeframe: ['D', 'H', '15m', '1m'].includes(localStorage.getItem('cr_timeframe')) ? localStorage.getItem('cr_timeframe') : 'H',
     chartCache: new Map(), // symbol -> ChartResponse (Hourly)
     dailyChartCache: new Map(), // symbol -> ChartResponse (Daily)
@@ -73,6 +75,7 @@ const el = {
     tabWatchlist: document.getElementById('tab-watchlist'),
     tabScreener: document.getElementById('tab-screener'),
     tabAllStocks: document.getElementById('tab-all-stocks'),
+    tabIndicesSectors: document.getElementById('tab-indices-sectors'),
     tabLogs: document.getElementById('tab-logs'),
     tabDrawings: document.getElementById('tab-drawings'),
     tabFetching: document.getElementById('tab-fetching'),
@@ -80,6 +83,7 @@ const el = {
     watchlistCount: document.getElementById('watchlist-count'),
     screenerCount: document.getElementById('screener-count'),
     allStocksCount: document.getElementById('all-stocks-count'),
+    indicesSectorsCount: document.getElementById('indices-sectors-count'),
     logsCount: document.getElementById('logs-count'),
     drawingsCount: document.getElementById('drawings-count'),
     batchFetchCount: document.getElementById('batch-fetch-count'),
@@ -1772,12 +1776,14 @@ chart.subscribeCrosshairMove((param) => {
 function getActiveRows() {
     if (state.activeTab === 'watchlist') return state.watchlistRows;
     if (state.activeTab === 'all-stocks') return state.allStocksRows;
+    if (state.activeTab === 'indices-sectors') return state.indicesSectorsRows;
     return state.screenerRows;
 }
 
 function getTabSymbol(tab) {
     if (tab === 'watchlist') return state.watchlistSymbol;
     if (tab === 'all-stocks') return state.allStocksSymbol;
+    if (tab === 'indices-sectors') return state.indicesSectorsSymbol;
     return state.screenerSymbol;
 }
 
@@ -1844,8 +1850,12 @@ async function loadWatchlist(refreshActive = false) {
     const res = await fetch('/api/watchlist');
     state.watchlistRows = await res.json();
     el.watchlistCount.textContent = state.watchlistRows.length;
+    const wlSet = new Set(state.watchlistRows.map(r => r.symbol));
+    state.indicesSectorsRows.forEach(r => { r.inWatchlist = wlSet.has(r.symbol); });
     if (state.activeTab === 'watchlist') {
         syncListSelection(state.watchlistRows, refreshActive);
+    } else if (state.activeTab === 'indices-sectors') {
+        renderList();
     }
 }
 
@@ -2485,6 +2495,14 @@ function renderList() {
     }
 
     rows.forEach((row, idx) => {
+        if (state.activeTab === 'indices-sectors') {
+            if (idx === 0 || idx === MARKET_INDICES.length) {
+                const hdr = document.createElement('div');
+                hdr.className = 'list-group-header';
+                hdr.textContent = idx === 0 ? 'Indices' : 'Sectors';
+                frag.appendChild(hdr);
+            }
+        }
         if (isWatchlist) {
             const sectionsHere = state.watchlistSections.filter(s => s.index === idx);
             for (const sec of sectionsHere) {
@@ -2522,7 +2540,7 @@ function renderList() {
                 openColorPopover(sq, row, sq);
             });
             symWrap.appendChild(sq);
-        } else {
+        } else if (state.activeTab !== 'indices-sectors') {
             const markDot = document.createElement('span');
             markDot.className = 'row-circle' + (row.inWatchlist ? ' marked' : '');
             markDot.title = row.inWatchlist ? 'Remove from watchlist' : 'Add to watchlist';
@@ -3079,6 +3097,9 @@ async function selectIndex(index) {
     } else if (state.activeTab === 'all-stocks') {
         state.allStocksSymbol = row.symbol;
         localStorage.setItem('cr_all_stocks_symbol', row.symbol);
+    } else if (state.activeTab === 'indices-sectors') {
+        state.indicesSectorsSymbol = row.symbol;
+        localStorage.setItem('cr_indices_sectors_symbol', row.symbol);
     }
 
     const domRow = el.tickerList.querySelector(`.ticker-row[data-index="${index}"]`);
@@ -3235,13 +3256,15 @@ async function toggleWatchlist(symbol) {
 
     const screenerMatch = state.screenerRows.find(r => r.symbol === symbol);
     const allStocksMatch = state.allStocksRows.find(r => r.symbol === symbol);
+    const indicesSectorsMatch = state.indicesSectorsRows.find(r => r.symbol === symbol);
     const watchlistMatch = state.watchlistRows.find(r => r.symbol === symbol);
-    const currentlyMarked = Boolean(screenerMatch?.inWatchlist ?? allStocksMatch?.inWatchlist ?? watchlistMatch);
+    const currentlyMarked = Boolean(screenerMatch?.inWatchlist ?? allStocksMatch?.inWatchlist ?? indicesSectorsMatch?.inWatchlist ?? watchlistMatch);
     const nextMarked = !currentlyMarked;
 
     // 1. Update in-memory state immediately
     if (screenerMatch) screenerMatch.inWatchlist = nextMarked;
     if (allStocksMatch) allStocksMatch.inWatchlist = nextMarked;
+    if (indicesSectorsMatch) indicesSectorsMatch.inWatchlist = nextMarked;
     if (state.chartCache.has(symbol)) {
         state.chartCache.get(symbol).inWatchlist = nextMarked;
     }
@@ -3312,6 +3335,20 @@ const MARKET_SECTORS = [
     { symbol: 'XLU', name: 'Utilities', description: 'Electric, gas, and water providers.' },
     { symbol: 'XLI', name: 'Industrials', description: 'Aerospace, defense, machinery, construction, and transportation.' },
 ];
+
+state.indicesSectorsRows = [...MARKET_INDICES, ...MARKET_SECTORS].map(item => ({
+    symbol: item.symbol,
+    name: item.name,
+    exchange: 'ETF',
+    type: 'ETF',
+    close: 0,
+    avgDollarVol20: 0,
+    adrPct20: 0,
+    inWatchlist: false,
+}));
+if (el.indicesSectorsCount) {
+    el.indicesSectorsCount.textContent = state.indicesSectorsRows.length;
+}
 
 const indicesSectorsChartMap = new Map();
 let indicesSectorsRawData = null;
@@ -4035,16 +4072,18 @@ if (el.btnScreenerFiltersToggle) {
 // --- Tabs & Filters ---
 function applyTabUi(tab) {
     state.activeTab = tab;
-    if (tab === 'watchlist' || tab === 'screener' || tab === 'all-stocks') {
+    if (tab === 'watchlist' || tab === 'screener' || tab === 'all-stocks' || tab === 'indices-sectors') {
         state.activeListTab = tab;
         localStorage.setItem('cr_active_list_tab', tab);
     }
     el.tabWatchlist.classList.toggle('active', tab === 'watchlist');
     el.tabScreener.classList.toggle('active', tab === 'screener');
     if (el.tabAllStocks) el.tabAllStocks.classList.toggle('active', tab === 'all-stocks');
+    if (el.tabIndicesSectors) el.tabIndicesSectors.classList.toggle('active', tab === 'indices-sectors');
     el.tabWatchlist.classList.toggle('list-active', state.activeListTab === 'watchlist');
     el.tabScreener.classList.toggle('list-active', state.activeListTab === 'screener');
     if (el.tabAllStocks) el.tabAllStocks.classList.toggle('list-active', state.activeListTab === 'all-stocks');
+    if (el.tabIndicesSectors) el.tabIndicesSectors.classList.toggle('list-active', state.activeListTab === 'indices-sectors');
     el.tabLogs.classList.toggle('active', tab === 'logs');
     if (el.tabDrawings) el.tabDrawings.classList.toggle('active', tab === 'drawings');
     if (el.tabFetching) el.tabFetching.classList.toggle('active', tab === 'fetching');
@@ -4061,6 +4100,7 @@ function applyTabUi(tab) {
     if (el.fetchingPane) el.fetchingPane.classList.toggle('hidden', !isFetching);
     if (el.panelFooter) el.panelFooter.classList.toggle('hidden', isLogs || isDrawings || isFetching);
     if (el.footerActionHint) {
+        el.footerActionHint.classList.toggle('hidden', tab === 'indices-sectors');
         el.footerActionHint.innerHTML = tab === 'watchlist'
             ? 'Color: <kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>F</kbd><kbd>G</kbd>'
             : 'Mark: <kbd>Space</kbd> / <kbd>RShift</kbd> / <kbd>LClick</kbd>';
@@ -4072,18 +4112,19 @@ let isListScrollInitialized = false;
 function getScrollStorageKey(tab) {
     if (tab === 'watchlist') return 'cr_scroll_watchlist';
     if (tab === 'all-stocks') return 'cr_scroll_all_stocks';
+    if (tab === 'indices-sectors') return 'cr_scroll_indices_sectors';
     return 'cr_scroll_screener';
 }
 
 function saveListScroll(tab = state.activeTab) {
     if (!isListScrollInitialized || !el.tickerList) return;
-    if (tab !== 'screener' && tab !== 'watchlist' && tab !== 'all-stocks') return;
+    if (tab !== 'screener' && tab !== 'watchlist' && tab !== 'all-stocks' && tab !== 'indices-sectors') return;
     localStorage.setItem(getScrollStorageKey(tab), String(el.tickerList.scrollTop));
 }
 
 function restoreListScroll(tab = state.activeTab) {
     if (!el.tickerList) return;
-    if (tab !== 'screener' && tab !== 'watchlist' && tab !== 'all-stocks') return;
+    if (tab !== 'screener' && tab !== 'watchlist' && tab !== 'all-stocks' && tab !== 'indices-sectors') return;
     const raw = localStorage.getItem(getScrollStorageKey(tab));
     if (raw === null) return;
     const saved = Number(raw);
@@ -4139,6 +4180,7 @@ function switchTab(tab) {
 el.tabWatchlist.addEventListener('click', () => switchTab('watchlist'));
 el.tabScreener.addEventListener('click', () => switchTab('screener'));
 if (el.tabAllStocks) el.tabAllStocks.addEventListener('click', () => switchTab('all-stocks'));
+if (el.tabIndicesSectors) el.tabIndicesSectors.addEventListener('click', () => switchTab('indices-sectors'));
 el.tabLogs.addEventListener('click', () => switchTab('logs'));
 if (el.tabDrawings) el.tabDrawings.addEventListener('click', () => switchTab('drawings'));
 if (el.tabFetching) el.tabFetching.addEventListener('click', () => openFetchingDropdown());
@@ -4154,6 +4196,7 @@ async function unmarkAllWatchlist() {
     saveWatchlistSections();
     state.screenerRows.forEach(r => { r.inWatchlist = false; });
     state.allStocksRows.forEach(r => { r.inWatchlist = false; });
+    state.indicesSectorsRows.forEach(r => { r.inWatchlist = false; });
     el.watchlistCount.textContent = '0';
     renderList();
     if (state.activeTab === 'watchlist') {
@@ -5335,11 +5378,11 @@ if (el.btnShutdownServer) {
         })
         .catch(() => { });
     const savedListTab = localStorage.getItem('cr_active_list_tab');
-    state.activeListTab = (savedListTab === 'watchlist' || savedListTab === 'screener' || savedListTab === 'all-stocks')
+    state.activeListTab = (savedListTab === 'watchlist' || savedListTab === 'screener' || savedListTab === 'all-stocks' || savedListTab === 'indices-sectors')
         ? savedListTab
         : 'screener';
     const savedTab = localStorage.getItem('cr_active_tab');
-    const initialTab = (savedTab === 'watchlist' || savedTab === 'screener' || savedTab === 'all-stocks' || savedTab === 'logs' || savedTab === 'drawings' || savedTab === 'fetching')
+    const initialTab = (savedTab === 'watchlist' || savedTab === 'screener' || savedTab === 'all-stocks' || savedTab === 'indices-sectors' || savedTab === 'logs' || savedTab === 'drawings' || savedTab === 'fetching')
         ? savedTab
         : 'screener';
     applyTabUi(initialTab);
@@ -5354,6 +5397,7 @@ if (el.btnShutdownServer) {
     state.screenerSymbol = localStorage.getItem('cr_screener_symbol');
     state.watchlistSymbol = localStorage.getItem('cr_watchlist_symbol');
     state.allStocksSymbol = localStorage.getItem('cr_all_stocks_symbol');
+    state.indicesSectorsSymbol = localStorage.getItem('cr_indices_sectors_symbol');
     const initRoute = parseRouteFromLocation();
     const savedSymbol = initRoute.symbol || localStorage.getItem('cr_active_symbol');
     if (savedSymbol) {
