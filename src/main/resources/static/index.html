@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="/style.css?v=149">
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
         defer></script>
-    <script src="/script.js?v=114" defer></script>
+    <script src="/script.js?v=115" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -322,6 +322,22 @@
                                     </div>
                                 </div>
                                 <div id="screener-sync-status-text" class="sync-status-text"></div>
+                            </div>
+                        </div>
+
+                        <div class="fetching-section fetching-sync-box">
+                            <div class="fetching-section-header">
+                                <span>Screener Backup</span>
+                                <span class="fetching-section-hint">Auto-saved after Screener Sync</span>
+                            </div>
+                            <div class="fetching-section-body">
+                                <div class="fetching-sync-top">
+                                    <span id="backup-status-text" class="sync-status-text">No backup yet</span>
+                                    <div class="fetching-sync-buttons">
+                                        <button id="btn-backup-now" class="btn-secondary btn-xs" title="Save snapshot of ticker, daily_bar &amp; hourly_bar to backup schema">Backup Now</button>
+                                        <button id="btn-backup-restore" class="btn-clear-blue btn-xs" title="Restore ticker, daily_bar &amp; hourly_bar from backup schema" disabled>Restore</button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 

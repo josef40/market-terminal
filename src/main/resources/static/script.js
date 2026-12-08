@@ -145,6 +145,9 @@ const el = {
     footerActionHint: document.getElementById('footer-action-hint'),
     btnClearDb: document.getElementById('btn-clear-db'),
     btnShutdownServer: document.getElementById('btn-shutdown-server'),
+    backupStatusText: document.getElementById('backup-status-text'),
+    btnBackupNow: document.getElementById('btn-backup-now'),
+    btnBackupRestore: document.getElementById('btn-backup-restore'),
     sizeCalcBox: document.getElementById('size-calc-box'),
     btnSizeCalcToggle: document.getElementById('btn-size-calc-toggle'),
     sidePanel: document.getElementById('side-panel'),
@@ -5082,6 +5085,82 @@ async function loadChartAvailability() {
     }
 }
 
+function renderBackupStatus(status) {
+    if (!el.backupStatusText || !el.btnBackupRestore) return;
+    if (!status || !status.exists) {
+        el.backupStatusText.textContent = 'No backup yet';
+        el.btnBackupRestore.disabled = true;
+        return;
+    }
+    const dt = status.backedUpAt ? new Date(status.backedUpAt) : null;
+    const pad = n => String(n).padStart(2, '0');
+    const stamp = dt ? `${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}` : '';
+    const tickers = Number(status.tickerCount || 0).toLocaleString();
+    el.backupStatusText.textContent = `Saved ${stamp} (${tickers} tickers)`;
+    el.btnBackupRestore.disabled = false;
+}
+
+async function loadBackupStatus() {
+    try {
+        const res = await fetch('/api/backup/status');
+        if (!res.ok) return;
+        renderBackupStatus(await res.json());
+    } catch {
+        // ignore
+    }
+}
+
+if (el.btnBackupNow) {
+    el.btnBackupNow.addEventListener('click', async () => {
+        el.btnBackupNow.disabled = true;
+        if (el.backupStatusText) el.backupStatusText.textContent = 'Saving backup...';
+        try {
+            const res = await fetch('/api/backup/screener', { method: 'POST' });
+            if (res.ok) {
+                renderBackupStatus(await res.json());
+            } else if (el.backupStatusText) {
+                el.backupStatusText.textContent = `Backup failed (${res.status})`;
+            }
+        } catch (err) {
+            if (el.backupStatusText) el.backupStatusText.textContent = `Backup error: ${err.message}`;
+        } finally {
+            el.btnBackupNow.disabled = false;
+        }
+    });
+}
+
+if (el.btnBackupRestore) {
+    el.btnBackupRestore.addEventListener('click', async () => {
+        if (!confirm('Restore ticker, daily_bar & hourly_bar from the backup schema? Current screener/bar data will be replaced.')) return;
+        el.btnBackupRestore.disabled = true;
+        if (el.btnBackupNow) el.btnBackupNow.disabled = true;
+        if (el.backupStatusText) el.backupStatusText.textContent = 'Restoring backup...';
+        try {
+            const res = await fetch('/api/backup/screener/restore', { method: 'POST' });
+            if (!res.ok) {
+                if (el.backupStatusText) el.backupStatusText.textContent = `Restore failed (${res.status})`;
+                return;
+            }
+            const status = await res.json();
+            state.freshHourlySymbols.clear();
+            state.chartCache.clear();
+            state.chartDailyCache.clear();
+            state.chart15mCache.clear();
+            state.chart1mCache.clear();
+            await Promise.all([loadScreener(), loadAllStocks(), loadWatchlist(), loadChartAvailability()]);
+            renderList();
+            if (state.activeSymbol) {
+                openSymbolChart(state.activeSymbol);
+            }
+            renderBackupStatus(status);
+        } catch (err) {
+            if (el.backupStatusText) el.backupStatusText.textContent = `Restore error: ${err.message}`;
+        } finally {
+            if (el.btnBackupNow) el.btnBackupNow.disabled = false;
+        }
+    });
+}
+
 if (el.btnClearDb) {
     el.btnClearDb.addEventListener('click', async () => {
         if (!confirm('Clear the entire database? This will delete all tickers, bars, watchlist items, drawings, and sync logs.')) return;
@@ -5102,7 +5181,7 @@ if (el.btnClearDb) {
             localStorage.removeItem('cr_watchlist_sections');
             localStorage.removeItem('cr_batch_fetch_queue');
             renderDrawings();
-            await Promise.all([loadWatchlist(), loadWatchlistSections(), loadBatchFetchQueue(), loadScreener(), loadAllStocks(), loadDrawingHistory(), loadSyncLogs(), loadChartAvailability()]);
+            await Promise.all([loadWatchlist(), loadWatchlistSections(), loadBatchFetchQueue(), loadScreener(), loadAllStocks(), loadDrawingHistory(), loadSyncLogs(), loadChartAvailability(), loadBackupStatus()]);
             pollAllStocksFetchStatus();
         } finally {
             el.btnClearDb.disabled = false;
@@ -5170,7 +5249,7 @@ if (el.btnShutdownServer) {
     }
     syncUrlFromState();
 
-    await Promise.all([loadWatchlist(), loadWatchlistSections(), loadBatchFetchQueue(), loadScreener(), loadAllStocks(), loadDrawingHistory(), loadSyncLogs(), loadChartAvailability()]);
+    await Promise.all([loadWatchlist(), loadWatchlistSections(), loadBatchFetchQueue(), loadScreener(), loadAllStocks(), loadDrawingHistory(), loadSyncLogs(), loadChartAvailability(), loadBackupStatus()]);
     pollSyncStatus();
     pollBatchFetchStatus();
     pollAllStocksFetchStatus();

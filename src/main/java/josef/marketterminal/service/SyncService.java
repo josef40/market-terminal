@@ -72,6 +72,7 @@ public class SyncService {
     private final SyncStateRepository syncStateRepository;
     private final SyncLogRepository syncLogRepository;
     private final ScreenerService screenerService;
+    private final ScreenerBackupService screenerBackupService;
     private final JdbcTemplate jdbcTemplate;
 
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -1268,6 +1269,13 @@ public class SyncService {
         phase = "IDLE";
         message = String.format("Hourly sync complete (%d tickers)", completed);
         addLog("OK", "Sync Hourly complete (" + completed + " stocks)");
+        try {
+            screenerBackupService.backupScreenerData();
+            addLog("OK", "Screener backup saved (backup schema)");
+        } catch (Exception e) {
+            log.warn("Screener backup failed", e);
+            addLog("WARN", "Screener backup failed: " + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()));
+        }
     }
 
     private void syncSingleTickerHourlyAndDetails(String symbol, LocalDate targetDate, boolean forceFull) {

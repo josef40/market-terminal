@@ -25,6 +25,7 @@ import josef.marketterminal.repository.SyncStateRepository;
 import josef.marketterminal.repository.TickerRepository;
 import josef.marketterminal.repository.WatchlistRepository;
 import josef.marketterminal.repository.WatchlistSectionRepository;
+import josef.marketterminal.service.ScreenerBackupService;
 import josef.marketterminal.service.ScreenerService;
 import josef.marketterminal.service.SyncService;
 import lombok.RequiredArgsConstructor;
@@ -60,6 +61,7 @@ import java.util.Map;
 public class AppController {
 
     private final ScreenerService screenerService;
+    private final ScreenerBackupService screenerBackupService;
     private final SyncService syncService;
     private final DailyBarRepository dailyBarRepository;
     private final HourlyBarRepository hourlyBarRepository;
@@ -530,6 +532,25 @@ public class AppController {
             }
         }
         return ResponseEntity.ok(Map.of("saved", count));
+    }
+
+    @GetMapping("/backup/status")
+    public ScreenerBackupService.BackupStatusDto getBackupStatus() {
+        return screenerBackupService.getBackupStatus();
+    }
+
+    @PostMapping("/backup/screener")
+    public ScreenerBackupService.BackupStatusDto backupScreenerNow() {
+        return screenerBackupService.backupScreenerData();
+    }
+
+    @PostMapping("/backup/screener/restore")
+    public ResponseEntity<ScreenerBackupService.BackupStatusDto> restoreScreenerBackup() {
+        syncService.requestStop();
+        syncService.stopBatchFetch();
+        ScreenerBackupService.BackupStatusDto status = screenerBackupService.restoreScreenerBackup();
+        syncService.clearChartCaches();
+        return ResponseEntity.ok(status);
     }
 
     @DeleteMapping("/database")
