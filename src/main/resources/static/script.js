@@ -116,6 +116,8 @@ const el = {
     btnClearColors: document.getElementById('btn-clear-colors'),
     btnClearWatchlist: document.getElementById('btn-clear-watchlist'),
     watchlistToolbar: document.getElementById('watchlist-toolbar'),
+    isColorToolbar: document.getElementById('is-color-toolbar'),
+    btnIsClearColors: document.getElementById('btn-is-clear-colors'),
     btnSortColor: document.getElementById('btn-sort-color'),
     navPosition: document.getElementById('nav-position'),
     tickerList: document.getElementById('ticker-list'),
@@ -2347,6 +2349,39 @@ document.addEventListener('click', closeColorPopover);
 document.addEventListener('contextmenu', closeColorPopover);
 
 const VALID_SAVED_COLORS = new Set(['amber', 'green', 'blue', 'red']);
+const IS_COLORS_STORAGE_KEY = 'cr_is_colors';
+const IS_LAST_COLOR_STORAGE_KEY = 'cr_last_is_color';
+
+function loadIndicesSectorsColors() {
+    try {
+        const raw = localStorage.getItem(IS_COLORS_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
+function saveIndicesSectorsColors() {
+    const map = {};
+    for (const r of state.indicesSectorsRows) {
+        if (r.color && VALID_SAVED_COLORS.has(r.color)) {
+            map[r.symbol] = r.color;
+        }
+    }
+    localStorage.setItem(IS_COLORS_STORAGE_KEY, JSON.stringify(map));
+}
+
+function getLastIndicesSectorsColor() {
+    const saved = localStorage.getItem(IS_LAST_COLOR_STORAGE_KEY);
+    return VALID_SAVED_COLORS.has(saved) ? saved : 'amber';
+}
+
+function saveLastIndicesSectorsColor(color) {
+    if (VALID_SAVED_COLORS.has(color)) {
+        localStorage.setItem(IS_LAST_COLOR_STORAGE_KEY, color);
+    }
+}
 
 function getLastWatchlistColor() {
     const saved = localStorage.getItem('cr_last_watchlist_color');
@@ -2366,11 +2401,15 @@ function updateMultiSelectedDom() {
     });
 }
 
-function setWatchlistColor(row, newColor, squareEl, forceExact) {
+function setRowColor(row, newColor, squareEl, forceExact) {
     const targetColor = !forceExact && row.color === newColor ? null : newColor;
     row.color = targetColor;
     if (squareEl) {
         squareEl.className = 'row-square' + (targetColor ? ` c-${targetColor}` : '');
+    }
+    if (state.activeTab === 'indices-sectors') {
+        saveIndicesSectorsColors();
+        return;
     }
     fetch(`/api/watchlist/${encodeURIComponent(row.symbol)}/color`, {
         method: 'PATCH',
@@ -2380,7 +2419,13 @@ function setWatchlistColor(row, newColor, squareEl, forceExact) {
 }
 
 function applyColorToSelection(color, fallbackRow, fallbackSquareEl) {
-    if (color) saveLastWatchlistColor(color);
+    if (color) {
+        if (state.activeTab === 'indices-sectors') {
+            saveLastIndicesSectorsColor(color);
+        } else {
+            saveLastWatchlistColor(color);
+        }
+    }
     if (state.activeTab === 'watchlist' && state.multiSelectedIndices.size > 1) {
         const sorted = [...state.multiSelectedIndices].sort((a, b) => a - b);
         const firstRow = state.watchlistRows[sorted[0]];
@@ -2391,11 +2436,11 @@ function applyColorToSelection(color, fallbackRow, fallbackSquareEl) {
             if (!r) continue;
             const domRow = el.tickerList.querySelector(`.ticker-row[data-index="${i}"]`);
             const sq = domRow ? domRow.querySelector('.row-square') : null;
-            setWatchlistColor(r, targetColor, sq, true);
+            setRowColor(r, targetColor, sq, true);
         }
         return;
     }
-    setWatchlistColor(fallbackRow, color, fallbackSquareEl, false);
+    setRowColor(fallbackRow, color, fallbackSquareEl, false);
 }
 
 function openColorPopover(anchorEl, row, squareEl) {
@@ -2634,6 +2679,7 @@ function renderList() {
     const rows = getActiveRows();
     const frag = document.createDocumentFragment();
     const isWatchlist = state.activeTab === 'watchlist';
+    const isIndicesSectors = state.activeTab === 'indices-sectors';
     if (isWatchlist) {
         saveWatchlistSections();
     }
@@ -2662,20 +2708,21 @@ function renderList() {
 
         const div = document.createElement('div');
         const isMulti = isWatchlist && state.multiSelectedIndices.has(idx) && idx !== state.selectedIndex;
-        div.className = 'ticker-row' + (isWatchlist ? ' watchlist-row' : '') + (idx === state.selectedIndex ? ' selected' : '') + (isMulti ? ' multi-selected' : '');
+        div.className = 'ticker-row' + ((isWatchlist || isIndicesSectors) ? ' watchlist-row' : '') + (idx === state.selectedIndex ? ' selected' : '') + (isMulti ? ' multi-selected' : '');
         div.dataset.index = idx;
 
         const symWrap = document.createElement('div');
         symWrap.className = 'row-sym-wrap';
 
-        if (isWatchlist) {
+        if (isWatchlist || isIndicesSectors) {
             const sq = document.createElement('span');
             sq.className = 'row-square' + (row.color ? ` c-${row.color}` : '');
             sq.title = 'Left-click: toggle color · Right-click: pick color';
             sq.addEventListener('click', (e) => {
                 e.stopPropagation();
                 closeColorPopover();
-                const targetColor = row.color ? null : getLastWatchlistColor();
+                const fallbackColor = isIndicesSectors ? getLastIndicesSectorsColor() : getLastWatchlistColor();
+                const targetColor = row.color ? null : fallbackColor;
                 applyColorToSelection(targetColor, row, sq);
             });
             sq.addEventListener('contextmenu', (e) => {
@@ -2684,7 +2731,7 @@ function renderList() {
                 openColorPopover(sq, row, sq);
             });
             symWrap.appendChild(sq);
-        } else if (state.activeTab !== 'indices-sectors') {
+        } else {
             const markDot = document.createElement('span');
             markDot.className = 'row-circle' + (row.inWatchlist ? ' marked' : '');
             markDot.title = row.inWatchlist ? 'Remove from watchlist' : 'Add to watchlist';
@@ -2741,6 +2788,44 @@ function renderList() {
                     clearAllWatchlistColors();
                 });
                 menu.appendChild(clearColorsBtn);
+
+                document.body.appendChild(menu);
+                const maxLeft = window.innerWidth - menu.offsetWidth - 6;
+                const maxTop = window.innerHeight - menu.offsetHeight - 6;
+                menu.style.left = `${Math.max(6, Math.min(e.clientX, maxLeft))}px`;
+                menu.style.top = `${Math.max(6, Math.min(e.clientY, maxTop))}px`;
+                chartContextMenu = menu;
+            });
+        } else if (isIndicesSectors) {
+            div.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                closeChartContextMenu();
+                closeColorPopover();
+
+                const menu = document.createElement('div');
+                menu.className = 'chart-context-menu';
+
+                if (row.color) {
+                    const clearOneBtn = document.createElement('button');
+                    clearOneBtn.className = 'chart-context-item';
+                    clearOneBtn.textContent = 'Clear Color';
+                    clearOneBtn.addEventListener('click', () => {
+                        closeChartContextMenu();
+                        const sq = div.querySelector('.row-square');
+                        setRowColor(row, null, sq, true);
+                    });
+                    menu.appendChild(clearOneBtn);
+                }
+
+                const clearAllBtn = document.createElement('button');
+                clearAllBtn.className = 'chart-context-item';
+                clearAllBtn.textContent = 'Clear All Colors';
+                clearAllBtn.addEventListener('click', () => {
+                    closeChartContextMenu();
+                    clearAllIndicesSectorsColors();
+                });
+                menu.appendChild(clearAllBtn);
 
                 document.body.appendChild(menu);
                 const maxLeft = window.innerWidth - menu.offsetWidth - 6;
@@ -3572,27 +3657,37 @@ const CUSTOM_INDICES = [
     { symbol: 'JJDV', isCustom: true, name: 'Dollar-Vol (All US)' },
 ];
 
+const savedIsColors = loadIndicesSectorsColors();
 state.indicesSectorsRows = [
-    ...CUSTOM_INDICES.map(item => ({
-        symbol: `?${item.symbol}`,
-        name: item.name,
-        exchange: 'US 5000',
-        type: 'IDX',
-        close: 0,
-        avgDollarVol20: 0,
-        adrPct20: 0,
-        inWatchlist: false,
-    })),
-    ...[...MARKET_INDICES, ...MARKET_SECTORS].map(item => ({
-        symbol: item.symbol,
-        name: item.name,
-        exchange: 'ETF',
-        type: 'ETF',
-        close: 0,
-        avgDollarVol20: 0,
-        adrPct20: 0,
-        inWatchlist: false,
-    })),
+    ...CUSTOM_INDICES.map(item => {
+        const sym = `?${item.symbol}`;
+        const c = savedIsColors[sym];
+        return {
+            symbol: sym,
+            name: item.name,
+            exchange: 'US 5000',
+            type: 'IDX',
+            close: 0,
+            avgDollarVol20: 0,
+            adrPct20: 0,
+            inWatchlist: false,
+            color: VALID_SAVED_COLORS.has(c) ? c : null,
+        };
+    }),
+    ...[...MARKET_INDICES, ...MARKET_SECTORS].map(item => {
+        const c = savedIsColors[item.symbol];
+        return {
+            symbol: item.symbol,
+            name: item.name,
+            exchange: 'ETF',
+            type: 'ETF',
+            close: 0,
+            avgDollarVol20: 0,
+            adrPct20: 0,
+            inWatchlist: false,
+            color: VALID_SAVED_COLORS.has(c) ? c : null,
+        };
+    }),
 ];
 if (el.indicesSectorsCount) {
     el.indicesSectorsCount.textContent = state.indicesSectorsRows.length;
@@ -4996,6 +5091,7 @@ function applyTabUi(tab) {
     const isFetching = tab === 'fetching';
     el.screenerFilters.classList.toggle('hidden', tab !== 'screener');
     el.watchlistToolbar.classList.toggle('hidden', tab !== 'watchlist');
+    if (el.isColorToolbar) el.isColorToolbar.classList.toggle('hidden', tab !== 'indices-sectors');
     if (el.allStocksInfo) el.allStocksInfo.classList.toggle('hidden', tab !== 'all-stocks');
     el.tickerList.classList.toggle('hidden', isDrawings || isFetching);
     if (el.drawingsPane) el.drawingsPane.classList.toggle('hidden', !isDrawings);
@@ -5138,7 +5234,39 @@ el.btnSortColor.addEventListener('click', () => {
     }).catch(console.error);
 });
 
-document.querySelectorAll('.btn-color-unmark').forEach(btn => {
+function clearAllIndicesSectorsColors() {
+    if (state.indicesSectorsRows.length === 0) return;
+    state.indicesSectorsRows.forEach(r => { r.color = null; });
+    saveIndicesSectorsColors();
+    if (state.activeTab === 'indices-sectors') {
+        renderList();
+    }
+}
+
+if (el.btnIsClearColors) {
+    el.btnIsClearColors.addEventListener('click', clearAllIndicesSectorsColors);
+}
+
+document.querySelectorAll('#is-color-toolbar .btn-is-color-unmark').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const color = btn.dataset.color;
+        const clearAll = color === 'none';
+        let changed = false;
+        state.indicesSectorsRows.forEach(r => {
+            if (clearAll ? r.color : r.color === color) {
+                r.color = null;
+                changed = true;
+            }
+        });
+        if (!changed) return;
+        saveIndicesSectorsColors();
+        if (state.activeTab === 'indices-sectors') {
+            renderList();
+        }
+    });
+});
+
+document.querySelectorAll('#watchlist-toolbar .btn-color-unmark').forEach(btn => {
     btn.addEventListener('click', async () => {
         const color = btn.dataset.color;
         const clearAll = color === 'none';
@@ -5255,7 +5383,7 @@ document.addEventListener('keydown', (e) => {
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'Enter') {
         e.preventDefault();
         openSymbolSearch();
-    } else if (state.activeTab === 'watchlist' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    } else if ((state.activeTab === 'watchlist' || state.activeTab === 'indices-sectors') && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const colorIdx = ['a', 's', 'd', 'f', 'g'].indexOf(e.key.toLowerCase());
         if (colorIdx >= 0 && state.selectedIndex >= 0 && rows[state.selectedIndex]) {
             e.preventDefault();

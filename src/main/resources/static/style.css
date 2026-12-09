@@ -3726,6 +3726,10 @@ body.non-charting-mode .chart-stage::after {
     flex-shrink: 0;
 }
 
+.panel-footer-flip {
+    margin-left: auto;
+}
+
 .size-calc-box {
     border-top: 1px solid var(--border);
     background: rgba(13, 17, 23, 0.28);

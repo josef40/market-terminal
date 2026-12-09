@@ -611,6 +611,20 @@
                 </div>
             </div>
 
+            <div id="is-color-toolbar" class="watchlist-toolbar hidden">
+                <div class="watchlist-toolbar-row watchlist-toolbar-row-colors">
+                    <span class="toolbar-label">Clear specific color</span>
+                    <div class="unmark-colors">
+                        <button class="btn-color-unmark btn-is-color-unmark c-amber" data-color="amber" title="Clear amber color"></button>
+                        <button class="btn-color-unmark btn-is-color-unmark c-green" data-color="green" title="Clear green color"></button>
+                        <button class="btn-color-unmark btn-is-color-unmark c-blue" data-color="blue" title="Clear blue color"></button>
+                        <button class="btn-color-unmark btn-is-color-unmark c-red" data-color="red" title="Clear red color"></button>
+                        <button class="btn-color-unmark btn-is-color-unmark c-none" data-color="none" title="Clear all colors"></button>
+                    </div>
+                    <button id="btn-is-clear-colors" class="btn-clear-blue btn-xs" title="Clear colors from all Indices &amp; Sectors">Clear All Colors</button>
+                </div>
+            </div>
+
             <div id="all-stocks-info" class="all-stocks-info hidden">
                 You can fetch all US stocks in the <button type="button" id="btn-go-fetching-tab" class="inline-link-btn">Fetching tab</button>.
             </div>
@@ -633,7 +647,7 @@
 
             <footer class="panel-footer">
                 <span id="footer-action-hint">Mark: <kbd>Space</kbd> / <kbd>RShift</kbd> / <kbd>LClick</kbd></span>
-                <span>Flip: <kbd>↑</kbd> <kbd>↓</kbd></span>
+                <span class="panel-footer-flip">Flip: <kbd>↑</kbd> <kbd>↓</kbd></span>
             </footer>
             <div class="panel-system-actions">
                 <button id="btn-clear-db" class="btn-secondary btn-xs" title="Delete all rows from the database">Clear Database</button>
