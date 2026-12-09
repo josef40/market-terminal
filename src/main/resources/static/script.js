@@ -16,7 +16,7 @@ const state = {
     watchlistSymbol: null,
     allStocksSymbol: null,
     indicesSectorsSymbol: null,
-    timeframe: ['D', 'H', '15m', '1m'].includes(localStorage.getItem('cr_timeframe')) ? localStorage.getItem('cr_timeframe') : 'H',
+    timeframe: ['M', 'W', 'D', 'H', '15m', '1m'].includes(localStorage.getItem('cr_timeframe')) ? localStorage.getItem('cr_timeframe') : 'H',
     chartCache: new Map(), // symbol -> ChartResponse (Hourly)
     dailyChartCache: new Map(), // symbol -> ChartResponse (Daily)
     chart15mCache: new Map(), // symbol -> ChartResponse (15m)
@@ -65,6 +65,8 @@ const el = {
     hdrDataHint: document.querySelector('.hdr-data-hint'),
     hdrMarketStatus: document.getElementById('hdr-market-status'),
     hdrCandleHl: document.getElementById('hdr-candle-hl'),
+    btnTfMonthly: document.getElementById('btn-tf-monthly'),
+    btnTfWeekly: document.getElementById('btn-tf-weekly'),
     btnTfDaily: document.getElementById('btn-tf-daily'),
     btnTfHourly: document.getElementById('btn-tf-hourly'),
     btnTf15m: document.getElementById('btn-tf-15m'),
@@ -1911,7 +1913,7 @@ async function loadAllStocks(refreshActive = false) {
 }
 
 function getCacheForTimeframe(tf) {
-    if (tf === 'D') return state.dailyChartCache;
+    if (tf === 'D' || tf === 'W' || tf === 'M') return state.dailyChartCache;
     if (tf === '15m') return state.chart15mCache;
     if (tf === '1m') return state.chart1mCache;
     return state.chartCache;
@@ -1919,10 +1921,46 @@ function getCacheForTimeframe(tf) {
 
 function getFetchEndpoint(symbol, tf) {
     const enc = encodeURIComponent(symbol);
-    if (tf === 'D') return `/api/charts/${enc}/daily/fetch`;
+    if (tf === 'D' || tf === 'W' || tf === 'M') return `/api/charts/${enc}/daily/fetch`;
     if (tf === '15m') return `/api/charts/${enc}/15m/fetch`;
     if (tf === '1m') return `/api/charts/${enc}/1m/fetch`;
     return `/api/charts/${enc}/fetch`;
+}
+
+function aggregateDailyBars(dailyBars, tf) {
+    if (!Array.isArray(dailyBars) || dailyBars.length === 0) return [];
+    if (tf !== 'W' && tf !== 'M') return dailyBars;
+    const buckets = new Map();
+    for (const b of dailyBars) {
+        const dt = new Date(Number(b.time) * 1000);
+        const y = dt.getUTCFullYear();
+        const m = dt.getUTCMonth();
+        let keyTime;
+        if (tf === 'W') {
+            const wd = dt.getUTCDay();
+            const mondayOffset = (wd + 6) % 7;
+            keyTime = Math.floor(Date.UTC(y, m, dt.getUTCDate() - mondayOffset) / 1000);
+        } else {
+            keyTime = Math.floor(Date.UTC(y, m, 1) / 1000);
+        }
+        const existing = buckets.get(keyTime);
+        if (!existing) {
+            buckets.set(keyTime, {
+                time: keyTime,
+                open: b.open,
+                high: b.high,
+                low: b.low,
+                close: b.close,
+                volume: b.volume || 0,
+            });
+        } else {
+            if (b.high > existing.high) existing.high = b.high;
+            if (b.low < existing.low) existing.low = b.low;
+            existing.close = b.close;
+            existing.volume += (b.volume || 0);
+        }
+    }
+    return Array.from(buckets.values());
 }
 
 function getCustomChartPayload(symbol) {
@@ -1932,7 +1970,10 @@ function getCustomChartPayload(symbol) {
         ? getActiveJjBars()
         : (indicesSectorsRawData[jjdvUse20d ? 'JJDV20' : 'JJDV'] || []);
     const wick = customWickScale[baseSym] ?? (baseSym === 'JJ' ? 0.15 : 0.25);
-    const bars = scaleCustomWicks(rawBars, wick);
+    const dailyBars = scaleCustomWicks(rawBars, wick);
+    const bars = (state.timeframe === 'W' || state.timeframe === 'M')
+        ? aggregateDailyBars(dailyBars, state.timeframe)
+        : dailyBars;
     const name = baseSym === 'JJ' ? 'Equal-Weight (All US)' : 'Dollar-Vol (All US)';
     return { symbol, name, bars };
 }
@@ -1945,7 +1986,11 @@ async function fetchChartData(symbol, signal, { prefetch = false } = {}) {
     const tf = state.timeframe;
     const cache = getCacheForTimeframe(tf);
     if (cache.has(symbol) && (tf !== 'H' || prefetch || state.freshHourlySymbols.has(symbol))) {
-        return cache.get(symbol);
+        const cached = cache.get(symbol);
+        if (tf === 'W' || tf === 'M') {
+            return { ...cached, bars: aggregateDailyBars(cached.bars, tf) };
+        }
+        return cached;
     }
 
     if (!prefetch) {
@@ -1978,6 +2023,9 @@ async function fetchChartData(symbol, signal, { prefetch = false } = {}) {
             setHeaderFetchStatus('');
             if (source === 'API') {
                 pollSyncStatus();
+            }
+            if (tf === 'W' || tf === 'M') {
+                return { ...data, bars: aggregateDailyBars(data.bars, tf) };
             }
             return data;
         } catch (err) {
@@ -2976,6 +3024,8 @@ function openSymbolSearch() {
 }
 
 function applyTimeframeUi(tf) {
+    if (el.btnTfMonthly) el.btnTfMonthly.classList.toggle('active', tf === 'M');
+    if (el.btnTfWeekly) el.btnTfWeekly.classList.toggle('active', tf === 'W');
     if (el.btnTfDaily) el.btnTfDaily.classList.toggle('active', tf === 'D');
     if (el.btnTfHourly) el.btnTfHourly.classList.toggle('active', tf === 'H');
     if (el.btnTf15m) el.btnTf15m.classList.toggle('active', tf === '15m');
@@ -2985,19 +3035,22 @@ function applyTimeframeUi(tf) {
 
 function isTimeframeFetched(sym, tf) {
     if (!sym) return false;
-    const cache = getCacheForTimeframe(tf);
+    const checkTf = (tf === 'W' || tf === 'M') ? 'D' : tf;
+    const cache = getCacheForTimeframe(checkTf);
     const entry = cache.get(sym);
     if (entry && entry.bars && entry.bars.length > 0) return true;
-    if (tf === 'H') {
+    if (checkTf === 'H') {
         const row = state.screenerRows.find(r => r.symbol === sym)
             || state.watchlistRows.find(r => r.symbol === sym);
         return Boolean(row && row.hasHourlyBars);
     }
-    return Boolean(state.serverCachedTfs[tf] && state.serverCachedTfs[tf].has(sym));
+    return Boolean(state.serverCachedTfs[checkTf] && state.serverCachedTfs[checkTf].has(sym));
 }
 
 function updateTimeframeFetchedIndicators() {
     const sym = state.activeSymbol;
+    if (el.btnTfMonthly) el.btnTfMonthly.classList.toggle('fetched', isTimeframeFetched(sym, 'M'));
+    if (el.btnTfWeekly) el.btnTfWeekly.classList.toggle('fetched', isTimeframeFetched(sym, 'W'));
     if (el.btnTfDaily) el.btnTfDaily.classList.toggle('fetched', isTimeframeFetched(sym, 'D'));
     if (el.btnTfHourly) el.btnTfHourly.classList.toggle('fetched', isTimeframeFetched(sym, 'H'));
     if (el.btnTf15m) el.btnTf15m.classList.toggle('fetched', isTimeframeFetched(sym, '15m'));
@@ -3005,7 +3058,7 @@ function updateTimeframeFetchedIndicators() {
 }
 
 async function setTimeframe(tf) {
-    if (!['D', 'H', '15m', '1m'].includes(tf)) return;
+    if (!['M', 'W', 'D', 'H', '15m', '1m'].includes(tf)) return;
     if (state.timeframe === tf) return;
     state.timeframe = tf;
     localStorage.setItem('cr_timeframe', tf);
@@ -3020,6 +3073,8 @@ async function setTimeframe(tf) {
     }
 }
 
+if (el.btnTfMonthly) el.btnTfMonthly.addEventListener('click', () => setTimeframe('M'));
+if (el.btnTfWeekly) el.btnTfWeekly.addEventListener('click', () => setTimeframe('W'));
 if (el.btnTfDaily) el.btnTfDaily.addEventListener('click', () => setTimeframe('D'));
 if (el.btnTfHourly) el.btnTfHourly.addEventListener('click', () => setTimeframe('H'));
 if (el.btnTf15m) el.btnTf15m.addEventListener('click', () => setTimeframe('15m'));
@@ -3028,7 +3083,7 @@ if (el.btnTf1m) el.btnTf1m.addEventListener('click', () => setTimeframe('1m'));
 async function loadCustomSymbol(symbol) {
     if (!symbol) return;
     if (symbol === '?JJ' || symbol === '?JJDV') {
-        if (state.timeframe !== 'D') {
+        if (!['D', 'W', 'M'].includes(state.timeframe)) {
             state.timeframe = 'D';
             localStorage.setItem('cr_timeframe', 'D');
             applyTimeframeUi('D');
@@ -3188,7 +3243,7 @@ async function selectIndex(index) {
 
     state.selectedIndex = index;
     const row = rows[index];
-    if ((row.symbol === '?JJ' || row.symbol === '?JJDV') && state.timeframe !== 'D') {
+    if ((row.symbol === '?JJ' || row.symbol === '?JJDV') && !['D', 'W', 'M'].includes(state.timeframe)) {
         state.timeframe = 'D';
         localStorage.setItem('cr_timeframe', 'D');
         applyTimeframeUi('D');
@@ -5122,6 +5177,12 @@ document.addEventListener('keydown', (e) => {
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === '4') {
         e.preventDefault();
         setTimeframe('1m');
+    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === '5') {
+        e.preventDefault();
+        setTimeframe('W');
+    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === '6') {
+        e.preventDefault();
+        setTimeframe('M');
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'Enter') {
         e.preventDefault();
         openSymbolSearch();
