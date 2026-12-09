@@ -3901,6 +3901,7 @@ function renderIndicesSectorsData() {
             maxBtn.textContent = maxBarsCount > 0 ? `${maxBarsCount}d` : 'Max';
         }
     }
+    updateMarketSignal();
 }
 
 function formatCompactDv(val) {
@@ -4563,16 +4564,32 @@ function renderSentimentData() {
     ).join('');
 }
 
-function updateMarketSignal(rows) {
+function getActiveJjBars() {
+    if (!indicesSectorsRawData) return [];
+    if (jjCapPct > 0 && Math.abs(jjCapPct - 50) >= 1e-6 && Array.isArray(jjCapBars)) {
+        return jjCapBars;
+    }
+    return indicesSectorsRawData[jjCapPct > 0 && Math.abs(jjCapPct - 50) < 1e-6 ? 'JJ_CAP' : 'JJ'] || [];
+}
+
+function updateMarketSignal() {
     if (!el.chartMarketSignal) return;
-    const latest = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
-    if (!latest || latest.ma50 == null || !Number.isFinite(latest.ma50)) {
+    const bars = getActiveJjBars();
+    if (!Array.isArray(bars) || bars.length < 50) {
         el.chartMarketSignal.classList.add('hidden');
         return;
     }
-    const isBull = latest.ma50 >= 0.5;
+    const last50 = bars.slice(-50);
+    const sma50 = last50.reduce((sum, b) => sum + b.close, 0) / 50;
+    const latest = last50[last50.length - 1];
+    if (!latest || !Number.isFinite(latest.close) || !Number.isFinite(sma50)) {
+        el.chartMarketSignal.classList.add('hidden');
+        return;
+    }
+    const isBull = latest.close > sma50;
+    const dateStr = new Date(Number(latest.time) * 1000).toISOString().slice(0, 10);
     el.chartMarketSignal.className = `chart-market-signal ${isBull ? 'bull' : 'bear'}`;
-    el.chartMarketSignal.title = `Sentiment 50 MA (${latest.date}): ${latest.ma50.toFixed(2)}`;
+    el.chartMarketSignal.title = `JJ (${dateStr}): ${latest.close.toFixed(2)} vs 50 MA ${sma50.toFixed(2)} (${isBull ? 'Above' : 'Below'})`;
 }
 
 async function loadSentimentBreadth() {
@@ -4580,7 +4597,6 @@ async function loadSentimentBreadth() {
         const res = await fetch('/api/sentiment/breadth');
         if (!res.ok) return;
         sentimentBreadthRows = await res.json();
-        updateMarketSignal(sentimentBreadthRows);
         if (el.sentimentTbody && !el.sentimentView?.classList.contains('hidden')) {
             renderSentimentData();
         } else if (el.sentimentTbody) {
@@ -5209,11 +5225,13 @@ async function pollSyncStatus() {
             pollAllStocksFetchStatus();
             if (localStorage.getItem('cr_active_module') === 'sentiment') {
                 loadSentimentBreadth();
+    loadIndicesSectors();
             }
         } else if (isSentimentRunning && (s.dailyDaysFetched ?? 0) !== lastSentimentDaysFetched) {
             lastSentimentDaysFetched = s.dailyDaysFetched ?? 0;
             if (localStorage.getItem('cr_active_module') === 'sentiment') {
                 loadSentimentBreadth();
+    loadIndicesSectors();
             }
         } else if (hourlyProgressed && state.activeTab !== 'logs' && state.selectedIndex >= 0 && state.activeSymbol) {
             const activeJustFetched = !state.chartCache.has(state.activeSymbol)
@@ -6080,6 +6098,7 @@ if (el.btnShutdownServer) {
     loadChartAvailability();
     loadBackupStatus();
     loadSentimentBreadth();
+    loadIndicesSectors();
 
     if (initialTab === 'watchlist') {
         await watchlistPromise;
