@@ -440,14 +440,32 @@
                             <div class="fetching-cat-label">Sentiment</div>
                             <div class="fetching-section fetching-sync-box">
                                 <div class="fetching-section-header">
-                                    <span>Max Daily History</span>
+                                    <span>New Fill</span>
+                                    <span id="sentiment-new-missing-badge" class="fetching-section-hint">Up to date</span>
+                                </div>
+                                <div class="fetching-section-body">
+                                    <div class="fetching-sync-top">
+                                        <label class="auto-sync-toggle" title="Auto-catch up missing recent Sentiment days after main Auto Sync finishes">
+                                            <input type="checkbox" id="toggle-sentiment-auto-sync" />
+                                            <span class="toggle-slider"></span>
+                                            <span class="toggle-label">Auto Sync</span>
+                                        </label>
+                                        <div class="fetching-sync-buttons">
+                                            <button id="btn-sync-sentiment-new" class="btn-primary btn-xs" title="Fetch missing recent trading days for Sentiment">Sync New</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="fetching-section fetching-sync-box">
+                                <div class="fetching-section-header">
+                                    <span>Older Fill (Max)</span>
                                     <span class="fetching-section-hint">Manual only · 1 call/day</span>
                                 </div>
                                 <div class="fetching-section-body">
                                     <div class="fetching-sync-top">
                                         <span id="sentiment-progress-eta" class="pane-count">Ready</span>
                                         <div class="fetching-sync-buttons">
-                                            <button id="btn-sync-sentiment" class="btn-primary btn-xs" title="Fetch all available trading days of grouped daily bars for Sentiment (stops at plan limit)">Sync Max</button>
+                                            <button id="btn-sync-sentiment" class="btn-primary btn-xs" title="Fetch all available older trading days for Sentiment (stops at plan limit)">Sync Max</button>
                                             <button id="btn-sync-sentiment-stop" class="btn-danger btn-xs hidden">Stop</button>
                                         </div>
                                     </div>
@@ -465,7 +483,25 @@
                             <div class="fetching-cat-label">Indices &amp; Sectors</div>
                             <div class="fetching-section fetching-sync-box">
                                 <div class="fetching-section-header">
-                                    <span>Max Daily History</span>
+                                    <span>New Fill</span>
+                                    <span id="is-new-missing-badge" class="fetching-section-hint">Up to date</span>
+                                </div>
+                                <div class="fetching-section-body">
+                                    <div class="fetching-sync-top">
+                                        <label class="auto-sync-toggle" title="Auto-catch up missing recent Indices &amp; Sectors days after main Auto Sync finishes">
+                                            <input type="checkbox" id="toggle-is-auto-sync" />
+                                            <span class="toggle-slider"></span>
+                                            <span class="toggle-label">Auto Sync</span>
+                                        </label>
+                                        <div class="fetching-sync-buttons">
+                                            <button id="btn-sync-is-new" class="btn-primary btn-xs" title="Fetch missing recent trading days for Indices &amp; Sectors">Sync New</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="fetching-section fetching-sync-box">
+                                <div class="fetching-section-header">
+                                    <span>Older Fill (Max)</span>
                                     <span class="fetching-section-hint">Manual only</span>
                                 </div>
                                 <div class="fetching-section-body">

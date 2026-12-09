@@ -61,6 +61,8 @@ public class SyncService {
     private static final String STATE_UNIVERSE_NEXT_URL = "UNIVERSE_NEXT_URL";
     private static final String STATE_UNIVERSE_PAGES = "UNIVERSE_PAGES_DONE";
     private static final String STATE_AUTO_SYNC_ENABLED = "AUTO_SYNC_ENABLED";
+    private static final String STATE_SENTIMENT_AUTO_SYNC = "SENTIMENT_NEW_AUTO_SYNC";
+    private static final String STATE_IS_AUTO_SYNC = "IS_NEW_AUTO_SYNC";
     private static final String HOLIDAY_PREFIX = "HOLIDAY_";
 
     private final MassiveClient massiveClient;
@@ -166,7 +168,11 @@ public class SyncService {
                 : 0L;
         boolean autoSync = isAutoSyncEnabled();
 
-        int sentimentDaysFetched = getGroupedDailyDates().size();
+        List<LocalDate> groupedDates = getGroupedDailyDates();
+        int sentimentDaysFetched = groupedDates.size();
+        LocalDate maxGrouped = groupedDates.stream().max(LocalDate::compareTo).orElse(null);
+        int sentimentMissingNewDays = getMissingNewTradingDates(maxGrouped).size();
+        boolean sentimentAutoSync = isSentimentAutoSyncEnabled();
 
         return new SyncStatusDto(
                 running.get(),
@@ -192,7 +198,9 @@ public class SyncService {
                 massiveClient.getCallsInLastMinute(),
                 massiveClient.getMaxCallsPerMinute(),
                 massiveClient.getNextSlotFreeEpochMs(),
-                sentimentDaysFetched);
+                sentimentDaysFetched,
+                sentimentMissingNewDays,
+                sentimentAutoSync);
     }
 
     public void requestStop() {
@@ -279,6 +287,142 @@ public class SyncService {
             }
         });
         return true;
+    }
+
+    public boolean isSentimentAutoSyncEnabled() {
+        return syncStateRepository.findById(STATE_SENTIMENT_AUTO_SYNC)
+                .map(s -> "true".equalsIgnoreCase(s.getStateValue()))
+                .orElse(true);
+    }
+
+    public void setSentimentAutoSyncEnabled(boolean enabled) {
+        syncStateRepository.save(new SyncState(STATE_SENTIMENT_AUTO_SYNC, String.valueOf(enabled), Instant.now()));
+    }
+
+    public boolean isIndicesSectorsAutoSyncEnabled() {
+        return syncStateRepository.findById(STATE_IS_AUTO_SYNC)
+                .map(s -> "true".equalsIgnoreCase(s.getStateValue()))
+                .orElse(true);
+    }
+
+    public void setIndicesSectorsAutoSyncEnabled(boolean enabled) {
+        syncStateRepository.save(new SyncState(STATE_IS_AUTO_SYNC, String.valueOf(enabled), Instant.now()));
+    }
+
+    private List<LocalDate> getMissingNewTradingDates(LocalDate maxStoredDate) {
+        if (maxStoredDate == null) return List.of();
+        LocalDate latestCompleted = previousTradingDay(LocalDate.now(ET_ZONE));
+        if (!maxStoredDate.isBefore(latestCompleted)) return List.of();
+        List<LocalDate> missing = new ArrayList<>();
+        LocalDate cursor = maxStoredDate.plusDays(1);
+        while (!cursor.isAfter(latestCompleted)) {
+            if (cursor.getDayOfWeek() != DayOfWeek.SATURDAY
+                    && cursor.getDayOfWeek() != DayOfWeek.SUNDAY
+                    && !isKnownHoliday(cursor)) {
+                missing.add(cursor);
+            }
+            cursor = cursor.plusDays(1);
+        }
+        return missing;
+    }
+
+    private int countIndicesSectorsMissingNewDays() {
+        String placeholders = INDICES_SECTORS_SYMBOLS.stream().map(s -> "?").collect(java.util.stream.Collectors.joining(","));
+        String sql = "SELECT MAX(trade_date) AS max_d FROM daily_bar WHERE symbol IN (" + placeholders + ") GROUP BY symbol";
+        List<LocalDate> maxDates = jdbcTemplate.query(
+            sql,
+            (rs, rowNum) -> {
+                Date d = rs.getDate("max_d");
+                return d != null ? d.toLocalDate() : null;
+            },
+            INDICES_SECTORS_SYMBOLS.toArray()
+        );
+        if (maxDates.size() < INDICES_SECTORS_SYMBOLS.size()) return 0;
+        LocalDate minLatest = maxDates.stream()
+            .filter(java.util.Objects::nonNull)
+            .min(LocalDate::compareTo)
+            .orElse(null);
+        return getMissingNewTradingDates(minLatest).size();
+    }
+
+    public boolean startSentimentNewFillAsync() {
+        if (!running.compareAndSet(false, true)) {
+            return false;
+        }
+        stopRequested.set(false);
+        addLog("INFO", "Started Sentiment New Fill");
+        CompletableFuture.runAsync(() -> {
+            activeSyncThread = Thread.currentThread();
+            try {
+                runSentimentNewFillInternal();
+            } catch (Exception e) {
+                if (stopRequested.get()) {
+                    phase = "STOPPED";
+                    message = "Stopped";
+                } else {
+                    log.error("Sentiment new fill failed", e);
+                    phase = "ERROR";
+                    message = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                    addLog("ERROR", "Sentiment new fill failed: " + message);
+                }
+            } finally {
+                activeSyncThread = null;
+                running.set(false);
+            }
+        });
+        return true;
+    }
+
+    private void runSentimentNewFillInternal() {
+        if (!massiveClient.isConfigured()) {
+            throw new IllegalStateException("MASSIVE_API_KEY is missing in .env");
+        }
+        phase = "SENTIMENT_NEW";
+        List<LocalDate> groupedDates = getGroupedDailyDates();
+        LocalDate maxGrouped = groupedDates.stream().max(LocalDate::compareTo).orElse(null);
+        List<LocalDate> missing = getMissingNewTradingDates(maxGrouped);
+        if (missing.isEmpty()) {
+            phase = "IDLE";
+            message = "Sentiment is up to date";
+            return;
+        }
+        completed = 0;
+        total = missing.size();
+        int newlyFetched = 0;
+        message = "0/" + total + " new days fetched";
+        try {
+            for (LocalDate date : missing) {
+                if (stopRequested.get()) {
+                    phase = "STOPPED";
+                    message = "Stopped (" + completed + "/" + total + " new days)";
+                    return;
+                }
+                try {
+                    GroupedDailyResponse resp = massiveClient.fetchGroupedDaily(date);
+                    if (resp != null && resp.results() != null && !resp.results().isEmpty()) {
+                        batchInsertDailyBars(date, resp.results());
+                        newlyFetched++;
+                        addLog("OK", date + ": saved " + resp.results().size() + " daily bars (Sentiment new fill)");
+                    } else {
+                        markHoliday(date);
+                        addLog("INFO", date + ": no trading data (holiday), skipped");
+                    }
+                } catch (org.springframework.web.client.HttpClientErrorException.NotFound e) {
+                    markHoliday(date);
+                    addLog("INFO", date + ": market holiday, skipped");
+                }
+                completed++;
+                message = completed + "/" + total + " new days fetched";
+            }
+            phase = "IDLE";
+            message = "Sentiment new fill complete (" + newlyFetched + " days)";
+            addLog("OK", "Sentiment New Fill finished (" + newlyFetched + " days)");
+        } finally {
+            if (newlyFetched > 0) {
+                sentimentBreadthService.refreshSentimentBreadth();
+                customIndexService.refreshCustomIndices();
+            }
+        }
     }
 
     public boolean startSentimentHistorySyncAsync() {
@@ -623,6 +767,18 @@ public class SyncService {
         runHourlySyncInternal(1_000_000.0, 4.0, "ABOVE_10_OR_20");
         if (!stopRequested.get()) {
             addLog("OK", logLabel + " finished");
+            if (isSentimentAutoSyncEnabled()) {
+                List<LocalDate> grouped = getGroupedDailyDates();
+                LocalDate maxGrouped = grouped.stream().max(LocalDate::compareTo).orElse(null);
+                if (!getMissingNewTradingDates(maxGrouped).isEmpty()) {
+                    addLog("INFO", "Post-auto-sync: catching up Sentiment new days");
+                    runSentimentNewFillInternal();
+                }
+            }
+            if (!stopRequested.get() && isIndicesSectorsAutoSyncEnabled() && countIndicesSectorsMissingNewDays() > 0) {
+                addLog("INFO", "Post-auto-sync: catching up Indices & Sectors new days");
+                runIndicesSectorsNewFillInternal();
+            }
         }
     }
 
@@ -1045,6 +1201,8 @@ public class SyncService {
         int total,
         int etfsReady,
         int minDays,
+        int missingNewDays,
+        boolean autoSyncEnabled,
         String message,
         int callsInLastMinute,
         int maxCallsPerMinute,
@@ -1055,12 +1213,15 @@ public class SyncService {
         int[] stats = countIndicesSectorsStats();
         int ready = stats[0];
         int minDays = stats[1];
+        int missingNewDays = countIndicesSectorsMissingNewDays();
         return new IndicesSectorsFetchStatusDto(
             indicesSectorsRunning.get(),
             indicesSectorsCompleted,
             INDICES_SECTORS_SYMBOLS.size(),
             ready,
             minDays,
+            missingNewDays,
+            isIndicesSectorsAutoSyncEnabled(),
             indicesSectorsMessage,
             massiveClient.getCallsInLastMinute(),
             massiveClient.getMaxCallsPerMinute(),
@@ -1217,6 +1378,75 @@ public class SyncService {
             ps.setDouble(7, bar.v());
         });
         return valid.size();
+    }
+
+    public boolean startIndicesSectorsNewFillAsync() {
+        if (!massiveClient.isConfigured()) {
+            throw new IllegalStateException("MASSIVE_API_KEY is missing in .env");
+        }
+        if (!indicesSectorsRunning.compareAndSet(false, true)) {
+            return false;
+        }
+        indicesSectorsStopRequested.set(false);
+        indicesSectorsCompleted = 0;
+        indicesSectorsTotal = INDICES_SECTORS_SYMBOLS.size();
+        indicesSectorsMessage = "Starting Indices & Sectors New Fill...";
+        addLog("INFO", "Started Indices & Sectors New Fill");
+        CompletableFuture.runAsync(() -> {
+            indicesSectorsThread = Thread.currentThread();
+            try {
+                runIndicesSectorsNewFillInternal();
+            } catch (Exception e) {
+                if (indicesSectorsStopRequested.get()) {
+                    indicesSectorsMessage = "Stopped";
+                } else {
+                    log.error("Indices & Sectors new fill failed", e);
+                    indicesSectorsMessage = "Error: " + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+                    addLog("ERROR", "Indices & Sectors new fill failed: " + indicesSectorsMessage);
+                }
+            } finally {
+                indicesSectorsThread = null;
+                indicesSectorsRunning.set(false);
+            }
+        });
+        return true;
+    }
+
+    private void runIndicesSectorsNewFillInternal() {
+        LocalDate toDate = previousTradingDay(LocalDate.now(ET_ZONE));
+        String placeholders = INDICES_SECTORS_SYMBOLS.stream().map(s -> "?").collect(java.util.stream.Collectors.joining(","));
+        java.util.Map<String, LocalDate> latestDates = new java.util.HashMap<>();
+        jdbcTemplate.query(
+            "SELECT symbol, MAX(trade_date) AS max_d FROM daily_bar WHERE symbol IN (" + placeholders + ") GROUP BY symbol",
+            rs -> {
+                Date maxD = rs.getDate("max_d");
+                if (maxD != null) latestDates.put(rs.getString("symbol"), maxD.toLocalDate());
+            },
+            INDICES_SECTORS_SYMBOLS.toArray()
+        );
+        String insertSql = """
+            INSERT INTO daily_bar (symbol, trade_date, open, high, low, close, volume)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (symbol, trade_date) DO NOTHING
+            """;
+        indicesSectorsCompleted = 0;
+        indicesSectorsTotal = INDICES_SECTORS_SYMBOLS.size();
+        int totalInserted = 0;
+        for (String sym : INDICES_SECTORS_SYMBOLS) {
+            if (indicesSectorsStopRequested.get() || stopRequested.get()) {
+                indicesSectorsMessage = "Stopped";
+                return;
+            }
+            LocalDate latest = latestDates.get(sym);
+            if (latest != null && latest.isBefore(toDate)) {
+                indicesSectorsMessage = "Updating " + sym + "...";
+                HourlyAggsResponse recent = massiveClient.fetchDailyBars(sym, latest.plusDays(1), toDate);
+                totalInserted += insertIndicesSectorsBars(insertSql, sym, recent);
+            }
+            indicesSectorsCompleted++;
+        }
+        indicesSectorsMessage = "Up to date (+" + totalInserted + " bars)";
+        addLog("OK", "Indices & Sectors New Fill complete (+" + totalInserted + " bars)");
     }
 
     public void stopIndicesSectorsFetch() {

@@ -5340,8 +5340,21 @@ async function pollSyncStatus() {
         }
         if (el.tabFetching) el.tabFetching.classList.toggle('auto-sync-on', autoOn && !allDone);
         updateFetchingTabHighlight();
-        const isSentimentRunning = s.running && s.phase === 'SENTIMENT_HISTORY';
+        const isSentimentRunning = s.running && (s.phase === 'SENTIMENT_HISTORY' || s.phase === 'SENTIMENT_NEW');
         const daysHave = s.sentimentDaysFetched ?? s.dailyDaysFetched ?? 0;
+        const sentMissing = s.sentimentMissingNewDays ?? 0;
+        const sentNewBadge = document.getElementById('sentiment-new-missing-badge');
+        if (sentNewBadge) {
+            sentNewBadge.textContent = sentMissing > 0
+                ? `${sentMissing} day${sentMissing === 1 ? '' : 's'} missing`
+                : 'Up to date';
+            sentNewBadge.style.color = sentMissing > 0 ? '#facc15' : '';
+        }
+        const toggleSentAuto = document.getElementById('toggle-sentiment-auto-sync');
+        if (toggleSentAuto && !isUpdatingSentimentAuto) toggleSentAuto.checked = Boolean(s.sentimentAutoSyncEnabled);
+        const btnSentNew = document.getElementById('btn-sync-sentiment-new');
+        if (btnSentNew) btnSentNew.disabled = s.running || sentMissing === 0;
+
         const sentPct = daysHave > 0 ? 100 : 0;
         if (el.sentimentSyncStatusText) {
             el.sentimentSyncStatusText.textContent = isSentimentRunning
@@ -6010,6 +6023,19 @@ async function pollIndicesSectorsFetchStatus() {
         const completed = s.completed || 0;
         const etfsReady = s.etfsReady || 0;
         const minDays = s.minDays || 0;
+        const isMissing = s.missingNewDays ?? 0;
+        const isNewBadge = document.getElementById('is-new-missing-badge');
+        if (isNewBadge) {
+            isNewBadge.textContent = isMissing > 0
+                ? `${isMissing} day${isMissing === 1 ? '' : 's'} missing`
+                : 'Up to date';
+            isNewBadge.style.color = isMissing > 0 ? '#facc15' : '';
+        }
+        const toggleIsAuto = document.getElementById('toggle-is-auto-sync');
+        if (toggleIsAuto && !isUpdatingIsAuto) toggleIsAuto.checked = Boolean(s.autoSyncEnabled);
+        const btnIsNew = document.getElementById('btn-sync-is-new');
+        if (btnIsNew) btnIsNew.disabled = s.running || isMissing === 0;
+
         const pct = s.running
             ? Math.min(100, Math.round((completed / total) * 100))
             : (minDays > 0 ? 100 : 0);
@@ -6048,6 +6074,60 @@ async function pollIndicesSectorsFetchStatus() {
     } catch {
         // ignore
     }
+}
+
+const btnSyncSentimentNewEl = document.getElementById('btn-sync-sentiment-new');
+if (btnSyncSentimentNewEl) {
+    btnSyncSentimentNewEl.addEventListener('click', async () => {
+        btnSyncSentimentNewEl.disabled = true;
+        await fetch('/api/sync/sentiment-new', { method: 'POST' });
+        pollSyncStatus();
+    });
+}
+
+let isUpdatingSentimentAuto = false;
+const toggleSentimentAutoEl = document.getElementById('toggle-sentiment-auto-sync');
+if (toggleSentimentAutoEl) {
+    toggleSentimentAutoEl.addEventListener('change', async () => {
+        isUpdatingSentimentAuto = true;
+        try {
+            await fetch('/api/sync/sentiment-auto', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ enabled: toggleSentimentAutoEl.checked }),
+            });
+            await pollSyncStatus();
+        } finally {
+            isUpdatingSentimentAuto = false;
+        }
+    });
+}
+
+const btnSyncIsNewEl = document.getElementById('btn-sync-is-new');
+if (btnSyncIsNewEl) {
+    btnSyncIsNewEl.addEventListener('click', async () => {
+        btnSyncIsNewEl.disabled = true;
+        await fetch('/api/indices-sectors-fetch/new', { method: 'POST' });
+        pollIndicesSectorsFetchStatus();
+    });
+}
+
+let isUpdatingIsAuto = false;
+const toggleIsAutoEl = document.getElementById('toggle-is-auto-sync');
+if (toggleIsAutoEl) {
+    toggleIsAutoEl.addEventListener('change', async () => {
+        isUpdatingIsAuto = true;
+        try {
+            await fetch('/api/indices-sectors-fetch/auto', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ enabled: toggleIsAutoEl.checked }),
+            });
+            await pollIndicesSectorsFetchStatus();
+        } finally {
+            isUpdatingIsAuto = false;
+        }
+    });
 }
 
 if (el.btnSyncIs) {

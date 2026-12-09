@@ -488,6 +488,19 @@ public class AppController {
         return ResponseEntity.ok(Map.of("started", started));
     }
 
+    @PostMapping("/sync/sentiment-new")
+    public ResponseEntity<Map<String, Object>> triggerSentimentNewFill() {
+        boolean started = syncService.startSentimentNewFillAsync();
+        return ResponseEntity.ok(Map.of("started", started));
+    }
+
+    @PostMapping("/sync/sentiment-auto")
+    public ResponseEntity<Map<String, Object>> setSentimentAutoSync(@RequestBody Map<String, Boolean> body) {
+        boolean enabled = Boolean.TRUE.equals(body.get("enabled"));
+        syncService.setSentimentAutoSyncEnabled(enabled);
+        return ResponseEntity.ok(Map.of("sentimentAutoSyncEnabled", syncService.isSentimentAutoSyncEnabled()));
+    }
+
     @PostMapping("/sync/hourly")
     public ResponseEntity<Map<String, Object>> triggerHourlySync() {
         boolean started = syncService.startFullOvernightSyncAsync();
@@ -522,6 +535,19 @@ public class AppController {
     public ResponseEntity<Map<String, Object>> startIndicesSectorsFetch() {
         boolean started = syncService.startIndicesSectorsFetchAsync();
         return ResponseEntity.ok(Map.of("started", started));
+    }
+
+    @PostMapping("/indices-sectors-fetch/new")
+    public ResponseEntity<Map<String, Object>> startIndicesSectorsNewFill() {
+        boolean started = syncService.startIndicesSectorsNewFillAsync();
+        return ResponseEntity.ok(Map.of("started", started));
+    }
+
+    @PostMapping("/indices-sectors-fetch/auto")
+    public ResponseEntity<Map<String, Object>> setIndicesSectorsAutoSync(@RequestBody Map<String, Boolean> body) {
+        boolean enabled = Boolean.TRUE.equals(body.get("enabled"));
+        syncService.setIndicesSectorsAutoSyncEnabled(enabled);
+        return ResponseEntity.ok(Map.of("autoSyncEnabled", syncService.isIndicesSectorsAutoSyncEnabled()));
     }
 
     @PostMapping("/indices-sectors-fetch/stop")
