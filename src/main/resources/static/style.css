@@ -1027,13 +1027,13 @@ button:disabled {
     position: relative;
     width: 100%;
     height: 36px;
-    padding: 0 26px 0 8px;
+    padding: 0 8px;
     background: transparent;
     border: none;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
+    gap: 4px;
     color: #60a5fa;
     font-size: 13px;
     font-weight: 700;
@@ -1043,15 +1043,19 @@ button:disabled {
     transition: background 0.12s ease, color 0.12s ease;
 }
 
-.fetching-dropdown-btn .hdr-fetch-status {
+.fetching-dropdown-btn .hdr-fetch-status,
+.fetching-dropdown-btn .hdr-fetch-status.ok {
     font-size: 10.5px;
-    padding: 1px 6px;
+    padding: 1px 4px;
     letter-spacing: normal;
+    color: #93c5fd;
+    background: rgba(59, 130, 246, 0.16);
+    border: 1px solid rgba(59, 130, 246, 0.5);
+    border-radius: 4px;
 }
 
 .fetching-dropdown-chevron {
-    position: absolute;
-    right: 12px;
+    flex-shrink: 0;
     color: #60a5fa;
     width: 14px;
     height: 14px;
@@ -1270,7 +1274,7 @@ button:disabled {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 4px;
     padding: 24px;
     text-align: center;
 }
@@ -2490,7 +2494,7 @@ body.non-charting-mode .chart-stage::after {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 4px;
     white-space: nowrap;
 }
 
