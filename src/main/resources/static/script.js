@@ -6315,7 +6315,7 @@ const etStatusFormatter = new Intl.DateTimeFormat('en-US', {
 
 const etWeekdayFormatter = new Intl.DateTimeFormat('en-US', {
     timeZone: 'UTC',
-    weekday: 'short',
+    weekday: 'long',
 });
 
 function getUsDayStatus(year, monthIdx, day) {
@@ -6376,7 +6376,8 @@ function updateMarketStatusPill() {
     }
 
     const anchor = getDayInfo(anchorOffset);
-    const pillParts = [`${anchor.dayShort} · ${anchor.label}`];
+    const fmtDay = (d) => d.kind === 'open' ? d.dayShort : `${d.dayShort} · ${d.label}`;
+    const pillParts = [fmtDay(anchor)];
 
     const fmtCountdown = (totalMins) => {
         const d = Math.floor(totalMins / 1440);
@@ -6417,7 +6418,7 @@ function updateMarketStatusPill() {
         for (let off = anchorOffset + 1; off <= anchorOffset + 4; off++) {
             const next = getDayInfo(off);
             if (next.wd === 0 || next.wd === 6) continue;
-            pillParts.push(`${next.dayShort} · ${next.label}`);
+            pillParts.push(fmtDay(next));
             break;
         }
     }
