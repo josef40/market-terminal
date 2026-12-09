@@ -2549,10 +2549,10 @@ function renderList() {
 
     rows.forEach((row, idx) => {
         if (state.activeTab === 'indices-sectors') {
-            if (idx === 0 || idx === MARKET_INDICES.length) {
+            if (idx === 0 || idx === CUSTOM_INDICES.length || idx === CUSTOM_INDICES.length + MARKET_INDICES.length) {
                 const hdr = document.createElement('div');
                 hdr.className = 'list-group-header';
-                hdr.textContent = idx === 0 ? 'Indices' : 'Sectors';
+                hdr.textContent = idx === 0 ? 'Custom' : (idx === CUSTOM_INDICES.length ? 'Indices' : 'Sectors');
                 frag.appendChild(hdr);
             }
         }
@@ -3192,6 +3192,11 @@ async function selectIndex(index) {
 
     state.selectedIndex = index;
     const row = rows[index];
+    if ((row.symbol === '?JJ' || row.symbol === '?JJDV') && state.timeframe !== 'D') {
+        state.timeframe = 'D';
+        localStorage.setItem('cr_timeframe', 'D');
+        applyTimeframeUi('D');
+    }
     state.activeSymbol = row.symbol;
     persistActiveSymbol(row.symbol);
     if (state.activeTab === 'screener') {
@@ -3442,24 +3447,36 @@ const MARKET_SECTORS = [
     { symbol: 'XLI', name: 'Industrials', description: 'Aerospace, defense, machinery, construction, and transportation.' },
 ];
 
-state.indicesSectorsRows = [...MARKET_INDICES, ...MARKET_SECTORS].map(item => ({
-    symbol: item.symbol,
-    name: item.name,
-    exchange: 'ETF',
-    type: 'ETF',
-    close: 0,
-    avgDollarVol20: 0,
-    adrPct20: 0,
-    inWatchlist: false,
-}));
-if (el.indicesSectorsCount) {
-    el.indicesSectorsCount.textContent = state.indicesSectorsRows.length;
-}
-
 const CUSTOM_INDICES = [
     { symbol: 'JJ', isCustom: true, name: 'Equal-Weight (All US)' },
     { symbol: 'JJDV', isCustom: true, name: 'Dollar-Vol (All US)' },
 ];
+
+state.indicesSectorsRows = [
+    ...CUSTOM_INDICES.map(item => ({
+        symbol: `?${item.symbol}`,
+        name: item.name,
+        exchange: 'US 5000',
+        type: 'IDX',
+        close: 0,
+        avgDollarVol20: 0,
+        adrPct20: 0,
+        inWatchlist: false,
+    })),
+    ...[...MARKET_INDICES, ...MARKET_SECTORS].map(item => ({
+        symbol: item.symbol,
+        name: item.name,
+        exchange: 'ETF',
+        type: 'ETF',
+        close: 0,
+        avgDollarVol20: 0,
+        adrPct20: 0,
+        inWatchlist: false,
+    })),
+];
+if (el.indicesSectorsCount) {
+    el.indicesSectorsCount.textContent = state.indicesSectorsRows.length;
+}
 
 const indicesSectorsChartMap = new Map();
 let indicesSectorsRawData = null;
@@ -4300,8 +4317,11 @@ function parseRouteFromLocation() {
     }
     const first = segments[0].toLowerCase();
     if (first === 'charting') {
-        const sym = segments[1] ? decodeURIComponent(segments[1]).trim().toUpperCase() : null;
-        return { module: 'charting', symbol: sym || null };
+        const segSym = segments[1] ? decodeURIComponent(segments[1]).trim().toUpperCase() : null;
+        const qSym = (!segSym && (window.location.search === '?JJ' || window.location.search === '?JJDV'))
+            ? window.location.search
+            : null;
+        return { module: 'charting', symbol: segSym || qSym || null };
     }
     if (first === 'holiday' || first === 'holidays') {
         return { module: 'holidays', symbol: null };
@@ -4317,7 +4337,10 @@ function parseRouteFromLocation() {
 
 function getTargetPathForState(modKey, symbol) {
     if (modKey === 'charting') {
-        return symbol ? `/charting/${encodeURIComponent(symbol.toUpperCase())}` : '/charting';
+        if (!symbol) return '/charting';
+        const upper = symbol.toUpperCase();
+        if (upper.startsWith('?')) return `/charting/${upper}`;
+        return `/charting/${encodeURIComponent(upper)}`;
     }
     return `/${modKey}`;
 }
@@ -4325,7 +4348,8 @@ function getTargetPathForState(modKey, symbol) {
 function syncUrlFromState() {
     const modKey = localStorage.getItem('cr_active_module') || 'charting';
     const targetPath = getTargetPathForState(modKey, state.activeSymbol);
-    if (window.location.pathname !== targetPath || window.location.search) {
+    const current = window.location.pathname + window.location.search;
+    if (current !== targetPath) {
         history.replaceState(null, '', targetPath);
     }
 }
