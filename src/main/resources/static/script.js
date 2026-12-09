@@ -1992,6 +1992,15 @@ async function fetchChartData(symbol, signal, { prefetch = false } = {}) {
         }
         return cached;
     }
+    if ((tf === 'D' || tf === 'W' || tf === 'M')
+            && indicesSectorsRawData
+            && Array.isArray(indicesSectorsRawData[symbol])
+            && indicesSectorsRawData[symbol].length > 0) {
+        const dailyBars = indicesSectorsRawData[symbol];
+        const bars = (tf === 'W' || tf === 'M') ? aggregateDailyBars(dailyBars, tf) : dailyBars;
+        const meta = [...MARKET_INDICES, ...MARKET_SECTORS].find(m => m.symbol === symbol);
+        return { symbol, name: meta?.name || symbol, bars };
+    }
 
     if (!prefetch) {
         const updateTfWaitText = () => {
@@ -3033,12 +3042,24 @@ function applyTimeframeUi(tf) {
     updateTimeframeFetchedIndicators();
 }
 
+function isCustomIndexSymbol(sym) {
+    return sym === '?JJ' || sym === '?JJDV';
+}
+
 function isTimeframeFetched(sym, tf) {
     if (!sym) return false;
     const checkTf = (tf === 'W' || tf === 'M') ? 'D' : tf;
+    if (isCustomIndexSymbol(sym)) {
+        if (checkTf !== 'D') return false;
+        const payload = getCustomChartPayload(sym);
+        return Boolean(payload && payload.bars && payload.bars.length > 0);
+    }
     const cache = getCacheForTimeframe(checkTf);
     const entry = cache.get(sym);
     if (entry && entry.bars && entry.bars.length > 0) return true;
+    if (checkTf === 'D' && indicesSectorsRawData && Array.isArray(indicesSectorsRawData[sym]) && indicesSectorsRawData[sym].length > 0) {
+        return true;
+    }
     if (checkTf === 'H') {
         const row = state.screenerRows.find(r => r.symbol === sym)
             || state.watchlistRows.find(r => r.symbol === sym);
@@ -3049,16 +3070,27 @@ function isTimeframeFetched(sym, tf) {
 
 function updateTimeframeFetchedIndicators() {
     const sym = state.activeSymbol;
+    const customOnly = isCustomIndexSymbol(sym);
     if (el.btnTfMonthly) el.btnTfMonthly.classList.toggle('fetched', isTimeframeFetched(sym, 'M'));
     if (el.btnTfWeekly) el.btnTfWeekly.classList.toggle('fetched', isTimeframeFetched(sym, 'W'));
     if (el.btnTfDaily) el.btnTfDaily.classList.toggle('fetched', isTimeframeFetched(sym, 'D'));
-    if (el.btnTfHourly) el.btnTfHourly.classList.toggle('fetched', isTimeframeFetched(sym, 'H'));
-    if (el.btnTf15m) el.btnTf15m.classList.toggle('fetched', isTimeframeFetched(sym, '15m'));
-    if (el.btnTf1m) el.btnTf1m.classList.toggle('fetched', isTimeframeFetched(sym, '1m'));
+    if (el.btnTfHourly) {
+        el.btnTfHourly.classList.toggle('fetched', isTimeframeFetched(sym, 'H'));
+        el.btnTfHourly.disabled = customOnly;
+    }
+    if (el.btnTf15m) {
+        el.btnTf15m.classList.toggle('fetched', isTimeframeFetched(sym, '15m'));
+        el.btnTf15m.disabled = customOnly;
+    }
+    if (el.btnTf1m) {
+        el.btnTf1m.classList.toggle('fetched', isTimeframeFetched(sym, '1m'));
+        el.btnTf1m.disabled = customOnly;
+    }
 }
 
 async function setTimeframe(tf) {
     if (!['M', 'W', 'D', 'H', '15m', '1m'].includes(tf)) return;
+    if (isCustomIndexSymbol(state.activeSymbol) && !['D', 'W', 'M'].includes(tf)) return;
     if (state.timeframe === tf) return;
     state.timeframe = tf;
     localStorage.setItem('cr_timeframe', tf);
@@ -3098,6 +3130,7 @@ async function loadCustomSymbol(symbol) {
         updateNavPosition();
         updateHeader({ symbol, name: data.name });
         renderChart({ symbol }, data);
+        updateTimeframeFetchedIndicators();
         setHeaderFetchStatus('');
         return;
     }

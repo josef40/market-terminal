@@ -1158,7 +1158,7 @@ public class SyncService {
     }
 
     private boolean isKnownSymbol(String symbol) {
-        if (tickerRepository.count() == 0) {
+        if (INDICES_SECTORS_SYMBOLS.contains(symbol) || tickerRepository.count() == 0) {
             return true;
         }
         return tickerRepository.existsById(symbol) || dailyBarRepository.existsBySymbol(symbol);
