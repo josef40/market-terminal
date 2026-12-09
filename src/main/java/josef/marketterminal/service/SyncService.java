@@ -40,6 +40,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -559,11 +560,26 @@ public class SyncService {
         List<ScreenerRow> candidates = screenerService.screen(
                 1_000_000.0, 4.0, "ABOVE_10_OR_20",
                 ScreenerService.DEFAULT_EXCHANGES, ScreenerService.DEFAULT_TYPES);
-        return candidates.stream().anyMatch(r -> {
-            Ticker t = tickerRepository.findById(r.symbol()).orElse(null);
-            return t == null || t.getLastHourlySyncDate() == null
-                    || t.getLastHourlySyncDate().isBefore(latestTradeDate);
-        });
+        return !filterPendingHourlySync(candidates, latestTradeDate).isEmpty();
+    }
+
+    private List<ScreenerRow> filterPendingHourlySync(List<ScreenerRow> candidates, LocalDate latestTradeDate) {
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+        List<String> symbols = candidates.stream().map(ScreenerRow::symbol).toList();
+        Map<String, LocalDate> syncDates = new HashMap<>();
+        for (Ticker t : tickerRepository.findAllById(symbols)) {
+            if (t.getLastHourlySyncDate() != null) {
+                syncDates.put(t.getSymbol(), t.getLastHourlySyncDate());
+            }
+        }
+        return candidates.stream()
+                .filter(r -> {
+                    LocalDate lastSync = syncDates.get(r.symbol());
+                    return lastSync == null || lastSync.isBefore(latestTradeDate);
+                })
+                .toList();
     }
 
     public boolean startAutoSyncPipelineAsync(String reason) {
@@ -572,6 +588,10 @@ public class SyncService {
         }
         stopRequested.set(false);
         checkNowRequested.set(false);
+        phase = "CHECKING";
+        completed = 0;
+        total = 0;
+        message = "Starting auto-sync...";
         addLog("INFO", "Auto-sync started (" + reason + ")");
         CompletableFuture.runAsync(() -> {
             activeSyncThread = Thread.currentThread();
@@ -1685,6 +1705,8 @@ public class SyncService {
             return;
         }
         LocalDate latestTradeDate = dates.getFirst();
+        phase = "HOURLY";
+        message = "Preparing hourly sync...";
 
         List<ScreenerRow> candidates = screenerService.screen(
                 minDollarVol,
@@ -1693,17 +1715,10 @@ public class SyncService {
                 ScreenerService.DEFAULT_EXCHANGES,
                 ScreenerService.DEFAULT_TYPES);
 
-        List<ScreenerRow> pending = candidates.stream()
-                .filter(r -> {
-                    Ticker t = tickerRepository.findById(r.symbol()).orElse(null);
-                    return t == null || t.getLastHourlySyncDate() == null
-                            || t.getLastHourlySyncDate().isBefore(latestTradeDate);
-                })
-                .toList();
+        List<ScreenerRow> pending = filterPendingHourlySync(candidates, latestTradeDate);
 
         int totalScreened = candidates.size();
         int alreadySynced = totalScreened - pending.size();
-        phase = "HOURLY";
         completed = alreadySynced;
         total = totalScreened;
         addLog("INFO", pending.size() + " stocks queued for hourly sync (" + alreadySynced + "/" + totalScreened
