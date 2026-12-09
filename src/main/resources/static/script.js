@@ -1939,9 +1939,7 @@ function getCustomChartPayload(symbol) {
 
 async function fetchChartData(symbol, signal, { prefetch = false } = {}) {
     if (symbol === '?JJ' || symbol === '?JJDV') {
-        if (!indicesSectorsRawData) {
-            await loadIndicesSectors();
-        }
+        await ensureIndicesSectorsDataLoaded();
         return getCustomChartPayload(symbol) || { symbol, bars: [] };
     }
     const tf = state.timeframe;
@@ -3035,9 +3033,7 @@ async function loadCustomSymbol(symbol) {
             localStorage.setItem('cr_timeframe', 'D');
             applyTimeframeUi('D');
         }
-        if (!indicesSectorsRawData) {
-            await loadIndicesSectors();
-        }
+        await ensureIndicesSectorsDataLoaded();
         const data = getCustomChartPayload(symbol) || { symbol, bars: [] };
         const prevRow = el.tickerList.querySelector('.ticker-row.selected');
         if (prevRow) prevRow.classList.remove('selected');
@@ -4094,24 +4090,45 @@ async function loadCustomIndexMovers() {
     }
 }
 
-async function loadIndicesSectors() {
-    ensureIndicesSectorsGridBuilt();
-    try {
-        const res = await fetch('/api/indices-sectors/daily');
-        if (!res.ok) return;
-        indicesSectorsRawData = await res.json();
-        if (jjCapPct > 0 && Math.abs(jjCapPct - 50) >= 1e-6) {
-            try {
-                const capRes = await fetch(`/api/custom-indices/jj?capPct=${encodeURIComponent(jjCapPct)}`);
-                if (capRes.ok) jjCapBars = await capRes.json();
-            } catch {
-                // ignore
+let indicesSectorsFetchPromise = null;
+
+async function ensureIndicesSectorsDataLoaded({ force = false } = {}) {
+    if (indicesSectorsRawData && !force) return indicesSectorsRawData;
+    if (indicesSectorsFetchPromise && !force) return indicesSectorsFetchPromise;
+    indicesSectorsFetchPromise = (async () => {
+        try {
+            const res = await fetch('/api/indices-sectors/daily');
+            if (!res.ok) return null;
+            indicesSectorsRawData = await res.json();
+            if (jjCapPct > 0 && Math.abs(jjCapPct - 50) >= 1e-6) {
+                try {
+                    const capRes = await fetch(`/api/custom-indices/jj?capPct=${encodeURIComponent(jjCapPct)}`);
+                    if (capRes.ok) jjCapBars = await capRes.json();
+                } catch {
+                    // ignore
+                }
             }
+            updateMarketSignal();
+            return indicesSectorsRawData;
+        } catch {
+            return null;
+        } finally {
+            indicesSectorsFetchPromise = null;
         }
+    })();
+    return indicesSectorsFetchPromise;
+}
+
+async function loadIndicesSectors() {
+    const isVisible = el.indicesSectorsView && !el.indicesSectorsView.classList.contains('hidden');
+    if (isVisible) {
+        ensureIndicesSectorsGridBuilt();
+    }
+    const data = await ensureIndicesSectorsDataLoaded({ force: isVisible });
+    if (!data) return;
+    if (isVisible) {
         renderIndicesSectorsData();
         loadCustomIndexMovers();
-    } catch {
-        // ignore transient error
     }
 }
 
