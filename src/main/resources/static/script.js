@@ -59,6 +59,7 @@ const el = {
 
     hdrSymbol: document.getElementById('hdr-symbol'),
     hdrSymbolInput: document.getElementById('hdr-symbol-input'),
+    hdrExchange: document.getElementById('hdr-exchange'),
     hdrFetchStatus: document.getElementById('hdr-fetch-status'),
     fetchingCallTimer: document.getElementById('fetching-call-timer'),
     hdrDataHint: document.querySelector('.hdr-data-hint'),
@@ -1883,6 +1884,9 @@ async function loadAllStocks(refreshActive = false) {
     if (state.activeTab === 'all-stocks') {
         syncListSelection(state.allStocksRows, refreshActive);
     }
+    if (state.activeSymbol) {
+        updateHeader({ symbol: state.activeSymbol });
+    }
 }
 
 function getCacheForTimeframe(tf) {
@@ -2853,8 +2857,40 @@ function stopFetchWaitTimer() {
     }
 }
 
+const EXCHANGE_DISPLAY_MAP = {
+    XNAS: 'NASDAQ',
+    XNYS: 'NYSE',
+    ARCX: 'ARCA',
+    XASE: 'AMEX',
+    BATS: 'BATS',
+};
+
+function formatExchangeLabel(sym, rawExchange) {
+    if (sym === '?JJ' || sym === '?JJDV') return 'US 5000';
+    const ex = (rawExchange || '').trim().toUpperCase();
+    if (!ex) return '';
+    return EXCHANGE_DISPLAY_MAP[ex] || ex;
+}
+
 function updateHeader(row, data) {
-    el.hdrSymbol.textContent = row ? row.symbol : '—';
+    const sym = row ? row.symbol : '';
+    el.hdrSymbol.textContent = sym || '—';
+    if (el.hdrExchange) {
+        const stockMatch = sym
+            ? (state.screenerRows.find(r => r.symbol === sym)
+                || state.allStocksRows.find(r => r.symbol === sym)
+                || state.watchlistRows.find(r => r.symbol === sym))
+            : null;
+        const rawEx = data?.exchange || row?.exchange || stockMatch?.exchange || '';
+        const label = formatExchangeLabel(sym, rawEx);
+        if (label) {
+            el.hdrExchange.textContent = label;
+            el.hdrExchange.classList.remove('hidden');
+        } else {
+            el.hdrExchange.textContent = '';
+            el.hdrExchange.classList.add('hidden');
+        }
+    }
     updateSectorIndicator(data?.sector ?? row?.sector, data?.industry ?? row?.industry);
     updateTimeframeFetchedIndicators();
 }

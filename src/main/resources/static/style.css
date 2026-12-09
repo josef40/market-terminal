@@ -200,6 +200,17 @@ body {
     opacity: 0.55;
 }
 
+.hdr-exchange {
+    font-size: 11px;
+    font-weight: 600;
+    color: #93c5fd;
+    background: rgba(59, 130, 246, 0.16);
+    border: 1px solid rgba(59, 130, 246, 0.5);
+    border-radius: 999px;
+    padding: 2px 9px;
+    letter-spacing: 0.03em;
+}
+
 .hdr-symbol-input {
     font-size: 28px;
     font-weight: 700;
@@ -1514,8 +1525,8 @@ body.non-charting-mode .chart-stage::after {
     gap: 4px;
     background: rgba(13, 17, 23, 0.72);
     border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 4px;
-    padding: 2px 6px;
+    border-radius: 999px;
+    padding: 2px 9px;
     color: var(--text-primary);
     font-family: inherit;
     font-size: 11px;
