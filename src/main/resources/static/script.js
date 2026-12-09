@@ -1900,7 +1900,25 @@ function getFetchEndpoint(symbol, tf) {
     return `/api/charts/${enc}/fetch`;
 }
 
+function getCustomChartPayload(symbol) {
+    const baseSym = symbol === '?JJ' ? 'JJ' : (symbol === '?JJDV' ? 'JJDV' : null);
+    if (!baseSym || !indicesSectorsRawData) return null;
+    const rawBars = baseSym === 'JJ'
+        ? getActiveJjBars()
+        : (indicesSectorsRawData[jjdvUse20d ? 'JJDV20' : 'JJDV'] || []);
+    const wick = customWickScale[baseSym] ?? (baseSym === 'JJ' ? 0.15 : 0.25);
+    const bars = scaleCustomWicks(rawBars, wick);
+    const name = baseSym === 'JJ' ? 'Equal-Weight (All US)' : 'Dollar-Vol (All US)';
+    return { symbol, name, bars };
+}
+
 async function fetchChartData(symbol, signal, { prefetch = false } = {}) {
+    if (symbol === '?JJ' || symbol === '?JJDV') {
+        if (!indicesSectorsRawData) {
+            await loadIndicesSectors();
+        }
+        return getCustomChartPayload(symbol) || { symbol, bars: [] };
+    }
     const tf = state.timeframe;
     const cache = getCacheForTimeframe(tf);
     if (cache.has(symbol) && (tf !== 'H' || prefetch || state.freshHourlySymbols.has(symbol))) {
@@ -2954,6 +2972,27 @@ if (el.btnTf1m) el.btnTf1m.addEventListener('click', () => setTimeframe('1m'));
 
 async function loadCustomSymbol(symbol) {
     if (!symbol) return;
+    if (symbol === '?JJ' || symbol === '?JJDV') {
+        if (state.timeframe !== 'D') {
+            state.timeframe = 'D';
+            localStorage.setItem('cr_timeframe', 'D');
+            applyTimeframeUi('D');
+        }
+        if (!indicesSectorsRawData) {
+            await loadIndicesSectors();
+        }
+        const data = getCustomChartPayload(symbol) || { symbol, bars: [] };
+        const prevRow = el.tickerList.querySelector('.ticker-row.selected');
+        if (prevRow) prevRow.classList.remove('selected');
+        state.selectedIndex = -1;
+        state.activeSymbol = symbol;
+        persistActiveSymbol(symbol);
+        updateNavPosition();
+        updateHeader({ symbol, name: data.name });
+        renderChart({ symbol }, data);
+        setHeaderFetchStatus('');
+        return;
+    }
     const activeIdx = getActiveRows().findIndex(r => r.symbol === symbol);
     if (activeIdx >= 0) {
         setHeaderFetchStatus('');
@@ -3061,7 +3100,7 @@ if (el.hdrSymbolInput) {
         e.stopPropagation();
         if (e.key === 'Enter') {
             e.preventDefault();
-            const sym = el.hdrSymbolInput.value.trim().toUpperCase().replace(/[^A-Z0-9.\-]/g, '');
+            const sym = el.hdrSymbolInput.value.trim().toUpperCase().replace(/[^?A-Z0-9.\-]/g, '');
             closeSymbolSearch();
             if (sym) {
                 loadCustomSymbol(sym);
@@ -3588,6 +3627,12 @@ function ensureIndicesSectorsGridBuilt() {
                 `<span class="is-card-sym">${item.symbol}</span>` +
                 `<span class="is-card-name">${item.name}</span>`;
             if (item.isCustom) {
+                head.title = `Open ?${item.symbol} in Charting`;
+                head.addEventListener('click', (e) => {
+                    if (e.target.closest('.is-card-head-tools')) return;
+                    setActiveModule('charting');
+                    loadCustomSymbol(`?${item.symbol}`);
+                });
                 const tools = document.createElement('div');
                 tools.className = 'is-card-head-tools';
 
