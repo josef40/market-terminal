@@ -112,9 +112,10 @@
                     </button>
                         </div>
                         <div class="chart-indicator-toggles" role="group" aria-label="Chart indicators">
-                            <button id="btn-ind-ma" class="btn-ind" title="Toggle Moving Averages (10, 20, 50, 200 SMA)">
-                                <span class="ind-dot ma"></span>MA 10·20·50·200
-                            </button>
+                            <button type="button" class="btn-ind" data-ind-ma="10" title="Toggle 10 SMA"><span class="ind-dot ma10"></span>10</button>
+                            <button type="button" class="btn-ind" data-ind-ma="20" title="Toggle 20 SMA"><span class="ind-dot ma20"></span>20</button>
+                            <button type="button" class="btn-ind" data-ind-ma="50" title="Toggle 50 SMA"><span class="ind-dot ma50"></span>50</button>
+                            <button type="button" class="btn-ind" data-ind-ma="200" title="Toggle 200 SMA"><span class="ind-dot ma200"></span>200</button>
                             <button id="btn-ind-lod" class="btn-ind" title="Toggle Low of Day (blue line)">
                                 <span class="ind-dot lod"></span>LOD
                             </button>

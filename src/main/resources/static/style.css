@@ -161,6 +161,11 @@ body {
     background: linear-gradient(135deg, #ffffff 0%, #facc15 35%, #ef5350 70%, #3b82f6 100%);
 }
 
+.ind-dot.ma10 { background: #ffffff; }
+.ind-dot.ma20 { background: #facc15; }
+.ind-dot.ma50 { background: #ef5350; }
+.ind-dot.ma200 { background: #3b82f6; }
+
 .ind-dot.lod {
     background: #3b82f6;
 }

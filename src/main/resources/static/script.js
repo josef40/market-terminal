@@ -316,24 +316,45 @@ const maSeriesList = MA_CONFIGS.map(cfg => ({
 }));
 
 let lodSegments = [];
-let showMaIndicator = localStorage.getItem('cr_ind_ma') === 'true';
+const chartMaVis = (() => {
+    try {
+        const raw = JSON.parse(localStorage.getItem('cr_ind_ma_vis') || 'null');
+        if (raw && typeof raw === 'object') {
+            return {
+                10: Boolean(raw[10]),
+                20: Boolean(raw[20]),
+                50: Boolean(raw[50]),
+                200: Boolean(raw[200]),
+            };
+        }
+    } catch {
+        // ignore
+    }
+    const legacy = localStorage.getItem('cr_ind_ma') === 'true';
+    return { 10: legacy, 20: legacy, 50: legacy, 200: legacy };
+})();
 let showLodIndicator = localStorage.getItem('cr_ind_lod') === 'true';
 
 function applyIndicatorVisibility(redraw = true) {
-    maSeriesList.forEach(({ series }) => series.applyOptions({ visible: showMaIndicator }));
-    if (el.btnIndMa) el.btnIndMa.classList.toggle('active', showMaIndicator);
+    maSeriesList.forEach(({ period, series }) => series.applyOptions({ visible: Boolean(chartMaVis[period]) }));
+    document.querySelectorAll('.btn-ind[data-ind-ma]').forEach(btn => {
+        const p = Number(btn.dataset.indMa);
+        btn.classList.toggle('active', Boolean(chartMaVis[p]));
+    });
     if (el.btnIndLod) el.btnIndLod.classList.toggle('active', showLodIndicator);
     if (redraw) renderDrawings();
 }
 applyIndicatorVisibility(false);
 
-if (el.btnIndMa) {
-    el.btnIndMa.addEventListener('click', () => {
-        showMaIndicator = !showMaIndicator;
-        localStorage.setItem('cr_ind_ma', String(showMaIndicator));
+document.querySelectorAll('.btn-ind[data-ind-ma]').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const p = Number(btn.dataset.indMa);
+        if (![10, 20, 50, 200].includes(p)) return;
+        chartMaVis[p] = !chartMaVis[p];
+        localStorage.setItem('cr_ind_ma_vis', JSON.stringify(chartMaVis));
         applyIndicatorVisibility();
     });
-}
+});
 
 if (el.btnIndLod) {
     el.btnIndLod.addEventListener('click', () => {
