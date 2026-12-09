@@ -1088,30 +1088,91 @@ button:disabled {
     position: absolute;
     top: 100%;
     right: 0;
-    width: 800px;
-    height: 500px;
+    width: 50vw;
+    height: calc(100vh - 36px);
     max-width: calc(100vw - 24px);
-    max-height: calc(100vh - 48px);
+    max-height: calc(100vh - 36px);
     overflow-y: auto;
     overscroll-behavior: contain;
     z-index: 65;
     background: var(--bg-panel);
     border: 1px solid var(--border);
     border-right: none;
-    border-radius: 0 0 0 8px;
+    border-bottom: none;
+    border-radius: 0;
     box-shadow: -8px 12px 28px rgba(0, 0, 0, 0.6);
-    padding: 12px;
+    padding: 10px;
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    align-content: start;
+    grid-template-columns: 1fr 1fr 1.15fr;
+    grid-template-rows: 1fr;
+    gap: 10px;
+    align-content: stretch;
 }
 
 .fetching-col {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
+}
+
+.fetching-log-col {
+    height: 0;
+    min-height: 100%;
+    overflow: hidden;
+}
+
+.fetching-log-pane {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #0d1117;
+    overflow: hidden;
+}
+
+.btn-sync-log-bottom {
+    position: absolute;
+    bottom: 10px;
+    left: 10px;
+    z-index: 6;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: var(--bg-panel);
+    color: var(--text-secondary);
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+    transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.btn-sync-log-bottom:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+    border-color: #4b5563;
+}
+
+.fetching-dropdown-menu .fetching-section-header {
+    padding: 4px 8px;
+}
+
+.fetching-dropdown-menu .fetching-section-body {
+    padding: 5px 8px;
+    gap: 5px;
+}
+
+.fetching-dropdown-menu .batch-fetch-toolbar {
+    padding: 5px 8px;
+}
+
+.fetching-dropdown-menu .batch-progress-box {
+    padding: 4px 8px 6px;
 }
 
 .fetching-cat-label {
@@ -2498,8 +2559,13 @@ body.non-charting-mode .chart-stage::after {
     white-space: nowrap;
 }
 
-.tab-btn:nth-child(odd) {
+#tab-watchlist,
+#tab-all-stocks {
     border-right: 1px solid var(--border);
+}
+
+#tab-drawings {
+    grid-column: 1 / -1;
 }
 
 .tab-btn:nth-child(n+3) {
@@ -2585,7 +2651,7 @@ body.non-charting-mode .chart-stage::after {
 }
 
 .fetching-section-body {
-    padding: 8px 10px;
+    padding: 8px 10px 22px;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -3162,7 +3228,7 @@ body.non-charting-mode .chart-stage::after {
 .sync-log-view {
     flex: 1;
     overflow-y: auto;
-    padding: 8px 10px;
+    padding: 8px 10px 40px;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 11px;
     line-height: 1.5;

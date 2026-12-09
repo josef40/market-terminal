@@ -4415,7 +4415,25 @@ function closeFetchingDropdown() {
     el.fetchingDropdownMenu.classList.add('hidden');
     el.fetchingDropdown.classList.remove('open');
     el.btnFetchingDropdown.setAttribute('aria-expanded', 'false');
-    localStorage.setItem('cr_fetching_open', 'false');
+}
+
+function updateSyncLogBottomBtn() {
+    const btn = document.getElementById('btn-sync-log-bottom');
+    const v = el.syncLogView;
+    if (!btn || !v) return;
+    const atBottom = v.scrollHeight <= v.clientHeight || (v.scrollHeight - v.scrollTop - v.clientHeight) <= 24;
+    btn.classList.toggle('hidden', atBottom);
+}
+
+if (el.syncLogView) {
+    el.syncLogView.addEventListener('scroll', updateSyncLogBottomBtn, { passive: true });
+}
+
+const btnSyncLogBottomEl = document.getElementById('btn-sync-log-bottom');
+if (btnSyncLogBottomEl && el.syncLogView) {
+    btnSyncLogBottomEl.addEventListener('click', () => {
+        el.syncLogView.scrollTo({ top: el.syncLogView.scrollHeight, behavior: 'smooth' });
+    });
 }
 
 function openFetchingDropdown() {
@@ -4424,7 +4442,16 @@ function openFetchingDropdown() {
     el.fetchingDropdownMenu.classList.remove('hidden');
     el.fetchingDropdown.classList.add('open');
     el.btnFetchingDropdown.setAttribute('aria-expanded', 'true');
-    localStorage.setItem('cr_fetching_open', 'true');
+    if (el.syncLogView) {
+        el.syncLogView.scrollTop = el.syncLogView.scrollHeight;
+        updateSyncLogBottomBtn();
+    }
+    loadSyncLogs().then(() => {
+        if (el.syncLogView) {
+            el.syncLogView.scrollTop = el.syncLogView.scrollHeight;
+            updateSyncLogBottomBtn();
+        }
+    });
 }
 
 if (el.btnFetchingDropdown && el.fetchingDropdownMenu) {
@@ -4447,9 +4474,6 @@ if (el.btnFetchingDropdown && el.fetchingDropdownMenu) {
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') closeFetchingDropdown();
     });
-    if (localStorage.getItem('cr_fetching_open') === 'true') {
-        openFetchingDropdown();
-    }
 }
 
 let sentimentChart = null;
@@ -4840,21 +4864,19 @@ function applyTabUi(tab) {
     el.tabScreener.classList.toggle('list-active', state.activeListTab === 'screener');
     if (el.tabAllStocks) el.tabAllStocks.classList.toggle('list-active', state.activeListTab === 'all-stocks');
     if (el.tabIndicesSectors) el.tabIndicesSectors.classList.toggle('list-active', state.activeListTab === 'indices-sectors');
-    el.tabLogs.classList.toggle('active', tab === 'logs');
+    if (el.tabLogs) el.tabLogs.classList.toggle('active', tab === 'logs');
     if (el.tabDrawings) el.tabDrawings.classList.toggle('active', tab === 'drawings');
     if (el.tabFetching) el.tabFetching.classList.toggle('active', tab === 'fetching');
 
-    const isLogs = tab === 'logs';
     const isDrawings = tab === 'drawings';
     const isFetching = tab === 'fetching';
     el.screenerFilters.classList.toggle('hidden', tab !== 'screener');
     el.watchlistToolbar.classList.toggle('hidden', tab !== 'watchlist');
     if (el.allStocksInfo) el.allStocksInfo.classList.toggle('hidden', tab !== 'all-stocks');
-    el.tickerList.classList.toggle('hidden', isLogs || isDrawings || isFetching);
-    el.syncLogPane.classList.toggle('hidden', !isLogs);
+    el.tickerList.classList.toggle('hidden', isDrawings || isFetching);
     if (el.drawingsPane) el.drawingsPane.classList.toggle('hidden', !isDrawings);
     if (el.fetchingPane) el.fetchingPane.classList.toggle('hidden', !isFetching);
-    if (el.panelFooter) el.panelFooter.classList.toggle('hidden', isLogs || isDrawings || isFetching);
+    if (el.panelFooter) el.panelFooter.classList.toggle('hidden', isDrawings || isFetching);
     if (el.footerActionHint) {
         el.footerActionHint.classList.toggle('hidden', tab === 'indices-sectors');
         el.footerActionHint.innerHTML = tab === 'watchlist'
@@ -4937,7 +4959,7 @@ el.tabWatchlist.addEventListener('click', () => switchTab('watchlist'));
 el.tabScreener.addEventListener('click', () => switchTab('screener'));
 if (el.tabAllStocks) el.tabAllStocks.addEventListener('click', () => switchTab('all-stocks'));
 if (el.tabIndicesSectors) el.tabIndicesSectors.addEventListener('click', () => switchTab('indices-sectors'));
-el.tabLogs.addEventListener('click', () => switchTab('logs'));
+if (el.tabLogs) el.tabLogs.addEventListener('click', () => switchTab('logs'));
 if (el.tabDrawings) el.tabDrawings.addEventListener('click', () => switchTab('drawings'));
 if (el.tabFetching) el.tabFetching.addEventListener('click', () => openFetchingDropdown());
 if (el.btnGoFetchingTab) el.btnGoFetchingTab.addEventListener('click', () => openFetchingDropdown());
@@ -5358,7 +5380,7 @@ async function pollSyncStatus() {
         el.btnSyncDaily.disabled = autoOn || s.running || !s.universeSyncedToday || Boolean(s.dailyUpToDate);
         el.btnSyncHourly.disabled = autoOn || s.running || !s.universeSyncedToday || s.hourlyTickersTotal === 0 || hourlyFull;
 
-        if (state.activeTab === 'logs' || s.running || finishedNow) {
+        if (!el.fetchingDropdownMenu?.classList.contains('hidden') || s.running || finishedNow) {
             loadSyncLogs();
         }
 
@@ -5826,7 +5848,7 @@ async function pollBatchFetchStatus() {
 
         if (state.batchFetchRunning) {
             pollSyncStatus();
-            if (state.activeTab === 'logs') loadSyncLogs();
+            if (!el.fetchingDropdownMenu?.classList.contains('hidden')) loadSyncLogs();
             if (!batchPollTimer) {
                 batchPollTimer = setInterval(pollBatchFetchStatus, 1000);
             }
@@ -5837,7 +5859,7 @@ async function pollBatchFetchStatus() {
                 loadWatchlist();
                 loadScreener();
                 pollSyncStatus();
-                if (state.activeTab === 'logs') loadSyncLogs();
+                if (!el.fetchingDropdownMenu?.classList.contains('hidden')) loadSyncLogs();
             }
         }
     } catch {
@@ -5933,7 +5955,7 @@ async function pollAllStocksFetchStatus() {
 
         if (state.allStocksFetchRunning) {
             pollSyncStatus();
-            if (state.activeTab === 'logs') loadSyncLogs();
+            if (!el.fetchingDropdownMenu?.classList.contains('hidden')) loadSyncLogs();
             if (!allStocksPollTimer) {
                 allStocksPollTimer = setInterval(pollAllStocksFetchStatus, 1000);
             }
@@ -5944,7 +5966,7 @@ async function pollAllStocksFetchStatus() {
                 loadWatchlist();
                 loadScreener();
                 pollSyncStatus();
-                if (state.activeTab === 'logs') loadSyncLogs();
+                if (!el.fetchingDropdownMenu?.classList.contains('hidden')) loadSyncLogs();
             }
         }
     } catch {
@@ -6206,7 +6228,7 @@ if (el.btnShutdownServer) {
         ? savedListTab
         : 'screener';
     const savedTab = localStorage.getItem('cr_active_tab');
-    const initialTab = (savedTab === 'watchlist' || savedTab === 'screener' || savedTab === 'all-stocks' || savedTab === 'indices-sectors' || savedTab === 'logs' || savedTab === 'drawings' || savedTab === 'fetching')
+    const initialTab = (savedTab === 'watchlist' || savedTab === 'screener' || savedTab === 'all-stocks' || savedTab === 'indices-sectors' || savedTab === 'drawings' || savedTab === 'fetching')
         ? savedTab
         : 'screener';
     applyTabUi(initialTab);
