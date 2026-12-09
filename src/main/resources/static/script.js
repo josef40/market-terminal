@@ -722,19 +722,22 @@ if (el.drawCanvas) {
 
 const chartOverlayRight = document.querySelector('.chart-overlay-right');
 
+let lastSyncedPriceScaleWidth = -1;
+
 function syncOverlayRightOffset() {
     const priceScaleWidth = chart.priceScale('right').width() || 0;
-    if (priceScaleWidth > 0) {
+    if (priceScaleWidth > 0 && priceScaleWidth !== lastSyncedPriceScaleWidth) {
+        lastSyncedPriceScaleWidth = priceScaleWidth;
         volumeChart.priceScale('right').applyOptions({ minimumWidth: priceScaleWidth });
         if (el.volumeScaleBlocker) {
             el.volumeScaleBlocker.style.width = `${priceScaleWidth}px`;
         }
     }
     const rightPx = `${priceScaleWidth + 10}px`;
-    if (chartOverlayRight) {
+    if (chartOverlayRight && chartOverlayRight.style.right !== rightPx) {
         chartOverlayRight.style.right = rightPx;
     }
-    if (el.btnChartPushLeft) {
+    if (el.btnChartPushLeft && el.btnChartPushLeft.style.right !== rightPx) {
         el.btnChartPushLeft.style.right = rightPx;
     }
 }
@@ -1472,7 +1475,7 @@ if (el.chartContainer) {
     }, { capture: true });
 
     el.chartContainer.addEventListener('pointermove', (e) => {
-        if (draggingDrawing || activeTool !== 'cross') return;
+        if (e.buttons !== 0 || draggingDrawing || activeTool !== 'cross') return;
         const hit = findHitDrawing(e.clientX, e.clientY);
         el.chartContainer.classList.toggle('hline-hover', hit?.type === 'hline');
         el.chartContainer.classList.toggle('trend-hover', Boolean(hit) && hit.type !== 'hline');
@@ -1566,8 +1569,41 @@ if (chartStageEl) {
         menu.className = 'chart-context-menu';
 
         const sym = state.activeSymbol;
-        const hitDrawing = activeTool === 'cross' ? findHitDrawing(e.clientX, e.clientY) : null;
-        if (hitDrawing && sym) {
+        const chartRect = el.chartContainer.getBoundingClientRect();
+        const priceScaleW = chart.priceScale('right').width();
+        const onPriceScale = priceScaleW > 0
+            && e.clientX >= chartRect.right - priceScaleW
+            && e.clientX <= chartRect.right
+            && e.clientY >= chartRect.top
+            && e.clientY <= chartRect.bottom;
+        const hitDrawing = !onPriceScale && activeTool === 'cross' ? findHitDrawing(e.clientX, e.clientY) : null;
+        if (onPriceScale) {
+            const resetBtn = document.createElement('button');
+            resetBtn.className = 'chart-context-item';
+            resetBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>Reset</span>`;
+            resetBtn.addEventListener('click', () => {
+                closeChartContextMenu();
+                resetChartView({ preservePushLeft: true });
+            });
+            menu.appendChild(resetBtn);
+
+            const isAuto = candleSeries.priceScale().options().autoScale !== false;
+            const autoBtn = document.createElement('button');
+            autoBtn.className = 'chart-context-item';
+            const checkIcon = isAuto
+                ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
+                : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2" opacity="0.4"/></svg>';
+            autoBtn.innerHTML = `${checkIcon}<span>Auto Scale</span>`;
+            autoBtn.addEventListener('click', () => {
+                closeChartContextMenu();
+                const nextAuto = !isAuto;
+                candleSeries.priceScale().applyOptions({ autoScale: nextAuto });
+                if (!nextAuto && el.btnChartReset && hasChartData && state.activeSymbol) {
+                    el.btnChartReset.disabled = false;
+                }
+            });
+            menu.appendChild(autoBtn);
+        } else if (hitDrawing && sym) {
             const delBtn = document.createElement('button');
             delBtn.className = 'chart-context-item';
             delBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span>Delete Drawing</span>';
