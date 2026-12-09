@@ -6125,7 +6125,8 @@ if (el.btnBackupRestore) {
 
 if (el.btnClearDb) {
     el.btnClearDb.addEventListener('click', async () => {
-        if (!confirm('Clear the entire database? This will delete all tickers, bars, watchlist items, drawings, and sync logs.')) return;
+        const typed = prompt('Clear the entire database? This will delete all tickers, bars, watchlist items, drawings, and sync logs.\n\nType "clear" and press Enter to confirm:');
+        if (typed === null || typed.trim().toLowerCase() !== 'clear') return;
         el.btnClearDb.disabled = true;
         try {
             const res = await fetch('/api/database', { method: 'DELETE' });
