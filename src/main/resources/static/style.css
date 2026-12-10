@@ -415,11 +415,11 @@ body {
     flex-shrink: 0;
 }
 
-.chart-market-signal.bull .market-signal-dot {
+.market-signal-dot.bull {
     background: var(--green);
 }
 
-.chart-market-signal.bear .market-signal-dot {
+.market-signal-dot.bear {
     background: var(--red);
 }
 

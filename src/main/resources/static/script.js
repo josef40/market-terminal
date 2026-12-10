@@ -73,6 +73,8 @@ const el = {
     btnTf1m: document.getElementById('btn-tf-1m'),
     hoverTimePill: document.getElementById('hover-time-pill'),
     chartMarketSignal: document.getElementById('chart-market-signal'),
+    marketSignalDotJj: document.getElementById('market-signal-dot-jj'),
+    marketSignalDotJjdv: document.getElementById('market-signal-dot-jjdv'),
     chartClock: document.getElementById('chart-clock'),
     sectorIndicator: document.getElementById('sector-indicator'),
 
@@ -5027,24 +5029,47 @@ function getActiveJjBars() {
     return indicesSectorsRawData[jjCapPct > 0 && Math.abs(jjCapPct - 50) < 1e-6 ? 'JJ_CAP' : 'JJ'] || [];
 }
 
-function updateMarketSignal() {
-    if (!el.chartMarketSignal) return;
-    const bars = getActiveJjBars();
-    if (!Array.isArray(bars) || bars.length < 50) {
-        el.chartMarketSignal.classList.add('hidden');
-        return;
-    }
+function evalSma50Signal(bars) {
+    if (!Array.isArray(bars) || bars.length < 50) return null;
     const last50 = bars.slice(-50);
     const sma50 = last50.reduce((sum, b) => sum + b.close, 0) / 50;
     const latest = last50[last50.length - 1];
-    if (!latest || !Number.isFinite(latest.close) || !Number.isFinite(sma50)) {
+    if (!latest || !Number.isFinite(latest.close) || !Number.isFinite(sma50)) return null;
+    const isBull = latest.close > sma50;
+    const dateStr = new Date(Number(latest.time) * 1000).toISOString().slice(0, 10);
+    return { isBull, close: latest.close, sma50, dateStr };
+}
+
+function updateMarketSignal() {
+    if (!el.chartMarketSignal) return;
+    const jjSig = evalSma50Signal(getActiveJjBars());
+    const jjdvBars = indicesSectorsRawData ? (indicesSectorsRawData[jjdvUse20d ? 'JJDV20' : 'JJDV'] || []) : [];
+    const jjdvSig = evalSma50Signal(jjdvBars);
+    if (!jjSig && !jjdvSig) {
         el.chartMarketSignal.classList.add('hidden');
         return;
     }
-    const isBull = latest.close > sma50;
-    const dateStr = new Date(Number(latest.time) * 1000).toISOString().slice(0, 10);
-    el.chartMarketSignal.className = `chart-market-signal ${isBull ? 'bull' : 'bear'}`;
-    el.chartMarketSignal.title = `JJ (${dateStr}): ${latest.close.toFixed(2)} vs 50 MA ${sma50.toFixed(2)} (${isBull ? 'Above' : 'Below'})`;
+
+    const applyDot = (dotEl, label, sig) => {
+        if (!dotEl) return '';
+        if (!sig) {
+            dotEl.className = 'market-signal-dot hidden';
+            dotEl.title = '';
+            return '';
+        }
+        const txt = `${label} (${sig.dateStr}): ${sig.close.toFixed(2)} vs 50 MA ${sig.sma50.toFixed(2)} (${sig.isBull ? 'Above' : 'Below'})`;
+        dotEl.className = `market-signal-dot ${sig.isBull ? 'bull' : 'bear'}`;
+        dotEl.title = txt;
+        return txt;
+    };
+
+    const parts = [
+        applyDot(el.marketSignalDotJj, 'JJ', jjSig),
+        applyDot(el.marketSignalDotJjdv, 'JJDV', jjdvSig),
+    ].filter(Boolean);
+
+    el.chartMarketSignal.classList.remove('hidden');
+    el.chartMarketSignal.title = parts.join('\n');
 }
 
 async function loadSentimentBreadth() {
