@@ -2053,7 +2053,7 @@ function getCustomChartPayload(symbol) {
     const rawBars = baseSym === 'JJ'
         ? getActiveJjBars()
         : (indicesSectorsRawData[jjdvUse20d ? 'JJDV20' : 'JJDV'] || []);
-    const wick = customWickScale[baseSym] ?? (baseSym === 'JJ' ? 0.15 : 0.25);
+    const wick = customWickScale[baseSym] ?? (baseSym === 'JJ' ? 0.1 : 0.2);
     const dailyBars = scaleCustomWicks(rawBars, wick);
     const bars = (state.timeframe === 'W' || state.timeframe === 'M')
         ? aggregateDailyBars(dailyBars, state.timeframe)
@@ -3745,7 +3745,8 @@ let syncingIsCrosshair = false;
 let indicesSectorsSyncCross = localStorage.getItem('cr_is_cross_sync') !== 'false';
 let jjCapPct = (() => {
     const raw = localStorage.getItem('cr_is_jj_cap_pct');
-    if (raw == null || raw === '') return 0;
+    if (raw == null) return 100;
+    if (raw === '') return 0;
     const num = Number(raw);
     return Number.isFinite(num) && num > 0 ? num : 0;
 })();
@@ -3759,15 +3760,15 @@ const loadWickScale = (sym, fallback) => {
     return Number.isFinite(num) && num >= 0 && num <= 5 ? num : fallback;
 };
 const customWickScale = {
-    JJ: loadWickScale('JJ', 0.15),
-    JJDV: loadWickScale('JJDV', 0.25),
+    JJ: loadWickScale('JJ', 0.1),
+    JJDV: loadWickScale('JJDV', 0.2),
 };
-const IS_DAYS_OPTIONS = ['100', '200', 'max'];
+const IS_DAYS_OPTIONS = ['100', '200', '500', 'max'];
 let indicesSectorsDays = (() => {
     const raw = localStorage.getItem('cr_is_days');
     if (raw === 'max') return 'max';
     const num = Number(raw);
-    return (num === 100 || num === 200) ? num : 200;
+    return (num === 100 || num === 200 || num === 500) ? num : 200;
 })();
 const indicesSectorsMaVis = (() => {
     try {
@@ -3916,7 +3917,8 @@ if (el.isDaysToggle) {
     el.isDaysToggle.querySelectorAll('.btn-days-opt').forEach(btn => {
         btn.addEventListener('click', () => {
             const raw = btn.dataset.days;
-            indicesSectorsDays = raw === 'max' ? 'max' : (Number(raw) === 100 ? 100 : 200);
+            const num = Number(raw);
+            indicesSectorsDays = raw === 'max' ? 'max' : (num === 100 || num === 500 ? num : 200);
             localStorage.setItem('cr_is_days', String(indicesSectorsDays));
             syncIsDaysBtns();
             renderIndicesSectorsData();
@@ -4029,14 +4031,15 @@ function ensureIndicesSectorsGridBuilt() {
 
                 const wickLabel = document.createElement('label');
                 wickLabel.className = 'is-wick-label';
-                wickLabel.title = `Wick scaling for ${item.symbol} (0 = no wicks, 0.25 = default, 1 = full raw average)`;
+                const defaultWick = item.symbol === 'JJ' ? 0.1 : 0.2;
+                wickLabel.title = `Wick scaling for ${item.symbol} (0 = no wicks, ${defaultWick} = default, 1 = full raw average)`;
                 wickLabel.innerHTML = `<span>Wick</span>`;
                 const wickInput = document.createElement('input');
                 wickInput.type = 'number';
                 wickInput.min = '0';
                 wickInput.max = '5';
                 wickInput.step = '0.05';
-                wickInput.value = String(customWickScale[item.symbol] ?? 0.25);
+                wickInput.value = String(customWickScale[item.symbol] ?? defaultWick);
                 wickInput.addEventListener('input', () => {
                     const val = Number(wickInput.value);
                     if (!Number.isFinite(val) || val < 0) return;
@@ -4065,6 +4068,10 @@ function ensureIndicesSectorsGridBuilt() {
             const hoverDateEl = document.createElement('span');
             hoverDateEl.className = 'is-hover-date hidden';
             chartEl.appendChild(hoverDateEl);
+
+            const daysEl = document.createElement('span');
+            daysEl.className = 'is-chart-days hidden';
+            chartEl.appendChild(daysEl);
 
             let activeIsStroke = null;
             drawCanvas.addEventListener('pointerdown', (e) => {
@@ -4204,6 +4211,7 @@ function ensureIndicesSectorsGridBuilt() {
                 series,
                 maSeriesList,
                 chartEl,
+                daysEl,
                 canvas: drawCanvas,
                 isCustom: Boolean(item.isCustom),
                 barByTime: new Map(),
@@ -4246,8 +4254,17 @@ function renderIndicesSectorsData() {
         } else {
             rawBars = indicesSectorsRawData[sym] || [];
         }
-        const allBars = entry.isCustom ? scaleCustomWicks(rawBars, customWickScale[sym] ?? 0.25) : rawBars;
+        const allBars = entry.isCustom ? scaleCustomWicks(rawBars, customWickScale[sym] ?? (sym === 'JJ' ? 0.1 : 0.2)) : rawBars;
         if (allBars.length > maxBarsCount) maxBarsCount = allBars.length;
+        if (entry.daysEl) {
+            if (allBars.length > 0) {
+                entry.daysEl.textContent = `${allBars.length}d`;
+                entry.daysEl.classList.remove('hidden');
+            } else {
+                entry.daysEl.textContent = '';
+                entry.daysEl.classList.add('hidden');
+            }
+        }
         const bars = indicesSectorsDays === 'max' ? allBars : allBars.slice(-indicesSectorsDays);
         const minVisibleTime = bars.length > 0 ? bars[0].time : Infinity;
         entry.barByTime = new Map(bars.map(b => [b.time, b]));
@@ -4278,7 +4295,7 @@ function renderIndicesSectorsData() {
     if (el.isDaysToggle) {
         const maxBtn = el.isDaysToggle.querySelector('.btn-days-opt[data-days="max"]');
         if (maxBtn) {
-            maxBtn.textContent = maxBarsCount > 0 ? `${maxBarsCount}d` : 'Max';
+            maxBtn.textContent = maxBarsCount > 0 ? `Max (${maxBarsCount}d)` : 'Max';
         }
     }
     updateMarketSignal();
@@ -4317,7 +4334,13 @@ function renderCustomMoversPanel(bodyEl, rows, mode) {
             dvEl.style.textAlign = 'right';
             dvEl.textContent = formatCompactDv(r.dollarVolume);
 
-            rowEl.append(symEl, dvEl);
+            const shareVal = Number(r.dvSharePct || 0);
+            const shareEl = document.createElement('span');
+            shareEl.className = 'is-mover-share';
+            shareEl.textContent = `${shareVal >= 10 ? shareVal.toFixed(1) : shareVal.toFixed(2)}%`;
+            shareEl.title = `${shareVal.toFixed(2)}% of total US stock dollar volume (${jjdvUse20d ? '20d avg' : '1d'})`;
+
+            rowEl.append(symEl, dvEl, shareEl);
         } else {
             const dateEl = document.createElement('span');
             dateEl.className = 'is-mover-meta';

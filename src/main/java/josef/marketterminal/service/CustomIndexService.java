@@ -32,7 +32,8 @@ public class CustomIndexService {
         String symbol,
         double pctMove,
         double close,
-        double dollarVolume
+        double dollarVolume,
+        double dvSharePct
     ) {}
 
     private final JdbcTemplate jdbcTemplate;
@@ -222,7 +223,7 @@ public class CustomIndexService {
               )
               """;
 
-        String jjSql = jjBaseCte + "SELECT trade_date, symbol, r_close * 100.0 AS pct_move, close, cur_dv AS dv FROM ranked WHERE r_close > 5.0 ORDER BY r_close DESC LIMIT 500";
+        String jjSql = jjBaseCte + "SELECT trade_date, symbol, r_close * 100.0 AS pct_move, close, cur_dv AS dv, 0.0 AS dv_share_pct FROM ranked WHERE r_close > 5.0 ORDER BY r_close DESC LIMIT 500";
 
         String dvWeightExpr = dv20
             ? "AVG(b.close * b.volume) OVER (PARTITION BY b.symbol ORDER BY b.trade_date ASC ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING)"
@@ -252,9 +253,25 @@ public class CustomIndexService {
                 FROM stock_returns
                 WHERE prev_close > 0 AND close > 0 AND weight_dv > 0
                 ORDER BY symbol, trade_date DESC
+            ),
+            with_total AS (
+                SELECT
+                    trade_date,
+                    symbol,
+                    pct_move,
+                    close,
+                    weight_dv,
+                    SUM(weight_dv) OVER () AS total_dv
+                FROM latest_per_stock
             )
-            SELECT trade_date, symbol, pct_move, close, weight_dv AS dv
-            FROM latest_per_stock
+            SELECT
+                trade_date,
+                symbol,
+                pct_move,
+                close,
+                weight_dv AS dv,
+                CASE WHEN total_dv > 0 THEN (weight_dv / total_dv) * 100.0 ELSE 0.0 END AS dv_share_pct
+            FROM with_total
             ORDER BY weight_dv DESC
             LIMIT 100
             """.formatted(dvWeightExpr);
@@ -264,7 +281,8 @@ public class CustomIndexService {
             rs.getString("symbol"),
             rs.getDouble("pct_move"),
             rs.getDouble("close"),
-            rs.getDouble("dv")
+            rs.getDouble("dv"),
+            rs.getDouble("dv_share_pct")
         );
 
         List<CustomIndexMoverRow> jjRows = namedJdbcTemplate.query(jjSql, params, mapper);
