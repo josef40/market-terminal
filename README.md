@@ -3,7 +3,7 @@
 Market terminal built with Spring Boot and Massive API. Featuring multi-timeframe charting, screening, watchlist management, interactive drawing tools, and more.
 
 ## ✨ Features
-* Multi-Timeframe Charting `1m` `15m` `H` `D`
+* Multi-Timeframe Charting `M` `W` `D` `H` `15m` `1m`
 * Tools: Crosshair, Pencil, Measure, Horizontal Line, Trend Line, Box
 * Watchlist
 * Screener
@@ -31,30 +31,44 @@ market-terminal/
 │       │   └── josef/
 │       │       └── marketterminal/
 │       │           ├── controller/
-│       │           │   └── AppController.java
+│       │           │   ├── AppController.java
+│       │           │   └── PageController.java
 │       │           ├── dto/
 │       │           │   └── ChartDtos.java
 │       │           ├── model/
+│       │           │   ├── BatchFetchQueueItem.java
+│       │           │   ├── ChartBarCache.java
 │       │           │   ├── ChartDrawing.java
 │       │           │   ├── DailyBar.java
 │       │           │   ├── HourlyBar.java
 │       │           │   ├── SyncLog.java
+│       │           │   ├── SyncLog.java
 │       │           │   ├── SyncState.java
 │       │           │   ├── Ticker.java
-│       │           │   └── WatchlistItem.java
+│       │           │   ├── WatchlistItem.java
+│       │           │   └── WatchlistSection.java
 │       │           ├── repository/
+│       │           │   ├── BatchFetchQueueRepository.java
+│       │           │   ├── ChartBarCacheRepository.java
 │       │           │   ├── ChartDrawingRepository.java
 │       │           │   ├── DailyBarRepository.java
 │       │           │   ├── HourlyBarRepository.java
+│       │           │   ├── SentimentBreadthRepository.java
 │       │           │   ├── SyncLogRepository.java
 │       │           │   ├── SyncStateRepository.java
 │       │           │   ├── TickerRepository.java
-│       │           │   └── WatchlistRepository.java
+│       │           │   ├── WatchlistRepository.java
+│       │           │   └── WatchlistSectionRepository.java
 │       │           ├── service/
 │       │           │   ├── AppService.java
+│       │           │   ├── CustomIndexService.java
 │       │           │   ├── MassiveClient.java
+│       │           │   ├── NasdaqClient.java
+│       │           │   ├── ScreenerBackupService.java
 │       │           │   ├── ScreenerService.java
-│       │           │   └── SyncService.java
+│       │           │   ├── SentimentBreadthService.java
+│       │           │   ├── SyncService.java
+│       │           │   └── YahooClient.java
 │       │           └── App.java
 │       └── resources/
 │           ├── static/
