@@ -141,6 +141,9 @@ const el = {
     btnSyncHourly: document.getElementById('btn-sync-hourly'),
     btnSyncStop: document.getElementById('btn-sync-stop'),
     btnChartReset: document.getElementById('btn-chart-reset'),
+    chartBottomRightControls: document.getElementById('chart-bottom-right-controls'),
+    chartZoomStepVal: document.getElementById('chart-zoom-step-val'),
+    btnChartLockZoom: document.getElementById('btn-chart-lock-zoom'),
     btnChartPushLeft: document.getElementById('btn-chart-push-left'),
     drawCanvas: document.getElementById('draw-canvas'),
     btnToolCross: document.getElementById('btn-tool-cross'),
@@ -258,6 +261,7 @@ const chart = LightweightCharts.createChart(el.chartContainer, {
         secondsVisible: false,
         rightOffset: 10,
         barSpacing: 6,
+        minBarSpacing: 0.25,
         tickMarkFormatter: (time, tickMarkType) => {
             if (tickMarkType !== LightweightCharts.TickMarkType.Month
                 && tickMarkType !== LightweightCharts.TickMarkType.Year) {
@@ -456,6 +460,7 @@ const volumeChart = LightweightCharts.createChart(el.volumeContainer, {
         secondsVisible: false,
         rightOffset: 10,
         barSpacing: 6,
+        minBarSpacing: 0.25,
         tickMarkFormatter: (time, tickMarkType) => {
             if (tickMarkType !== LightweightCharts.TickMarkType.Month
                 && tickMarkType !== LightweightCharts.TickMarkType.Year) {
@@ -636,6 +641,27 @@ function timestampToLogical(t) {
 
 let chartPushedLeft = false;
 let pushedLeftPrevScrollPos = 12;
+let lockChartZoom = localStorage.getItem('cr_lock_zoom') === 'true';
+
+function applyLockZoomUi(locked) {
+    lockChartZoom = locked;
+    if (!el.btnChartLockZoom) return;
+    el.btnChartLockZoom.classList.toggle('active', locked);
+    el.btnChartLockZoom.setAttribute('aria-pressed', locked ? 'true' : 'false');
+    const label = locked
+        ? 'Zoom locked when switching stocks (click to unlock)'
+        : 'Keep zoom level when switching stocks';
+    el.btnChartLockZoom.title = label;
+}
+applyLockZoomUi(lockChartZoom);
+
+if (el.btnChartLockZoom) {
+    el.btnChartLockZoom.addEventListener('click', () => {
+        const next = !lockChartZoom;
+        localStorage.setItem('cr_lock_zoom', String(next));
+        applyLockZoomUi(next);
+    });
+}
 
 function setChartPushedLeftUi(pushed) {
     chartPushedLeft = pushed;
@@ -648,14 +674,25 @@ function setChartPushedLeftUi(pushed) {
 
 function resetChartView(options) {
     const preservePushLeft = options && options.preservePushLeft === true;
+    const preserveZoom = (options && typeof options.preserveZoom === 'boolean')
+        ? options.preserveZoom
+        : lockChartZoom;
     ignoreRangeChange = true;
-    chart.timeScale().applyOptions({ barSpacing: 6 });
+    const targetSpacing = preserveZoom
+        ? zoomStepToBarSpacing(currentZoomStep)
+        : DEFAULT_BAR_SPACING;
+    if (!preserveZoom) {
+        currentZoomStep = 0;
+    }
+    chart.timeScale().applyOptions({ barSpacing: targetSpacing });
+    renderZoomStepUi(currentZoomStep);
     candleSeries.priceScale().applyOptions({ autoScale: true });
+    const gapScale = targetSpacing < DEFAULT_BAR_SPACING ? (DEFAULT_BAR_SPACING / targetSpacing) : 1;
     if (preservePushLeft && chartPushedLeft) {
-        pushedLeftPrevScrollPos = 12;
-        chart.timeScale().scrollToPosition(24, false);
+        pushedLeftPrevScrollPos = 12 * gapScale;
+        chart.timeScale().scrollToPosition(24 * gapScale, false);
     } else {
-        chart.timeScale().scrollToPosition(12, false);
+        chart.timeScale().scrollToPosition(12 * gapScale, false);
         setChartPushedLeftUi(false);
     }
     if (el.btnChartReset) {
@@ -688,33 +725,42 @@ if (el.btnChartPushLeft) {
     });
 }
 
-const ZOOM_STEPS = [1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8, 9.5, 11, 13, 15.5, 18.5, 22, 26, 31, 37];
+const DEFAULT_BAR_SPACING = 6;
+const MIN_BAR_SPACING = 0.25;
+const MAX_BAR_SPACING = 110;
+const ZOOM_STEP_PCT = 0.15; // 15% per scroll
+const MIN_ZOOM_STEP = -20;
+const MAX_ZOOM_STEP = 20;
+let currentZoomStep = 0;
+
+function zoomStepToBarSpacing(step) {
+    const raw = DEFAULT_BAR_SPACING / Math.pow(1 + ZOOM_STEP_PCT, step);
+    return Math.max(MIN_BAR_SPACING, Math.min(MAX_BAR_SPACING, raw));
+}
+
+function renderZoomStepUi(step = currentZoomStep) {
+    if (el.chartZoomStepVal) {
+        el.chartZoomStepVal.textContent = String(step);
+    }
+}
+renderZoomStepUi(0);
 
 function handleChartWheel(e) {
     if (!hasChartData || e.deltaY === 0) return;
     e.preventDefault();
     const ts = chart.timeScale();
     const rightPos = ts.scrollPosition();
-    const currentSpacing = ts.options().barSpacing || 6;
+    const currentSpacing = ts.options().barSpacing || DEFAULT_BAR_SPACING;
 
-    let closestIdx = 0;
-    let bestDist = Infinity;
-    for (let i = 0; i < ZOOM_STEPS.length; i++) {
-        const d = Math.abs(ZOOM_STEPS[i] - currentSpacing);
-        if (d < bestDist) {
-            bestDist = d;
-            closestIdx = i;
-        }
-    }
+    const nextStep = Math.max(MIN_ZOOM_STEP, Math.min(MAX_ZOOM_STEP, currentZoomStep + (e.deltaY > 0 ? 1 : -1)));
+    if (nextStep === currentZoomStep) return;
 
-    const nextIdx = e.deltaY < 0
-        ? Math.min(ZOOM_STEPS.length - 1, closestIdx + 1)
-        : Math.max(0, closestIdx - 1);
-    const nextSpacing = ZOOM_STEPS[nextIdx];
-    if (nextSpacing === currentSpacing) return;
-
+    currentZoomStep = nextStep;
+    const nextSpacing = zoomStepToBarSpacing(currentZoomStep);
+    const nextRightPos = rightPos > 0 ? rightPos * (currentSpacing / nextSpacing) : rightPos;
     ts.applyOptions({ barSpacing: nextSpacing });
-    ts.scrollToPosition(rightPos, false);
+    ts.scrollToPosition(nextRightPos, false);
+    renderZoomStepUi(currentZoomStep);
 }
 
 el.chartContainer.addEventListener('wheel', handleChartWheel, { passive: false });
@@ -739,8 +785,8 @@ function syncOverlayRightOffset() {
     if (chartOverlayRight && chartOverlayRight.style.right !== rightPx) {
         chartOverlayRight.style.right = rightPx;
     }
-    if (el.btnChartPushLeft && el.btnChartPushLeft.style.right !== rightPx) {
-        el.btnChartPushLeft.style.right = rightPx;
+    if (el.chartBottomRightControls && el.chartBottomRightControls.style.right !== rightPx) {
+        el.chartBottomRightControls.style.right = rightPx;
     }
 }
 
@@ -3560,7 +3606,7 @@ function renderChart(row, data) {
 
     volumeAvgSeries.setData(avgLineData);
     updateVolumeStats(bars.length - 1);
-    resetChartView({ preservePushLeft: true });
+    resetChartView({ preservePushLeft: true, preserveZoom: lockChartZoom });
     requestAnimationFrame(syncOverlayRightOffset);
     loadDrawings(row.symbol);
     updateTimeframeFetchedIndicators();

@@ -51,11 +51,34 @@ body {
     background: var(--bg-app);
 }
 
-.btn-chart-push-left {
+.chart-bottom-right-controls {
     position: absolute;
     bottom: calc((100% - 28px) * 0.08 + 36px);
     right: 64px;
     z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+}
+
+.chart-zoom-step-badge {
+    width: 26px;
+    height: 26px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: rgba(15, 19, 28, 0.75);
+    color: var(--text-primary);
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+}
+
+.btn-chart-bottom-right {
     width: 26px;
     height: 26px;
     padding: 0;
@@ -70,19 +93,29 @@ body {
     transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
 }
 
-.btn-chart-push-left:hover {
+.btn-chart-bottom-right:hover {
     background: var(--bg-hover);
     color: var(--text-primary);
 }
 
-.btn-chart-push-left svg {
-    transition: transform 0.15s ease;
-}
-
+.btn-chart-bottom-right.active,
 .btn-chart-push-left.pushed {
     background: rgba(59, 130, 246, 0.22);
     border-color: rgba(59, 130, 246, 0.55);
     color: #60a5fa;
+}
+
+.btn-chart-bottom-right .zoom-lock-check {
+    opacity: 0.35;
+    transition: opacity 0.12s ease;
+}
+
+.btn-chart-bottom-right.active .zoom-lock-check {
+    opacity: 1;
+}
+
+.btn-chart-push-left svg {
+    transition: transform 0.15s ease;
 }
 
 .btn-chart-push-left.pushed svg {
