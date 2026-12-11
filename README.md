@@ -1,6 +1,6 @@
 # 📊 Stock Screener
 
-Stock Screener built with Spring Boot, Massive API, Nasdaq API, and SEC EDGAR. Featuring multi-timeframe charting, stock screening, custom market indices, insider activity tracking, watchlist management, and interactive drawing tools.
+Stock Screener built with Spring Boot, Massive API, Nasdaq API, and SEC EDGAR. Featuring charting, screening, watchlist management, index and sector analysis, insider activity, and more.
 
 ## ✨ Features
 * **Multi-Timeframe Charting:** `M` `W` `D` `1h` `15m` `1m`, moving averages (`10`, `20`, `50`, `200`), LOD indicator, zoom lock/stepper, and next earnings indicator
