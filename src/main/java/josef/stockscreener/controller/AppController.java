@@ -25,10 +25,13 @@ import josef.stockscreener.repository.SyncStateRepository;
 import josef.stockscreener.repository.TickerRepository;
 import josef.stockscreener.repository.WatchlistRepository;
 import josef.stockscreener.repository.WatchlistSectionRepository;
+import josef.stockscreener.service.ChartFetchService;
 import josef.stockscreener.service.CustomIndexService;
+import josef.stockscreener.service.IndicesSectorsSyncService;
 import josef.stockscreener.service.InsiderService;
 import josef.stockscreener.service.ScreenerBackupService;
 import josef.stockscreener.service.ScreenerService;
+import josef.stockscreener.service.SyncLogService;
 import josef.stockscreener.service.SyncService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -67,6 +70,9 @@ public class AppController {
     private final CustomIndexService customIndexService;
     private final InsiderService insiderService;
     private final SyncService syncService;
+    private final ChartFetchService chartFetchService;
+    private final IndicesSectorsSyncService indicesSectorsSyncService;
+    private final SyncLogService syncLogService;
     private final DailyBarRepository dailyBarRepository;
     private final HourlyBarRepository hourlyBarRepository;
     private final TickerRepository tickerRepository;
@@ -175,47 +181,47 @@ public class AppController {
 
     @GetMapping("/charts/availability")
     public Map<String, List<String>> getCachedChartAvailability() {
-        return syncService.getCachedTimeframeSymbols();
+        return chartFetchService.getCachedTimeframeSymbols();
     }
 
     @GetMapping("/batch-fetch/status")
     public BatchFetchStatusDto getBatchFetchStatus() {
-        return syncService.getBatchFetchStatus();
+        return chartFetchService.getBatchFetchStatus();
     }
 
     @PostMapping("/batch-fetch/start")
     public ResponseEntity<Map<String, Object>> startBatchFetch(@RequestBody BatchFetchRequest req) {
-        boolean started = syncService.startBatchFetchAsync(req != null ? req.symbols() : List.of());
+        boolean started = chartFetchService.startBatchFetchAsync(req != null ? req.symbols() : List.of());
         return ResponseEntity.ok(Map.of("started", started));
     }
 
     @PostMapping("/batch-fetch/stop")
     public ResponseEntity<Map<String, Object>> stopBatchFetch() {
-        syncService.stopBatchFetch();
+        chartFetchService.stopBatchFetch();
         return ResponseEntity.ok(Map.of("stopped", true));
     }
 
     @GetMapping("/all-stocks-fetch/status")
     public AllStocksFetchStatusDto getAllStocksFetchStatus() {
-        return syncService.getAllStocksFetchStatus();
+        return chartFetchService.getAllStocksFetchStatus();
     }
 
     @PostMapping("/all-stocks-fetch/start")
     public ResponseEntity<Map<String, Object>> startAllStocksFetch() {
-        boolean started = syncService.startAllStocksFetchAsync();
+        boolean started = chartFetchService.startAllStocksFetchAsync();
         return ResponseEntity.ok(Map.of("started", started));
     }
 
     @PostMapping("/all-stocks-fetch/stop")
     public ResponseEntity<Map<String, Object>> stopAllStocksFetch() {
-        syncService.stopAllStocksFetch();
+        chartFetchService.stopAllStocksFetch();
         return ResponseEntity.ok(Map.of("stopped", true));
     }
 
     @PostMapping("/charts/{symbol}/fetch")
     public ResponseEntity<ChartResponse> fetchChartOnDemand(@PathVariable String symbol) {
         String sym = symbol.trim().toUpperCase(Locale.ROOT);
-        String fetchSource = syncService.fetchHourlyForSymbolNow(sym);
+        String fetchSource = chartFetchService.fetchHourlyForSymbolNow(sym);
         return ResponseEntity.ok()
                 .header("X-Fetch-Source", fetchSource)
                 .body(getChart(sym));
@@ -224,25 +230,25 @@ public class AppController {
     @PostMapping("/charts/{symbol}/daily/fetch")
     public ResponseEntity<ChartResponse> fetchDailyChartOnDemand(@PathVariable String symbol) {
         String sym = symbol.trim().toUpperCase(Locale.ROOT);
-        SyncService.DailyFetchResult result = syncService.fetchDailyChartForSymbolNow(sym);
+        ChartFetchService.DailyFetchResult result = chartFetchService.fetchDailyChartForSymbolNow(sym);
         return buildOnDemandResponse(sym, result);
     }
 
     @PostMapping("/charts/{symbol}/15m/fetch")
     public ResponseEntity<ChartResponse> fetch15mChartOnDemand(@PathVariable String symbol) {
         String sym = symbol.trim().toUpperCase(Locale.ROOT);
-        SyncService.DailyFetchResult result = syncService.fetchIntradayChartForSymbolNow(sym, 15);
+        ChartFetchService.DailyFetchResult result = chartFetchService.fetchIntradayChartForSymbolNow(sym, 15);
         return buildOnDemandResponse(sym, result);
     }
 
     @PostMapping("/charts/{symbol}/1m/fetch")
     public ResponseEntity<ChartResponse> fetch1mChartOnDemand(@PathVariable String symbol) {
         String sym = symbol.trim().toUpperCase(Locale.ROOT);
-        SyncService.DailyFetchResult result = syncService.fetchIntradayChartForSymbolNow(sym, 1);
+        ChartFetchService.DailyFetchResult result = chartFetchService.fetchIntradayChartForSymbolNow(sym, 1);
         return buildOnDemandResponse(sym, result);
     }
 
-    private ResponseEntity<ChartResponse> buildOnDemandResponse(String sym, SyncService.DailyFetchResult result) {
+    private ResponseEntity<ChartResponse> buildOnDemandResponse(String sym, ChartFetchService.DailyFetchResult result) {
         Ticker ticker = tickerRepository.findById(sym).orElse(null);
         boolean inWatchlist = watchlistRepository.existsById(sym);
         ChartResponse body = new ChartResponse(
@@ -444,12 +450,12 @@ public class AppController {
 
     @GetMapping("/sync/logs")
     public List<SyncLogEntry> getSyncLogs() {
-        return syncService.getLogs();
+        return syncLogService.getLogs();
     }
 
     @DeleteMapping("/sync/logs")
     public ResponseEntity<Map<String, Object>> clearSyncLogs() {
-        syncService.clearLogs();
+        syncLogService.clearLogs();
         return ResponseEntity.ok(Map.of("cleared", true));
     }
 
@@ -516,32 +522,32 @@ public class AppController {
     }
 
     @GetMapping("/indices-sectors-fetch/status")
-    public SyncService.IndicesSectorsFetchStatusDto getIndicesSectorsFetchStatus() {
-        return syncService.getIndicesSectorsFetchStatus();
+    public IndicesSectorsSyncService.IndicesSectorsFetchStatusDto getIndicesSectorsFetchStatus() {
+        return indicesSectorsSyncService.getStatus();
     }
 
     @PostMapping("/indices-sectors-fetch/start")
     public ResponseEntity<Map<String, Object>> startIndicesSectorsFetch() {
-        boolean started = syncService.startIndicesSectorsFetchAsync();
+        boolean started = indicesSectorsSyncService.startFetchAsync();
         return ResponseEntity.ok(Map.of("started", started));
     }
 
     @PostMapping("/indices-sectors-fetch/new")
     public ResponseEntity<Map<String, Object>> startIndicesSectorsNewFill() {
-        boolean started = syncService.startIndicesSectorsNewFillAsync();
+        boolean started = indicesSectorsSyncService.startNewFillAsync();
         return ResponseEntity.ok(Map.of("started", started));
     }
 
     @PostMapping("/indices-sectors-fetch/auto")
     public ResponseEntity<Map<String, Object>> setIndicesSectorsAutoSync(@RequestBody Map<String, Boolean> body) {
         boolean enabled = Boolean.TRUE.equals(body.get("enabled"));
-        syncService.setIndicesSectorsAutoSyncEnabled(enabled);
-        return ResponseEntity.ok(Map.of("autoSyncEnabled", syncService.isIndicesSectorsAutoSyncEnabled()));
+        indicesSectorsSyncService.setAutoSyncEnabled(enabled);
+        return ResponseEntity.ok(Map.of("autoSyncEnabled", indicesSectorsSyncService.isAutoSyncEnabled()));
     }
 
     @PostMapping("/indices-sectors-fetch/stop")
     public ResponseEntity<Map<String, Object>> stopIndicesSectorsFetch() {
-        syncService.stopIndicesSectorsFetch();
+        indicesSectorsSyncService.stopFetch();
         return ResponseEntity.ok(Map.of("stopped", true));
     }
 
@@ -583,10 +589,10 @@ public class AppController {
     @PostMapping("/backup/screener/restore")
     public ResponseEntity<ScreenerBackupService.BackupStatusDto> restoreScreenerBackup() {
         syncService.requestStop();
-        syncService.stopBatchFetch();
+        chartFetchService.stopBatchFetch();
         ScreenerBackupService.BackupStatusDto status = screenerBackupService.restoreScreenerBackup();
         customIndexService.refreshCustomIndices();
-        syncService.clearChartCaches();
+        chartFetchService.clearChartCaches();
         return ResponseEntity.ok(status);
     }
 
@@ -604,7 +610,7 @@ public class AppController {
     @Transactional
     public ResponseEntity<Map<String, Object>> clearDatabase() {
         syncService.requestStop();
-        syncService.stopBatchFetch();
+        chartFetchService.stopBatchFetch();
         hourlyBarRepository.deleteAllInBatch();
         dailyBarRepository.deleteAllInBatch();
         watchlistRepository.deleteAllInBatch();
@@ -612,17 +618,17 @@ public class AppController {
         batchFetchQueueRepository.deleteAllInBatch();
         chartDrawingRepository.deleteAllInBatch();
         chartBarCacheRepository.deleteAllInBatch();
-        syncService.clearChartCaches();
+        chartFetchService.clearChartCaches();
         tickerRepository.deleteAllInBatch();
         syncStateRepository.deleteAllInBatch();
-        syncService.clearLogs();
+        syncLogService.clearLogs();
         return ResponseEntity.ok(Map.of("cleared", true));
     }
 
     @PostMapping("/shutdown")
     public ResponseEntity<Map<String, Object>> shutdownServer() {
         syncService.requestStop();
-        syncService.stopBatchFetch();
+        chartFetchService.stopBatchFetch();
         Thread t = new Thread(() -> {
             try {
                 Thread.sleep(150);
