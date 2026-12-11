@@ -1883,32 +1883,32 @@ if (chartStageEl) {
             const toolItems = [
                 {
                     id: 'measure',
-                    label: 'Measure (W)',
+                    label: 'Measure',
                     icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/></svg>',
                 },
                 {
                     id: 'draw',
-                    label: 'Draw (E)',
+                    label: 'Draw',
                     icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>',
                 },
                 {
                     id: 'hline',
-                    label: 'Horizontal Line (R)',
+                    label: 'Horizontal Line',
                     icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="12" x2="21" y2="12"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>',
                 },
                 {
                     id: 'trend',
-                    label: 'Trend Line (T)',
+                    label: 'Trend Line',
                     icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="19" x2="20" y2="5"/><circle cx="4" cy="19" r="2" fill="currentColor" stroke="none"/><circle cx="20" cy="5" r="2" fill="currentColor" stroke="none"/></svg>',
                 },
                 {
                     id: 'box',
-                    label: 'Box (Y)',
+                    label: 'Box',
                     icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="1"/></svg>',
                 },
                 {
                     id: 'text',
-                    label: 'Text (U)',
+                    label: 'Text',
                     icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>',
                 },
             ];
@@ -2362,7 +2362,7 @@ function prefetchNeighbors(index) {
 // --- Rendering ---
 let dragSourceIndex = null;
 let dragSectionId = null;
-const WATCHLIST_COLORS = ['amber', 'green', 'blue', 'red', 'none'];
+const WATCHLIST_COLORS = ['amber', 'green', 'blue', 'red'];
 let activeColorPopover = null;
 
 function normalizeWatchlistSections(list) {
@@ -2629,6 +2629,7 @@ function getLastIndicesSectorsColor() {
 function saveLastIndicesSectorsColor(color) {
     if (VALID_SAVED_COLORS.has(color)) {
         localStorage.setItem(IS_LAST_COLOR_STORAGE_KEY, color);
+        syncToolbarColorPickers();
     }
 }
 
@@ -2640,8 +2641,48 @@ function getLastWatchlistColor() {
 function saveLastWatchlistColor(color) {
     if (VALID_SAVED_COLORS.has(color)) {
         localStorage.setItem('cr_last_watchlist_color', color);
+        syncToolbarColorPickers();
     }
 }
+
+function syncToolbarColorPickers() {
+    const wlContainer = document.getElementById('watchlist-color-picker');
+    if (wlContainer) {
+        const active = getLastWatchlistColor();
+        wlContainer.querySelectorAll('.toolbar-color-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.color === active);
+        });
+    }
+    const isContainer = document.getElementById('is-color-picker');
+    if (isContainer) {
+        const active = getLastIndicesSectorsColor();
+        isContainer.querySelectorAll('.toolbar-color-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.color === active);
+        });
+    }
+}
+
+function initToolbarColorPickers() {
+    const colors = WATCHLIST_COLORS.filter(c => c !== 'none');
+    const build = (containerId, getActive, setActive) => {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        container.innerHTML = '';
+        for (const c of colors) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `toolbar-color-btn c-${c}`;
+            btn.dataset.color = c;
+            btn.title = `Select ${c} mark color`;
+            btn.addEventListener('click', () => setActive(c));
+            container.appendChild(btn);
+        }
+    };
+    build('watchlist-color-picker', getLastWatchlistColor, saveLastWatchlistColor);
+    build('is-color-picker', getLastIndicesSectorsColor, saveLastIndicesSectorsColor);
+    syncToolbarColorPickers();
+}
+initToolbarColorPickers();
 
 function updateMultiSelectedDom() {
     el.tickerList.querySelectorAll('.ticker-row').forEach(r => {
@@ -2971,7 +3012,7 @@ function renderList() {
                 e.stopPropagation();
                 closeColorPopover();
                 const fallbackColor = isIndicesSectors ? getLastIndicesSectorsColor() : getLastWatchlistColor();
-                const targetColor = row.color ? null : fallbackColor;
+                const targetColor = row.color === fallbackColor ? null : fallbackColor;
                 applyColorToSelection(targetColor, row, sq);
             });
             sq.addEventListener('contextmenu', (e) => {
@@ -3381,25 +3422,43 @@ function closeSymbolSearch() {
     el.hdrSymbol.classList.remove('hidden');
 }
 
-const symbolMeasureCtx = document.createElement('canvas').getContext('2d');
+const symbolMirrorSpan = (() => {
+    const s = document.createElement('span');
+    s.className = 'hdr-symbol';
+    s.style.position = 'fixed';
+    s.style.top = '-9999px';
+    s.style.left = '-9999px';
+    s.style.visibility = 'hidden';
+    s.style.whiteSpace = 'pre';
+    s.style.pointerEvents = 'none';
+    document.body.appendChild(s);
+    return s;
+})();
 
 function syncSymbolInputWidth() {
     if (!el.hdrSymbolInput) return;
-    const text = (el.hdrSymbolInput.value || '').toUpperCase() || 'AA';
-    symbolMeasureCtx.font = '700 28px Inter, sans-serif';
-    const textW = symbolMeasureCtx.measureText(text).width;
-    const trackingW = Math.max(0, text.length - 1) * (28 * 0.06);
-    el.hdrSymbolInput.style.width = `${Math.ceil(textW + trackingW + 6)}px`;
+    const text = (el.hdrSymbolInput.value || '').toUpperCase() || 'A';
+    symbolMirrorSpan.textContent = text;
+    const w = symbolMirrorSpan.getBoundingClientRect().width;
+    el.hdrSymbolInput.style.width = `${Math.ceil(w)}px`;
 }
 
-function openSymbolSearch() {
+function openSymbolSearch(initialChar) {
     if (!el.hdrSymbolInput) return;
     el.hdrSymbol.classList.add('hidden');
     el.hdrSymbolInput.classList.remove('hidden');
-    el.hdrSymbolInput.value = state.activeSymbol || '';
-    syncSymbolInputWidth();
-    el.hdrSymbolInput.focus();
-    el.hdrSymbolInput.select();
+    if (typeof initialChar === 'string' && initialChar.length > 0) {
+        el.hdrSymbolInput.value = initialChar;
+        syncSymbolInputWidth();
+        el.hdrSymbolInput.focus();
+        const len = el.hdrSymbolInput.value.length;
+        el.hdrSymbolInput.setSelectionRange(len, len);
+    } else {
+        el.hdrSymbolInput.value = state.activeSymbol || '';
+        syncSymbolInputWidth();
+        el.hdrSymbolInput.focus();
+        el.hdrSymbolInput.select();
+    }
 }
 
 function applyTimeframeUi(tf) {
@@ -5207,10 +5266,8 @@ function applyTabUi(tab) {
     if (el.fetchingPane) el.fetchingPane.classList.toggle('hidden', !isFetching);
     if (el.panelFooter) el.panelFooter.classList.toggle('hidden', isDrawings || isFetching);
     if (el.footerActionHint) {
-        el.footerActionHint.classList.toggle('hidden', tab === 'indices-sectors');
-        el.footerActionHint.innerHTML = tab === 'watchlist'
-            ? 'Color: <kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>F</kbd><kbd>G</kbd>'
-            : 'Mark: <kbd>Space</kbd> / <kbd>RShift</kbd> / <kbd>LClick</kbd>';
+        el.footerActionHint.classList.remove('hidden');
+        el.footerActionHint.innerHTML = 'Mark: <kbd>Space</kbd> / <kbd>RShift</kbd> / <kbd>LClick</kbd>';
     }
 }
 
@@ -5358,8 +5415,9 @@ if (el.btnIsClearColors) {
 
 // --- Keyboard Navigation: ArrowUp / ArrowDown to flip, Space to mark (Screener only) ---
 document.addEventListener('keydown', (e) => {
-    const tag = document.activeElement?.tagName;
-    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
+    const activeEl = document.activeElement;
+    const tag = activeEl?.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || activeEl?.isContentEditable) {
         return;
     }
 
@@ -5378,7 +5436,7 @@ document.addEventListener('keydown', (e) => {
     }
 
     const rows = getActiveRows();
-    if (e.key === 'ArrowDown' || e.key === 'j' || e.key === 'J') {
+    if (e.key === 'ArrowDown') {
         e.preventDefault();
         if (rows.length === 0) return;
         state.multiSelectedIndices.clear();
@@ -5392,7 +5450,7 @@ document.addEventListener('keydown', (e) => {
                 break;
             }
         }
-    } else if (e.key === 'ArrowUp' || e.key === 'k' || e.key === 'K') {
+    } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         if (rows.length === 0) return;
         state.multiSelectedIndices.clear();
@@ -5410,6 +5468,14 @@ document.addEventListener('keydown', (e) => {
         e.preventDefault();
         if (state.activeTab === 'screener' && state.activeSymbol) {
             toggleWatchlist(state.activeSymbol);
+        } else if ((state.activeTab === 'watchlist' || state.activeTab === 'indices-sectors')
+            && state.selectedIndex >= 0 && rows[state.selectedIndex]) {
+            const row = rows[state.selectedIndex];
+            const fallbackColor = state.activeTab === 'indices-sectors' ? getLastIndicesSectorsColor() : getLastWatchlistColor();
+            const targetColor = row.color === fallbackColor ? null : fallbackColor;
+            const domRow = el.tickerList.querySelector(`.ticker-row[data-index="${state.selectedIndex}"]`);
+            const squareEl = domRow ? domRow.querySelector('.row-square') : null;
+            applyColorToSelection(targetColor, row, squareEl);
         }
     } else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z' && !e.shiftKey) {
         e.preventDefault();
@@ -5422,27 +5488,6 @@ document.addEventListener('keydown', (e) => {
         activeStroke = null;
         activeStrokePx = null;
         setTool('cross');
-    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'q' || e.key === 'Q')) {
-        e.preventDefault();
-        setTool('cross');
-    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'w' || e.key === 'W')) {
-        e.preventDefault();
-        setTool('measure');
-    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'e' || e.key === 'E')) {
-        e.preventDefault();
-        setTool('draw');
-    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'r' || e.key === 'R')) {
-        e.preventDefault();
-        setTool('hline');
-    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 't' || e.key === 'T')) {
-        e.preventDefault();
-        setTool('trend');
-    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'y' || e.key === 'Y')) {
-        e.preventDefault();
-        setTool('box');
-    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'u' || e.key === 'U')) {
-        e.preventDefault();
-        setTool('text');
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === '1') {
         e.preventDefault();
         setTimeframe('D');
@@ -5461,19 +5506,9 @@ document.addEventListener('keydown', (e) => {
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === '6') {
         e.preventDefault();
         setTimeframe('M');
-    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'Enter') {
+    } else if (!document.body.classList.contains('non-charting-mode') && !e.ctrlKey && !e.metaKey && !e.altKey && /^[a-zA-Z]$/.test(e.key)) {
         e.preventDefault();
-        openSymbolSearch();
-    } else if ((state.activeTab === 'watchlist' || state.activeTab === 'indices-sectors') && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        const colorIdx = ['a', 's', 'd', 'f', 'g'].indexOf(e.key.toLowerCase());
-        if (colorIdx >= 0 && state.selectedIndex >= 0 && rows[state.selectedIndex]) {
-            e.preventDefault();
-            const row = rows[state.selectedIndex];
-            const color = WATCHLIST_COLORS[colorIdx];
-            const domRow = el.tickerList.querySelector(`.ticker-row[data-index="${state.selectedIndex}"]`);
-            const squareEl = domRow ? domRow.querySelector('.row-square') : null;
-            applyColorToSelection(color === 'none' ? null : color, row, squareEl);
-        }
+        openSymbolSearch(e.key.toUpperCase());
     }
 });
 
