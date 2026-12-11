@@ -203,6 +203,7 @@ const el = {
     indicesGrid: document.getElementById('indices-grid'),
     sectorsGrid: document.getElementById('sectors-grid'),
     holidaysView: document.getElementById('holidays-view'),
+    insiderView: document.getElementById('insider-view'),
     holidaysGrid: document.getElementById('holidays-grid'),
     holTooltip: document.getElementById('hol-tooltip'),
     holYearLabel: document.getElementById('hol-year-label'),
@@ -4770,7 +4771,7 @@ function parseRouteFromLocation() {
     if (first === 'holiday' || first === 'holidays') {
         return { module: 'holidays', symbol: null };
     }
-    if (first === 'indices-sectors') {
+    if (first === 'indices-sectors' || first === 'insider') {
         return { module: first, symbol: null };
     }
     if (segments.length === 1) {
@@ -4820,11 +4821,13 @@ function setActiveModule(modKey, { updateUrl = true } = {}) {
     const isCharting = key === 'charting';
     const isIndicesSectors = key === 'indices-sectors';
     const isHolidays = key === 'holidays';
+    const isInsider = key === 'insider';
     document.body.classList.toggle('non-charting-mode', !isCharting);
     if (el.sidePanel) el.sidePanel.classList.toggle('non-charting-mode', !isCharting);
     if (el.modulePlaceholderPane) el.modulePlaceholderPane.classList.add('hidden');
     if (el.indicesSectorsView) el.indicesSectorsView.classList.toggle('hidden', !isIndicesSectors);
     if (el.holidaysView) el.holidaysView.classList.toggle('hidden', !isHolidays);
+    if (el.insiderView) el.insiderView.classList.toggle('hidden', !isInsider);
     if (isIndicesSectors) {
         loadIndicesSectors();
     } else if (isHolidays) {
