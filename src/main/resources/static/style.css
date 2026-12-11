@@ -1957,8 +1957,9 @@ body.non-charting-mode .chart-stage::after {
 }
 
 .is-section-custom .is-section-title {
-    margin-left: calc(50% - 300px);
-    width: calc(50% + 300px);
+    width: 600px;
+    max-width: 100%;
+    margin: 0 auto;
 }
 
 .is-custom-body {
@@ -1994,13 +1995,57 @@ body.non-charting-mode .chart-stage::after {
     left: calc(50% + 300px);
     right: 0;
     width: auto;
-    border-top: none;
+    border-top: 1px solid var(--border);
     border-right: 1px solid var(--border);
+    display: none;
+}
+
+#is-di-movers.open {
+    display: flex;
+}
+
+.is-movers-toggle-btn {
+    position: absolute;
+    top: 50%;
+    left: calc(50% + 300px + 8px);
+    transform: translateY(-50%);
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #161b22;
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 6;
+    padding: 0;
+    transition: left 0.15s ease, background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.is-movers-toggle-btn.open {
+    left: calc(100% + 8px);
+}
+
+.is-movers-toggle-btn:hover {
+    background: #1f2937;
+    color: #60a5fa;
+    border-color: #60a5fa;
+}
+
+.is-movers-toggle-btn svg {
+    transition: transform 0.15s ease;
+}
+
+.is-movers-toggle-btn.open svg {
+    transform: rotate(180deg);
 }
 
 @media (max-width: 1020px) {
-    .is-movers-panel {
-        display: none;
+    .is-movers-panel,
+    .is-movers-toggle-btn {
+        display: none !important;
     }
 
     .is-section-custom .is-section-title {

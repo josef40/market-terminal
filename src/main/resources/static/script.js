@@ -4506,6 +4506,25 @@ async function loadCustomIndexMovers() {
     }
 }
 
+(() => {
+    const btn = document.getElementById('btn-di-movers-toggle');
+    const panel = document.getElementById('is-di-movers');
+    if (!btn || !panel) return;
+    const applyOpen = (open) => {
+        panel.classList.toggle('open', open);
+        btn.classList.toggle('open', open);
+        btn.setAttribute('aria-expanded', String(open));
+        btn.title = open ? 'Collapse Top 100 Most Liquid' : 'Expand Top 100 Most Liquid';
+    };
+    let isOpen = localStorage.getItem('cr_is_di_movers_open') === 'true';
+    applyOpen(isOpen);
+    btn.addEventListener('click', () => {
+        isOpen = !isOpen;
+        localStorage.setItem('cr_is_di_movers_open', String(isOpen));
+        applyOpen(isOpen);
+    });
+})();
+
 let indicesSectorsFetchPromise = null;
 
 async function ensureIndicesSectorsDataLoaded({ force = false } = {}) {
