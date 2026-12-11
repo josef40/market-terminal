@@ -10,8 +10,8 @@
 		<!-- lookup parent from repository -->
 	</parent>
 	<groupId>josef</groupId>
-	<artifactId>market-terminal</artifactId>
-	<version>2.12.3</version>
+	<artifactId>stock-screener</artifactId>
+	<version>2.12.4</version>
 	<name/>
 	<description/>
 	<url/>
@@ -73,7 +73,7 @@
 	</dependencies>
 
 	<build>
-		<finalName>market-terminal</finalName>
+		<finalName>stock-screener</finalName>
 		<plugins>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>

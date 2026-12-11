@@ -1,6 +1,6 @@
-# 📊 Market Terminal
+# 📊 Stock Screener
 
-Market terminal built with Spring Boot, Massive API, Nasdaq API, and SEC EDGAR. Featuring multi-timeframe charting, stock screening, custom market indices, insider activity tracking, watchlist management, and interactive drawing tools.
+Stock Screener built with Spring Boot, Massive API, Nasdaq API, and SEC EDGAR. Featuring multi-timeframe charting, stock screening, custom market indices, insider activity tracking, watchlist management, and interactive drawing tools.
 
 ## ✨ Features
 * **Multi-Timeframe Charting:** `M` `W` `D` `1h` `15m` `1m`, moving averages (`10`, `20`, `50`, `200`), LOD indicator, zoom lock/stepper, and next earnings indicator
@@ -23,12 +23,12 @@ Market terminal built with Spring Boot, Massive API, Nasdaq API, and SEC EDGAR. 
 
 ## 📐 Project Structure
 ```
-market-terminal/
+stock-screener/
 ├── src/
 │   └── main/
 │       ├── java/
 │       │   └── josef/
-│       │       └── marketterminal/
+│       │       └── stockscreener/
 │       │           ├── controller/
 │       │           │   ├── AppController.java
 │       │           │   └── PageController.java
@@ -109,6 +109,6 @@ market-terminal/
    * Build and run the JAR:
      ```powershell
      .\mvnw.cmd package
-     java -jar target/market-terminal.jar
+     java -jar target/stock-screener.jar
      ```
 4. Open **http://localhost:8080**
