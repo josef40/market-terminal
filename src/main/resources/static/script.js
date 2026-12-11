@@ -5341,42 +5341,6 @@ if (el.btnIsClearColors) {
     el.btnIsClearColors.addEventListener('click', clearAllIndicesSectorsColors);
 }
 
-document.querySelectorAll('#is-color-toolbar .btn-is-color-unmark').forEach(btn => {
-    btn.addEventListener('click', () => {
-        const color = btn.dataset.color;
-        const clearAll = color === 'none';
-        let changed = false;
-        state.indicesSectorsRows.forEach(r => {
-            if (clearAll ? r.color : r.color === color) {
-                r.color = null;
-                changed = true;
-            }
-        });
-        if (!changed) return;
-        saveIndicesSectorsColors();
-        if (state.activeTab === 'indices-sectors') {
-            renderList();
-        }
-    });
-});
-
-document.querySelectorAll('#watchlist-toolbar .btn-color-unmark').forEach(btn => {
-    btn.addEventListener('click', async () => {
-        const color = btn.dataset.color;
-        const clearAll = color === 'none';
-        let changed = false;
-        state.watchlistRows.forEach(r => {
-            if (clearAll ? r.color : r.color === color) {
-                r.color = null;
-                changed = true;
-            }
-        });
-        if (!changed) return;
-        renderList();
-        await fetch(`/api/watchlist/color/${encodeURIComponent(color)}`, { method: 'DELETE' });
-    });
-});
-
 // --- Keyboard Navigation: ArrowUp / ArrowDown to flip, Space to mark (Screener only) ---
 document.addEventListener('keydown', (e) => {
     const tag = document.activeElement?.tagName;
