@@ -4431,9 +4431,10 @@ function renderIndicesSectorsData() {
         });
         if (bars.length > 0) {
             const visibleSpan = indicesSectorsDays === 'max' ? bars.length : indicesSectorsDays;
+            const gapBars = Math.max(5, Math.round(visibleSpan * 0.05));
             entry.chart.timeScale().setVisibleLogicalRange({
                 from: bars.length - visibleSpan,
-                to: bars.length + 4,
+                to: bars.length + gapBars,
             });
         }
     }
