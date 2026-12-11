@@ -186,50 +186,6 @@
                         </svg>
                     </button>
                 </div>
-                <div id="sentiment-view" class="sentiment-view hidden">
-                    <div class="sentiment-card">
-                        <div class="sentiment-card-title">
-                            <div>Sentiment</div>
-                            <div class="sentiment-card-subtitle">Price relation between all US stocks (<span id="sentiment-stocks-count">—</span>) and their 10, 20, 50, 200 moving averages.</div>
-                        </div>
-                        <div class="sentiment-toolbar">
-                            <div id="sentiment-days-toggle" class="days-toggle-group days-toggle-sm" role="group" aria-label="Sentiment days">
-                                <button type="button" class="btn-days-opt" data-days="100">100d</button>
-                                <button type="button" class="btn-days-opt" data-days="200">200d</button>
-                                <button type="button" class="btn-days-opt" data-days="max">Max</button>
-                            </div>
-                        </div>
-                        <div class="sentiment-chart-wrap">
-                            <div id="sentiment-chart-container" class="sentiment-chart-container"></div>
-                            <div id="sentiment-y-axis" class="sentiment-y-axis"></div>
-                            <div class="sentiment-chart-legend">
-                                <button type="button" class="sent-leg-item active" data-ma="ma10" title="Toggle 10 MA"><span class="sent-leg-dot ma10"></span>10</button>
-                                <button type="button" class="sent-leg-item active" data-ma="ma20" title="Toggle 20 MA"><span class="sent-leg-dot ma20"></span>20</button>
-                                <button type="button" class="sent-leg-item active" data-ma="ma50" title="Toggle 50 MA"><span class="sent-leg-dot ma50"></span>50</button>
-                                <button type="button" class="sent-leg-item active" data-ma="ma200" title="Toggle 200 MA"><span class="sent-leg-dot ma200"></span>200</button>
-                            </div>
-                        </div>
-                        <div id="sentiment-table-wrap" class="sentiment-table-wrap">
-                            <button id="btn-sentiment-scroll-top" class="btn-sentiment-scroll-top hidden" type="button" title="Back to top" aria-label="Back to top">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                    <polyline points="18 15 12 9 6 15" />
-                                </svg>
-                            </button>
-                            <table class="sentiment-table">
-                                <thead>
-                                    <tr>
-                                        <th>Date</th>
-                                        <th>10</th>
-                                        <th>20</th>
-                                        <th>50</th>
-                                        <th>200</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="sentiment-tbody"></tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
                 <div id="indices-sectors-view" class="indices-sectors-view hidden">
                     <div class="is-scroll-wrap">
                         <div class="is-title">Indices &amp; Sectors</div>
@@ -332,7 +288,6 @@
                         <button class="module-option active" type="button" data-module="charting" data-desc="Watchlist, Screener, Drawings &amp; Sync">Charting</button>
                         <button class="module-option coming-soon" type="button" data-module="journal" disabled title="Coming soon"><span>Journal</span><span class="module-soon-sub">Coming soon</span></button>
                         <div class="module-group-label">Market</div>
-                        <button class="module-option" type="button" data-module="sentiment" data-desc="Market &amp; ticker sentiment">Sentiment</button>
                         <button class="module-option" type="button" data-module="indices-sectors" data-desc="Major market indices &amp; sector ETFs">Indices &amp; Sectors</button>
                         <button class="module-option" type="button" data-module="holidays" data-desc="Market holidays &amp; early closes">Holidays</button>
                         <div class="module-group-label">Company &amp; News</div>
@@ -460,49 +415,6 @@
                         </div>
 
                         <div class="fetching-col">
-                            <div class="fetching-cat-label">Sentiment</div>
-                            <div class="fetching-section fetching-sync-box">
-                                <div class="fetching-section-header">
-                                    <span>New Fill</span>
-                                    <span id="sentiment-new-missing-badge" class="fetching-section-hint">Up to date</span>
-                                </div>
-                                <div class="fetching-section-body">
-                                    <div class="fetching-sync-top">
-                                        <label class="auto-sync-toggle" title="Auto-catch up missing recent Sentiment days after main Auto Sync finishes">
-                                            <input type="checkbox" id="toggle-sentiment-auto-sync" />
-                                            <span class="toggle-slider"></span>
-                                            <span class="toggle-label">Auto Sync</span>
-                                        </label>
-                                        <div class="fetching-sync-buttons">
-                                            <button id="btn-sync-sentiment-new" class="btn-primary btn-xs" title="Fetch missing recent trading days for Sentiment">Sync New</button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="fetching-section fetching-sync-box">
-                                <div class="fetching-section-header">
-                                    <span>Older Fill (Max)</span>
-                                    <span class="fetching-section-hint">Manual only · 1 call/day</span>
-                                </div>
-                                <div class="fetching-section-body">
-                                    <div class="fetching-sync-top">
-                                        <span id="sentiment-progress-eta" class="pane-count">Ready</span>
-                                        <div class="fetching-sync-buttons">
-                                            <button id="btn-sync-sentiment" class="btn-primary btn-xs" title="Fetch all available older trading days for Sentiment (stops at plan limit)">Sync Max</button>
-                                            <button id="btn-sync-sentiment-stop" class="btn-danger btn-xs hidden">Stop</button>
-                                        </div>
-                                    </div>
-                                    <div class="batch-progress-box">
-                                        <div class="batch-progress-meta">
-                                            <span id="sentiment-sync-status-text" class="batch-call-timer">0 days</span>
-                                            <span id="sentiment-pct-text" class="batch-pct-text">0%</span>
-                                        </div>
-                                        <div class="batch-progress-track">
-                                            <div id="sentiment-progress-fill" class="batch-progress-fill"></div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
                             <div class="fetching-cat-label">Indices &amp; Sectors</div>
                             <div class="fetching-section fetching-sync-box">
                                 <div class="fetching-section-header">
@@ -542,6 +454,48 @@
                                         </div>
                                         <div class="batch-progress-track">
                                             <div id="is-progress-fill" class="batch-progress-fill"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="fetching-section fetching-sync-box">
+                                <div class="fetching-section-header">
+                                    <span>JJ / JJDV · New Fill</span>
+                                    <span id="market-new-missing-badge" class="fetching-section-hint">Up to date</span>
+                                </div>
+                                <div class="fetching-section-body">
+                                    <div class="fetching-sync-top">
+                                        <label class="auto-sync-toggle" title="Auto-catch up missing recent US Market daily bars (for JJ / JJDV) after main Auto Sync finishes">
+                                            <input type="checkbox" id="toggle-market-auto-sync" />
+                                            <span class="toggle-slider"></span>
+                                            <span class="toggle-label">Auto Sync</span>
+                                        </label>
+                                        <div class="fetching-sync-buttons">
+                                            <button id="btn-sync-market-new" class="btn-primary btn-xs" title="Fetch missing recent US Market daily bars for JJ / JJDV">Sync New</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="fetching-section fetching-sync-box">
+                                <div class="fetching-section-header">
+                                    <span>JJ / JJDV · Older Fill (Max)</span>
+                                    <span class="fetching-section-hint">Manual only · 1 call/day</span>
+                                </div>
+                                <div class="fetching-section-body">
+                                    <div class="fetching-sync-top">
+                                        <span id="market-progress-eta" class="pane-count">Ready</span>
+                                        <div class="fetching-sync-buttons">
+                                            <button id="btn-sync-market" class="btn-primary btn-xs" title="Fetch all available older US Market daily bars for JJ / JJDV (stops at plan limit)">Sync Max</button>
+                                            <button id="btn-sync-market-stop" class="btn-danger btn-xs hidden">Stop</button>
+                                        </div>
+                                    </div>
+                                    <div class="batch-progress-box">
+                                        <div class="batch-progress-meta">
+                                            <span id="market-sync-status-text" class="batch-call-timer">0 days</span>
+                                            <span id="market-pct-text" class="batch-pct-text">0%</span>
+                                        </div>
+                                        <div class="batch-progress-track">
+                                            <div id="market-progress-fill" class="batch-progress-fill"></div>
                                         </div>
                                     </div>
                                 </div>

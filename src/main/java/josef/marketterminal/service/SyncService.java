@@ -62,7 +62,7 @@ public class SyncService {
     private static final String STATE_UNIVERSE_NEXT_URL = "UNIVERSE_NEXT_URL";
     private static final String STATE_UNIVERSE_PAGES = "UNIVERSE_PAGES_DONE";
     private static final String STATE_AUTO_SYNC_ENABLED = "AUTO_SYNC_ENABLED";
-    private static final String STATE_SENTIMENT_AUTO_SYNC = "SENTIMENT_NEW_AUTO_SYNC";
+    private static final String STATE_MARKET_AUTO_SYNC = "MARKET_NEW_AUTO_SYNC";
     private static final String STATE_IS_AUTO_SYNC = "IS_NEW_AUTO_SYNC";
     private static final String HOLIDAY_PREFIX = "HOLIDAY_";
 
@@ -76,7 +76,6 @@ public class SyncService {
     private final SyncLogRepository syncLogRepository;
     private final ScreenerService screenerService;
     private final ScreenerBackupService screenerBackupService;
-    private final SentimentBreadthService sentimentBreadthService;
     private final CustomIndexService customIndexService;
     private final JdbcTemplate jdbcTemplate;
 
@@ -170,10 +169,10 @@ public class SyncService {
         boolean autoSync = isAutoSyncEnabled();
 
         List<LocalDate> groupedDates = getGroupedDailyDates();
-        int sentimentDaysFetched = groupedDates.size();
+        int marketDaysFetched = groupedDates.size();
         LocalDate maxGrouped = groupedDates.stream().max(LocalDate::compareTo).orElse(null);
-        int sentimentMissingNewDays = getMissingNewTradingDates(maxGrouped).size();
-        boolean sentimentAutoSync = isSentimentAutoSyncEnabled();
+        int marketMissingNewDays = getMissingNewTradingDates(maxGrouped).size();
+        boolean marketAutoSync = isMarketAutoSyncEnabled();
 
         return new SyncStatusDto(
                 running.get(),
@@ -199,9 +198,9 @@ public class SyncService {
                 massiveClient.getCallsInLastMinute(),
                 massiveClient.getMaxCallsPerMinute(),
                 massiveClient.getNextSlotFreeEpochMs(),
-                sentimentDaysFetched,
-                sentimentMissingNewDays,
-                sentimentAutoSync);
+                marketDaysFetched,
+                marketMissingNewDays,
+                marketAutoSync);
     }
 
     public void requestStop() {
@@ -290,14 +289,14 @@ public class SyncService {
         return true;
     }
 
-    public boolean isSentimentAutoSyncEnabled() {
-        return syncStateRepository.findById(STATE_SENTIMENT_AUTO_SYNC)
+    public boolean isMarketAutoSyncEnabled() {
+        return syncStateRepository.findById(STATE_MARKET_AUTO_SYNC)
                 .map(s -> "true".equalsIgnoreCase(s.getStateValue()))
                 .orElse(true);
     }
 
-    public void setSentimentAutoSyncEnabled(boolean enabled) {
-        syncStateRepository.save(new SyncState(STATE_SENTIMENT_AUTO_SYNC, String.valueOf(enabled), Instant.now()));
+    public void setMarketAutoSyncEnabled(boolean enabled) {
+        syncStateRepository.save(new SyncState(STATE_MARKET_AUTO_SYNC, String.valueOf(enabled), Instant.now()));
     }
 
     public boolean isIndicesSectorsAutoSyncEnabled() {
@@ -346,25 +345,25 @@ public class SyncService {
         return getMissingNewTradingDates(minLatest).size();
     }
 
-    public boolean startSentimentNewFillAsync() {
+    public boolean startMarketNewFillAsync() {
         if (!running.compareAndSet(false, true)) {
             return false;
         }
         stopRequested.set(false);
-        addLog("INFO", "Started Sentiment New Fill");
+        addLog("INFO", "Started US Market New Fill");
         CompletableFuture.runAsync(() -> {
             activeSyncThread = Thread.currentThread();
             try {
-                runSentimentNewFillInternal();
+                runMarketNewFillInternal();
             } catch (Exception e) {
                 if (stopRequested.get()) {
                     phase = "STOPPED";
                     message = "Stopped";
                 } else {
-                    log.error("Sentiment new fill failed", e);
+                    log.error("US Market new fill failed", e);
                     phase = "ERROR";
                     message = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
-                    addLog("ERROR", "Sentiment new fill failed: " + message);
+                    addLog("ERROR", "US Market new fill failed: " + message);
                 }
             } finally {
                 activeSyncThread = null;
@@ -374,17 +373,17 @@ public class SyncService {
         return true;
     }
 
-    private void runSentimentNewFillInternal() {
+    private void runMarketNewFillInternal() {
         if (!massiveClient.isConfigured()) {
             throw new IllegalStateException("MASSIVE_API_KEY is missing in .env");
         }
-        phase = "SENTIMENT_NEW";
+        phase = "MARKET_NEW";
         List<LocalDate> groupedDates = getGroupedDailyDates();
         LocalDate maxGrouped = groupedDates.stream().max(LocalDate::compareTo).orElse(null);
         List<LocalDate> missing = getMissingNewTradingDates(maxGrouped);
         if (missing.isEmpty()) {
             phase = "IDLE";
-            message = "Sentiment is up to date";
+            message = "US Market daily bars up to date";
             return;
         }
         completed = 0;
@@ -403,7 +402,7 @@ public class SyncService {
                     if (resp != null && resp.results() != null && !resp.results().isEmpty()) {
                         batchInsertDailyBars(date, resp.results());
                         newlyFetched++;
-                        addLog("OK", date + ": saved " + resp.results().size() + " daily bars (Sentiment new fill)");
+                        addLog("OK", date + ": saved " + resp.results().size() + " daily bars (US Market new fill)");
                     } else {
                         markHoliday(date);
                         addLog("INFO", date + ": no trading data (holiday), skipped");
@@ -416,35 +415,34 @@ public class SyncService {
                 message = completed + "/" + total + " new days fetched";
             }
             phase = "IDLE";
-            message = "Sentiment new fill complete (" + newlyFetched + " days)";
-            addLog("OK", "Sentiment New Fill finished (" + newlyFetched + " days)");
+            message = "US Market new fill complete (" + newlyFetched + " days)";
+            addLog("OK", "US Market New Fill finished (" + newlyFetched + " days)");
         } finally {
             if (newlyFetched > 0) {
-                sentimentBreadthService.refreshSentimentBreadth();
                 customIndexService.refreshCustomIndices();
             }
         }
     }
 
-    public boolean startSentimentHistorySyncAsync() {
+    public boolean startMarketHistorySyncAsync() {
         if (!running.compareAndSet(false, true)) {
             return false;
         }
         stopRequested.set(false);
-        addLog("INFO", "Started Sentiment Max History Sync");
+        addLog("INFO", "Started US Market Max History Sync");
         CompletableFuture.runAsync(() -> {
             activeSyncThread = Thread.currentThread();
             try {
-                runSentimentHistorySyncInternal();
+                runMarketHistorySyncInternal();
             } catch (Exception e) {
                 if (stopRequested.get()) {
                     phase = "STOPPED";
                     message = "Stopped";
                 } else {
-                    log.error("Sentiment history sync failed", e);
+                    log.error("US Market history sync failed", e);
                     phase = "ERROR";
                     message = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
-                    addLog("ERROR", "Sentiment history sync failed: " + message);
+                    addLog("ERROR", "US Market history sync failed: " + message);
                 }
             } finally {
                 activeSyncThread = null;
@@ -787,12 +785,12 @@ public class SyncService {
         runHourlySyncInternal(1_000_000.0, 4.0, "ABOVE_10_OR_20");
         if (!stopRequested.get()) {
             addLog("OK", logLabel + " finished");
-            if (isSentimentAutoSyncEnabled()) {
+            if (isMarketAutoSyncEnabled()) {
                 List<LocalDate> grouped = getGroupedDailyDates();
                 LocalDate maxGrouped = grouped.stream().max(LocalDate::compareTo).orElse(null);
                 if (!getMissingNewTradingDates(maxGrouped).isEmpty()) {
-                    addLog("INFO", "Post-auto-sync: catching up Sentiment new days");
-                    runSentimentNewFillInternal();
+                    addLog("INFO", "Post-auto-sync: catching up US Market new days");
+                    runMarketNewFillInternal();
                 }
             }
             if (!stopRequested.get() && isIndicesSectorsAutoSyncEnabled() && countIndicesSectorsMissingNewDays() > 0) {
@@ -813,8 +811,7 @@ public class SyncService {
             GroupedDailyResponse resp = massiveClient.fetchGroupedDaily(targetDate);
             if (resp != null && resp.results() != null && !resp.results().isEmpty()) {
                 batchInsertDailyBars(targetDate, resp.results());
-                sentimentBreadthService.refreshSentimentBreadth();
-        customIndexService.refreshCustomIndices();
+                customIndexService.refreshCustomIndices();
                 addLog("OK", targetDate + ": saved " + resp.results().size() + " daily bars");
                 return true;
             }
@@ -1623,7 +1620,6 @@ public class SyncService {
             }
         }
 
-        sentimentBreadthService.refreshSentimentBreadth();
         customIndexService.refreshCustomIndices();
         phase = "IDLE";
         message = "Daily sync complete";
@@ -1637,11 +1633,11 @@ public class SyncService {
         );
     }
 
-    private void runSentimentHistorySyncInternal() {
+    private void runMarketHistorySyncInternal() {
         if (!massiveClient.isConfigured()) {
             throw new IllegalStateException("MASSIVE_API_KEY is missing in .env");
         }
-        phase = "SENTIMENT_HISTORY";
+        phase = "MARKET_HISTORY";
         LocalDate todayEt = LocalDate.now(ET_ZONE);
         LocalDate minFloor = LocalDate.of(1990, 1, 1);
         java.util.Set<LocalDate> groupedDates = new java.util.HashSet<>(getGroupedDailyDates());
@@ -1687,12 +1683,11 @@ public class SyncService {
                 cursor = cursor.minusDays(1);
             }
             phase = "IDLE";
-            message = "Sentiment sync complete (" + daysHave + " days)";
-            addLog("OK", "Sentiment Max History Sync finished (" + daysHave + " days)");
+            message = "US Market sync complete (" + daysHave + " days)";
+            addLog("OK", "US Market Max History Sync finished (" + daysHave + " days)");
         } finally {
             if (newlyFetched > 0) {
-                sentimentBreadthService.refreshSentimentBreadth();
-        customIndexService.refreshCustomIndices();
+                customIndexService.refreshCustomIndices();
             }
         }
     }

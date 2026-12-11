@@ -28,7 +28,6 @@ import josef.marketterminal.repository.WatchlistSectionRepository;
 import josef.marketterminal.service.CustomIndexService;
 import josef.marketterminal.service.ScreenerBackupService;
 import josef.marketterminal.service.ScreenerService;
-import josef.marketterminal.service.SentimentBreadthService;
 import josef.marketterminal.service.SyncService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -64,7 +63,6 @@ public class AppController {
 
     private final ScreenerService screenerService;
     private final ScreenerBackupService screenerBackupService;
-    private final SentimentBreadthService sentimentBreadthService;
     private final CustomIndexService customIndexService;
     private final SyncService syncService;
     private final DailyBarRepository dailyBarRepository;
@@ -102,11 +100,6 @@ public class AppController {
         @RequestParam(required = false) List<String> types
     ) {
         return screenerService.screen(minDollarVol, minAdrPct, maFilter, exchanges, types);
-    }
-
-    @GetMapping("/sentiment/breadth")
-    public List<josef.marketterminal.dto.ChartDtos.SentimentBreadthRow> getSentimentBreadth() {
-        return sentimentBreadthService.getSentimentBreadth();
     }
 
     @GetMapping("/indices-sectors/daily")
@@ -482,23 +475,23 @@ public class AppController {
         return ResponseEntity.ok(Map.of("started", started));
     }
 
-    @PostMapping("/sync/sentiment-history")
-    public ResponseEntity<Map<String, Object>> triggerSentimentHistorySync() {
-        boolean started = syncService.startSentimentHistorySyncAsync();
+    @PostMapping("/sync/market-history")
+    public ResponseEntity<Map<String, Object>> triggerMarketHistorySync() {
+        boolean started = syncService.startMarketHistorySyncAsync();
         return ResponseEntity.ok(Map.of("started", started));
     }
 
-    @PostMapping("/sync/sentiment-new")
-    public ResponseEntity<Map<String, Object>> triggerSentimentNewFill() {
-        boolean started = syncService.startSentimentNewFillAsync();
+    @PostMapping("/sync/market-new")
+    public ResponseEntity<Map<String, Object>> triggerMarketNewFill() {
+        boolean started = syncService.startMarketNewFillAsync();
         return ResponseEntity.ok(Map.of("started", started));
     }
 
-    @PostMapping("/sync/sentiment-auto")
-    public ResponseEntity<Map<String, Object>> setSentimentAutoSync(@RequestBody Map<String, Boolean> body) {
-        boolean enabled = Boolean.TRUE.equals(body.get("enabled"));
-        syncService.setSentimentAutoSyncEnabled(enabled);
-        return ResponseEntity.ok(Map.of("sentimentAutoSyncEnabled", syncService.isSentimentAutoSyncEnabled()));
+    @PostMapping("/sync/market-auto")
+    public ResponseEntity<Map<String, Object>> setMarketAutoSync(@RequestBody Map<String, Boolean> body) {
+        boolean enabled = body != null && Boolean.TRUE.equals(body.get("enabled"));
+        syncService.setMarketAutoSyncEnabled(enabled);
+        return ResponseEntity.ok(Map.of("marketAutoSyncEnabled", syncService.isMarketAutoSyncEnabled()));
     }
 
     @PostMapping("/sync/hourly")
@@ -596,7 +589,7 @@ public class AppController {
         syncService.requestStop();
         syncService.stopBatchFetch();
         ScreenerBackupService.BackupStatusDto status = screenerBackupService.restoreScreenerBackup();
-        sentimentBreadthService.refreshSentimentBreadth();
+        customIndexService.refreshCustomIndices();
         syncService.clearChartCaches();
         return ResponseEntity.ok(status);
     }
@@ -608,7 +601,6 @@ public class AppController {
         syncService.stopBatchFetch();
         hourlyBarRepository.deleteAllInBatch();
         dailyBarRepository.deleteAllInBatch();
-        sentimentBreadthService.clear();
         watchlistRepository.deleteAllInBatch();
         watchlistSectionRepository.deleteAllInBatch();
         batchFetchQueueRepository.deleteAllInBatch();

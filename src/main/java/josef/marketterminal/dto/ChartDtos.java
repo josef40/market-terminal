@@ -75,9 +75,9 @@ public final class ChartDtos {
         int callsInLastMinute,
         int maxCallsPerMinute,
         long nextSlotFreeEpochMs,
-        int sentimentDaysFetched,
-        int sentimentMissingNewDays,
-        boolean sentimentAutoSyncEnabled
+        int marketDaysFetched,
+        int marketMissingNewDays,
+        boolean marketAutoSyncEnabled
     ) {
     }
 
@@ -124,15 +124,6 @@ public final class ChartDtos {
         int completed,
         int total,
         long nextCallAtEpochMs
-    ) {
-    }
-
-    public record SentimentBreadthRow(
-        LocalDate date,
-        Double ma10,
-        Double ma20,
-        Double ma50,
-        Double ma200
     ) {
     }
 }

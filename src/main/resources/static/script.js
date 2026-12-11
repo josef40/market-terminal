@@ -181,26 +181,18 @@ const el = {
     fetchingDropdown: document.getElementById('fetching-dropdown'),
     btnFetchingDropdown: document.getElementById('btn-fetching-dropdown'),
     fetchingDropdownMenu: document.getElementById('fetching-dropdown-menu'),
-    btnSyncSentiment: document.getElementById('btn-sync-sentiment'),
-    btnSyncSentimentStop: document.getElementById('btn-sync-sentiment-stop'),
-    sentimentSyncStatusText: document.getElementById('sentiment-sync-status-text'),
-    sentimentProgressEta: document.getElementById('sentiment-progress-eta'),
-    sentimentPctText: document.getElementById('sentiment-pct-text'),
-    sentimentProgressFill: document.getElementById('sentiment-progress-fill'),
+    btnSyncMarket: document.getElementById('btn-sync-market'),
+    btnSyncMarketStop: document.getElementById('btn-sync-market-stop'),
+    marketSyncStatusText: document.getElementById('market-sync-status-text'),
+    marketProgressEta: document.getElementById('market-progress-eta'),
+    marketPctText: document.getElementById('market-pct-text'),
+    marketProgressFill: document.getElementById('market-progress-fill'),
     btnSyncIs: document.getElementById('btn-sync-is'),
     btnSyncIsStop: document.getElementById('btn-sync-is-stop'),
     isSyncStatusText: document.getElementById('is-sync-status-text'),
     isProgressEta: document.getElementById('is-progress-eta'),
     isPctText: document.getElementById('is-pct-text'),
     isProgressFill: document.getElementById('is-progress-fill'),
-    sentimentView: document.getElementById('sentiment-view'),
-    sentimentStocksCount: document.getElementById('sentiment-stocks-count'),
-    sentimentChartContainer: document.getElementById('sentiment-chart-container'),
-    sentimentTbody: document.getElementById('sentiment-tbody'),
-    sentimentDaysCount: document.getElementById('sentiment-days-count'),
-    sentimentDaysToggle: document.getElementById('sentiment-days-toggle'),
-    sentimentTableWrap: document.getElementById('sentiment-table-wrap'),
-    btnSentimentScrollTop: document.getElementById('btn-sentiment-scroll-top'),
     indicesSectorsView: document.getElementById('indices-sectors-view'),
     isRefBox: document.getElementById('is-ref-box'),
     btnIsRefToggle: document.getElementById('btn-is-ref-toggle'),
@@ -4846,7 +4838,7 @@ function parseRouteFromLocation() {
     if (first === 'holiday' || first === 'holidays') {
         return { module: 'holidays', symbol: null };
     }
-    if (first === 'sentiment' || first === 'indices-sectors') {
+    if (first === 'indices-sectors') {
         return { module: first, symbol: null };
     }
     if (segments.length === 1) {
@@ -4894,18 +4886,14 @@ function setActiveModule(modKey, { updateUrl = true } = {}) {
     options.forEach(opt => opt.classList.toggle('active', opt === chosen));
 
     const isCharting = key === 'charting';
-    const isSentiment = key === 'sentiment';
     const isIndicesSectors = key === 'indices-sectors';
     const isHolidays = key === 'holidays';
     document.body.classList.toggle('non-charting-mode', !isCharting);
     if (el.sidePanel) el.sidePanel.classList.toggle('non-charting-mode', !isCharting);
     if (el.modulePlaceholderPane) el.modulePlaceholderPane.classList.add('hidden');
-    if (el.sentimentView) el.sentimentView.classList.toggle('hidden', !isSentiment);
     if (el.indicesSectorsView) el.indicesSectorsView.classList.toggle('hidden', !isIndicesSectors);
     if (el.holidaysView) el.holidaysView.classList.toggle('hidden', !isHolidays);
-    if (isSentiment) {
-        loadSentimentBreadth();
-    } else if (isIndicesSectors) {
+    if (isIndicesSectors) {
         loadIndicesSectors();
     } else if (isHolidays) {
         renderHolidaysCalendar();
@@ -4979,261 +4967,6 @@ if (el.btnFetchingDropdown && el.fetchingDropdownMenu) {
     });
 }
 
-let sentimentChart = null;
-let sentimentBaseSeries = null;
-let sentimentSeries = null;
-const sentimentMaVis = (() => {
-    const def = { ma10: true, ma20: true, ma50: true, ma200: true };
-    try {
-        const saved = JSON.parse(localStorage.getItem('cr_sentiment_ma_vis') || '{}');
-        return {
-            ma10: saved.ma10 !== false,
-            ma20: saved.ma20 !== false,
-            ma50: saved.ma50 !== false,
-            ma200: saved.ma200 !== false,
-        };
-    } catch {
-        return def;
-    }
-})();
-
-function applySentimentMaButtons() {
-    document.querySelectorAll('.sentiment-chart-legend .sent-leg-item[data-ma]').forEach(btn => {
-        const key = btn.dataset.ma;
-        btn.classList.toggle('active', Boolean(sentimentMaVis[key]));
-    });
-}
-
-applySentimentMaButtons();
-document.querySelectorAll('.sentiment-chart-legend .sent-leg-item[data-ma]').forEach(btn => {
-    btn.addEventListener('click', () => {
-        const key = btn.dataset.ma;
-        if (!(key in sentimentMaVis)) return;
-        sentimentMaVis[key] = !sentimentMaVis[key];
-        localStorage.setItem('cr_sentiment_ma_vis', JSON.stringify(sentimentMaVis));
-        applySentimentMaButtons();
-        if (sentimentSeries && sentimentSeries[key]) {
-            sentimentSeries[key].applyOptions({ visible: sentimentMaVis[key] });
-        }
-    });
-});
-
-function ensureSentimentChart() {
-    if (sentimentChart || !el.sentimentChartContainer) return;
-    sentimentChart = LightweightCharts.createChart(el.sentimentChartContainer, {
-        layout: {
-            background: { type: 'solid', color: 'transparent' },
-            textColor: '#8b949e',
-            fontFamily: 'Inter, sans-serif',
-            fontSize: 11,
-            attributionLogo: false,
-        },
-        grid: {
-            vertLines: { visible: false },
-            horzLines: { visible: false },
-        },
-        rightPriceScale: {
-            visible: false,
-            borderVisible: false,
-            scaleMargins: { top: 0.06, bottom: 0.06 },
-        },
-        leftPriceScale: { visible: false },
-        timeScale: {
-            visible: false,
-            borderVisible: false,
-            timeVisible: false,
-        },
-        crosshair: {
-            mode: LightweightCharts.CrosshairMode.Normal,
-            horzLine: { visible: true, labelVisible: false, style: LightweightCharts.LineStyle.Solid },
-            vertLine: { labelVisible: false, style: LightweightCharts.LineStyle.Solid },
-        },
-        handleScroll: {
-            mouseWheel: false,
-            pressedMouseMove: true,
-            horzTouchDrag: true,
-            vertTouchDrag: false,
-        },
-        handleScale: {
-            mouseWheel: false,
-            pinch: false,
-            axisPressedMouseMove: false,
-        },
-    });
-
-    const makeSeries = (color, fixedRange = false, visible = true) => sentimentChart.addLineSeries({
-        color,
-        lineWidth: 1,
-        visible,
-        priceLineVisible: false,
-        lastValueVisible: false,
-        crosshairMarkerVisible: false,
-        priceFormat: {
-            type: 'price',
-            precision: 1,
-            minMove: 0.1,
-        },
-        ...(fixedRange ? {
-            autoscaleInfoProvider: () => ({
-                priceRange: { minValue: 0, maxValue: 1 },
-            }),
-        } : {}),
-    });
-
-    sentimentBaseSeries = makeSeries('rgba(0,0,0,0)', true, true);
-    sentimentSeries = {
-        ma10: makeSeries('#ffffff', true, sentimentMaVis.ma10),
-        ma20: makeSeries('#facc15', false, sentimentMaVis.ma20),
-        ma50: makeSeries('#ef5350', false, sentimentMaVis.ma50),
-        ma200: makeSeries('#3b82f6', false, sentimentMaVis.ma200),
-    };
-
-    for (let i = 0; i <= 10; i++) {
-        const price = i / 10;
-        const isMid = i === 5;
-        sentimentBaseSeries.createPriceLine({
-            price,
-            color: isMid ? 'rgba(139, 148, 158, 0.65)' : 'rgba(139, 148, 158, 0.16)',
-            lineWidth: 1,
-            lineStyle: isMid ? LightweightCharts.LineStyle.Dashed : LightweightCharts.LineStyle.Solid,
-            axisLabelVisible: false,
-        });
-    }
-
-    const ro = new ResizeObserver(() => {
-        if (!sentimentChart || !el.sentimentChartContainer) return;
-        sentimentChart.applyOptions({
-            width: el.sentimentChartContainer.clientWidth,
-            height: el.sentimentChartContainer.clientHeight,
-        });
-        renderSentimentYAxis();
-    });
-    ro.observe(el.sentimentChartContainer);
-}
-
-function renderSentimentYAxis() {
-    const axisEl = document.getElementById('sentiment-y-axis');
-    if (!axisEl || !sentimentBaseSeries) return;
-    axisEl.innerHTML = '';
-    for (let i = 0; i <= 10; i++) {
-        const val = i / 10;
-        const y = sentimentBaseSeries.priceToCoordinate(val);
-        if (y == null || !Number.isFinite(y)) continue;
-        const tick = document.createElement('span');
-        tick.className = 'sentiment-y-tick';
-        tick.style.top = `${y}px`;
-        tick.textContent = val.toFixed(1);
-        axisEl.appendChild(tick);
-    }
-}
-
-function updateSentimentChart(rows) {
-    ensureSentimentChart();
-    if (!sentimentChart || !sentimentSeries) return;
-    const asc = [...rows].reverse();
-    const buildPoints = (key) => asc
-        .filter(r => r[key] != null && Number.isFinite(r[key]))
-        .map(r => ({
-            time: Math.floor(Date.parse(`${r.date}T00:00:00Z`) / 1000),
-            value: r[key],
-        }));
-
-    if (sentimentBaseSeries) {
-        sentimentBaseSeries.setData(asc.map(r => ({
-            time: Math.floor(Date.parse(`${r.date}T00:00:00Z`) / 1000),
-            value: 0.5,
-        })));
-    }
-    sentimentSeries.ma10.setData(buildPoints('ma10'));
-    sentimentSeries.ma20.setData(buildPoints('ma20'));
-    sentimentSeries.ma50.setData(buildPoints('ma50'));
-    sentimentSeries.ma200.setData(buildPoints('ma200'));
-    sentimentChart.applyOptions({
-        width: el.sentimentChartContainer.clientWidth,
-        height: el.sentimentChartContainer.clientHeight,
-    });
-    if (asc.length > 0) {
-        const visibleSpan = sentimentDays === 'max' ? asc.length : sentimentDays;
-        sentimentChart.timeScale().setVisibleLogicalRange({
-            from: asc.length - visibleSpan,
-            to: asc.length - 1,
-        });
-    }
-    requestAnimationFrame(renderSentimentYAxis);
-}
-
-const SENTIMENT_DAYS_OPTIONS = [100, 200];
-let sentimentDays = (() => {
-    const raw = localStorage.getItem('cr_sentiment_days');
-    if (raw === 'max') return 'max';
-    const num = Number(raw);
-    return SENTIMENT_DAYS_OPTIONS.includes(num) ? num : 'max';
-})();
-let sentimentBreadthRows = [];
-
-if (el.sentimentDaysToggle) {
-    const syncSentimentDaysBtns = () => {
-        el.sentimentDaysToggle.querySelectorAll('.btn-days-opt').forEach(btn => {
-            btn.classList.toggle('active', btn.dataset.days === String(sentimentDays));
-        });
-    };
-    syncSentimentDaysBtns();
-    el.sentimentDaysToggle.querySelectorAll('.btn-days-opt').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const raw = btn.dataset.days;
-            const chosen = Number(raw);
-            sentimentDays = raw === 'max' ? 'max' : (SENTIMENT_DAYS_OPTIONS.includes(chosen) ? chosen : 'max');
-            localStorage.setItem('cr_sentiment_days', String(sentimentDays));
-            syncSentimentDaysBtns();
-            renderSentimentData();
-        });
-    });
-}
-
-if (el.sentimentTableWrap && el.btnSentimentScrollTop) {
-    el.sentimentTableWrap.addEventListener('scroll', () => {
-        el.btnSentimentScrollTop.classList.toggle('hidden', el.sentimentTableWrap.scrollTop <= 0);
-    });
-    el.btnSentimentScrollTop.addEventListener('click', () => {
-        el.sentimentTableWrap.scrollTo({ top: 0, behavior: 'smooth' });
-    });
-}
-
-function renderSentimentData() {
-    if (!el.sentimentTbody) return;
-    if (el.sentimentDaysToggle) {
-        const maxBtn = el.sentimentDaysToggle.querySelector('.btn-days-opt[data-days="max"]');
-        if (maxBtn) {
-            maxBtn.textContent = sentimentBreadthRows.length > 0 ? `${sentimentBreadthRows.length}d` : 'Max';
-        }
-    }
-    const rows = sentimentDays === 'max' ? sentimentBreadthRows : sentimentBreadthRows.slice(0, sentimentDays);
-    if (el.sentimentDaysCount) {
-        el.sentimentDaysCount.textContent = `${rows.length} day${rows.length === 1 ? '' : 's'}`;
-    }
-    updateSentimentChart(rows);
-    if (rows.length === 0) {
-        el.sentimentTbody.innerHTML = '<tr><td colspan="5" class="sent-empty">No daily data yet — open Fetching → Sentiment → Sync Max</td></tr>';
-        return;
-    }
-    const renderCell = (val) => {
-        if (val == null || !Number.isFinite(val)) {
-            return '<td class="sent-empty">—</td>';
-        }
-        const cls = val >= 0.5 ? 'sent-bull' : 'sent-bear';
-        return `<td class="${cls}">${val.toFixed(2)}</td>`;
-    };
-    el.sentimentTbody.innerHTML = rows.map(r =>
-        `<tr>` +
-        `<td class="sent-date">${r.date}</td>` +
-        renderCell(r.ma10) +
-        renderCell(r.ma20) +
-        renderCell(r.ma50) +
-        renderCell(r.ma200) +
-        `</tr>`
-    ).join('');
-}
-
 function getActiveJjBars() {
     if (!indicesSectorsRawData) return [];
     if (jjCapPct > 0 && Math.abs(jjCapPct - 50) >= 1e-6 && Array.isArray(jjCapBars)) {
@@ -5283,21 +5016,6 @@ function updateMarketSignal() {
 
     el.chartMarketSignal.classList.remove('hidden');
     el.chartMarketSignal.title = parts.join('\n');
-}
-
-async function loadSentimentBreadth() {
-    try {
-        const res = await fetch('/api/sentiment/breadth');
-        if (!res.ok) return;
-        sentimentBreadthRows = await res.json();
-        if (el.sentimentTbody && !el.sentimentView?.classList.contains('hidden')) {
-            renderSentimentData();
-        } else if (el.sentimentTbody) {
-            renderSentimentData();
-        }
-    } catch {
-        // ignore transient error
-    }
 }
 
 if (el.btnModuleSwitcher && el.moduleMenu) {
@@ -5677,7 +5395,7 @@ document.addEventListener('keydown', (e) => {
 
 // --- Sync Status Polling & Live Countdown ---
 let lastSyncStatus = null;
-let lastSentimentDaysFetched = -1;
+let lastMarketDaysFetched = -1;
 let wasSyncRunning = false;
 
 function formatDuration(totalSec) {
@@ -5698,7 +5416,7 @@ function renderSyncStatusText() {
     el.syncStatusText.classList.remove('running', 'partial', 'complete', 'error', 'warn');
 
     let statusNote = '';
-    if (s.running && s.phase !== 'SENTIMENT_HISTORY') {
+    if (s.running && s.phase !== 'MARKET_HISTORY') {
         const nextWaitSec = (s.nextCallAtEpochMs && s.nextCallAtEpochMs > Date.now())
             ? Math.max(1, Math.ceil((s.nextCallAtEpochMs - Date.now()) / 1000))
             : 0;
@@ -5743,7 +5461,7 @@ function renderSyncStatusText() {
     const hourlyText = `${s.hourlyTickersFetched}/${s.hourlyTickersTotal}`;
 
     let statusValHtml;
-    if (s.running && s.phase !== 'SENTIMENT_HISTORY' && statusNote) {
+    if (s.running && s.phase !== 'MARKET_HISTORY' && statusNote) {
         statusValHtml = statusNote.replace('<span class="sep">·</span>', '');
     } else if (s.phase === 'ERROR' || s.phase === 'NO_NEW_DATA') {
         statusValHtml = statusNote.replace('<span class="sep">·</span>', '');
@@ -5877,42 +5595,39 @@ async function pollSyncStatus() {
         }
         if (el.tabFetching) el.tabFetching.classList.toggle('auto-sync-on', autoOn && !allDone);
         updateFetchingTabHighlight();
-        const isSentimentRunning = s.running && (s.phase === 'SENTIMENT_HISTORY' || s.phase === 'SENTIMENT_NEW');
-        const daysHave = s.sentimentDaysFetched ?? s.dailyDaysFetched ?? 0;
-        const sentMissing = s.sentimentMissingNewDays ?? 0;
-        const sentNewBadge = document.getElementById('sentiment-new-missing-badge');
-        if (sentNewBadge) {
-            sentNewBadge.textContent = sentMissing > 0
-                ? `${sentMissing} day${sentMissing === 1 ? '' : 's'} missing`
+        const isMarketRunning = s.running && (s.phase === 'MARKET_HISTORY' || s.phase === 'MARKET_NEW');
+        const daysHave = s.marketDaysFetched ?? s.dailyDaysFetched ?? 0;
+        const marketMissing = s.marketMissingNewDays ?? 0;
+        const marketNewBadge = document.getElementById('market-new-missing-badge');
+        if (marketNewBadge) {
+            marketNewBadge.textContent = marketMissing > 0
+                ? `${marketMissing} day${marketMissing === 1 ? '' : 's'} missing`
                 : 'Up to date';
-            sentNewBadge.style.color = sentMissing > 0 ? '#facc15' : '';
+            marketNewBadge.style.color = marketMissing > 0 ? '#facc15' : '';
         }
-        const toggleSentAuto = document.getElementById('toggle-sentiment-auto-sync');
-        if (toggleSentAuto && !isUpdatingSentimentAuto) toggleSentAuto.checked = Boolean(s.sentimentAutoSyncEnabled);
-        const btnSentNew = document.getElementById('btn-sync-sentiment-new');
-        if (btnSentNew) btnSentNew.disabled = s.running || sentMissing === 0;
+        const toggleMarketAuto = document.getElementById('toggle-market-auto-sync');
+        if (toggleMarketAuto && !isUpdatingMarketAuto) toggleMarketAuto.checked = Boolean(s.marketAutoSyncEnabled);
+        const btnMarketNew = document.getElementById('btn-sync-market-new');
+        if (btnMarketNew) btnMarketNew.disabled = s.running || marketMissing === 0;
 
-        const sentPct = daysHave > 0 ? 100 : 0;
-        if (el.sentimentSyncStatusText) {
-            el.sentimentSyncStatusText.textContent = isSentimentRunning
+        const marketPct = daysHave > 0 ? 100 : 0;
+        if (el.marketSyncStatusText) {
+            el.marketSyncStatusText.textContent = isMarketRunning
                 ? `${s.message || `${daysHave} days`}`
                 : `${daysHave} days`;
         }
-        if (el.sentimentPctText) el.sentimentPctText.textContent = isSentimentRunning ? `${daysHave}d` : `${sentPct}%`;
-        if (el.sentimentStocksCount && s.universeCount > 0) {
-            el.sentimentStocksCount.textContent = String(s.universeCount);
-        }
-        if (el.sentimentProgressFill) el.sentimentProgressFill.style.width = `${sentPct}%`;
-        if (el.sentimentProgressEta) {
-            el.sentimentProgressEta.textContent = isSentimentRunning
+        if (el.marketPctText) el.marketPctText.textContent = isMarketRunning ? `${daysHave}d` : `${marketPct}%`;
+        if (el.marketProgressFill) el.marketProgressFill.style.width = `${marketPct}%`;
+        if (el.marketProgressEta) {
+            el.marketProgressEta.textContent = isMarketRunning
                 ? 'Fetching to plan limit...'
                 : (daysHave > 0 ? 'Synced' : 'Ready');
         }
-        if (el.btnSyncSentiment) {
-            el.btnSyncSentiment.disabled = s.running;
+        if (el.btnSyncMarket) {
+            el.btnSyncMarket.disabled = s.running;
         }
-        if (el.btnSyncSentimentStop) {
-            el.btnSyncSentimentStop.classList.toggle('hidden', !isSentimentRunning);
+        if (el.btnSyncMarketStop) {
+            el.btnSyncMarketStop.classList.toggle('hidden', !isMarketRunning);
         }
         el.btnSyncStop.classList.toggle('hidden', autoOn || !s.running);
         const isWaitingData = s.running && s.phase === 'WAITING_DATA';
@@ -5938,14 +5653,12 @@ async function pollSyncStatus() {
             state.chartCache.clear();
             await Promise.all([loadWatchlist(true), loadScreener(true), loadAllStocks(true)]);
             pollAllStocksFetchStatus();
-            if (localStorage.getItem('cr_active_module') === 'sentiment') {
-                loadSentimentBreadth();
+            if (localStorage.getItem('cr_active_module') === 'indices-sectors') {
                 loadIndicesSectors();
             }
-        } else if (isSentimentRunning && (s.dailyDaysFetched ?? 0) !== lastSentimentDaysFetched) {
-            lastSentimentDaysFetched = s.dailyDaysFetched ?? 0;
-            if (localStorage.getItem('cr_active_module') === 'sentiment') {
-                loadSentimentBreadth();
+        } else if (isMarketRunning && (s.dailyDaysFetched ?? 0) !== lastMarketDaysFetched) {
+            lastMarketDaysFetched = s.dailyDaysFetched ?? 0;
+            if (localStorage.getItem('cr_active_module') === 'indices-sectors') {
                 loadIndicesSectors();
             }
         } else if (hourlyProgressed && state.activeTab !== 'logs' && state.selectedIndex >= 0 && state.activeSymbol) {
@@ -6004,15 +5717,15 @@ el.btnSyncStop.addEventListener('click', async () => {
     pollSyncStatus();
 });
 
-if (el.btnSyncSentiment) {
-    el.btnSyncSentiment.addEventListener('click', async () => {
-        await fetch('/api/sync/sentiment-history', { method: 'POST' });
+if (el.btnSyncMarket) {
+    el.btnSyncMarket.addEventListener('click', async () => {
+        await fetch('/api/sync/market-history', { method: 'POST' });
         pollSyncStatus();
     });
 }
 
-if (el.btnSyncSentimentStop) {
-    el.btnSyncSentimentStop.addEventListener('click', async () => {
+if (el.btnSyncMarketStop) {
+    el.btnSyncMarketStop.addEventListener('click', async () => {
         await fetch('/api/sync/stop', { method: 'POST' });
         pollSyncStatus();
     });
@@ -6613,29 +6326,29 @@ async function pollIndicesSectorsFetchStatus() {
     }
 }
 
-const btnSyncSentimentNewEl = document.getElementById('btn-sync-sentiment-new');
-if (btnSyncSentimentNewEl) {
-    btnSyncSentimentNewEl.addEventListener('click', async () => {
-        btnSyncSentimentNewEl.disabled = true;
-        await fetch('/api/sync/sentiment-new', { method: 'POST' });
+const btnSyncMarketNewEl = document.getElementById('btn-sync-market-new');
+if (btnSyncMarketNewEl) {
+    btnSyncMarketNewEl.addEventListener('click', async () => {
+        btnSyncMarketNewEl.disabled = true;
+        await fetch('/api/sync/market-new', { method: 'POST' });
         pollSyncStatus();
     });
 }
 
-let isUpdatingSentimentAuto = false;
-const toggleSentimentAutoEl = document.getElementById('toggle-sentiment-auto-sync');
-if (toggleSentimentAutoEl) {
-    toggleSentimentAutoEl.addEventListener('change', async () => {
-        isUpdatingSentimentAuto = true;
+let isUpdatingMarketAuto = false;
+const toggleMarketAutoEl = document.getElementById('toggle-market-auto-sync');
+if (toggleMarketAutoEl) {
+    toggleMarketAutoEl.addEventListener('change', async () => {
+        isUpdatingMarketAuto = true;
         try {
-            await fetch('/api/sync/sentiment-auto', {
+            await fetch('/api/sync/market-auto', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ enabled: toggleSentimentAutoEl.checked }),
+                body: JSON.stringify({ enabled: toggleMarketAutoEl.checked }),
             });
             await pollSyncStatus();
         } finally {
-            isUpdatingSentimentAuto = false;
+            isUpdatingMarketAuto = false;
         }
     });
 }
@@ -6880,7 +6593,6 @@ if (el.btnShutdownServer) {
     loadSyncLogs();
     loadChartAvailability();
     loadBackupStatus();
-    loadSentimentBreadth();
     loadIndicesSectors();
 
     if (initialTab === 'watchlist') {
