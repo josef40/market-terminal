@@ -5615,6 +5615,11 @@ document.addEventListener('keydown', (e) => {
     } else if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) {
         e.preventDefault();
         redoDrawing();
+    } else if (e.key === 'Escape' && activeTool !== 'cross') {
+        e.preventDefault();
+        activeStroke = null;
+        activeStrokePx = null;
+        setTool('cross');
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'q' || e.key === 'Q')) {
         e.preventDefault();
         setTool('cross');
