@@ -22,10 +22,10 @@ import java.util.concurrent.ConcurrentHashMap;
 @RequiredArgsConstructor
 public class CustomIndexService {
 
-    public static final List<String> CUSTOM_SYMBOLS = List.of("JJ", "JJ_CAP", "JJDV", "JJDV20");
+    public static final List<String> CUSTOM_SYMBOLS = List.of("DI", "DI20");
     private static final double BASE_INDEX = 100.0;
     private static final String VERSION_KEY = "custom_index_version";
-    private static final String CURRENT_VERSION = "8";
+    private static final String CURRENT_VERSION = "9";
 
     public record CustomIndexMoverRow(
         LocalDate date,
@@ -41,8 +41,7 @@ public class CustomIndexService {
     private final DailyBarRepository dailyBarRepository;
 
     private volatile boolean tableEnsured = false;
-    private final Map<Double, List<HourlyBarDto>> customCapCache = new ConcurrentHashMap<>();
-    private final Map<String, Map<String, List<CustomIndexMoverRow>>> moversCache = new ConcurrentHashMap<>();
+    private final Map<Boolean, List<CustomIndexMoverRow>> moversCache = new ConcurrentHashMap<>();
 
     private void ensureTable() {
         if (tableEnsured) return;
@@ -101,135 +100,21 @@ public class CustomIndexService {
         }
     }
 
-    public List<HourlyBarDto> getEqualWeightWithCap(double capPct) {
-        if (!Double.isFinite(capPct) || capPct <= 0) {
-            return getCustomIndexBars().getOrDefault("JJ", List.of());
-        }
-        double rounded = Math.round(capPct * 100.0) / 100.0;
-        if (Math.abs(rounded - 50.0) < 1e-6) {
-            return getCustomIndexBars().getOrDefault("JJ_CAP", List.of());
-        }
-        return customCapCache.computeIfAbsent(rounded, pct -> computeEqualWeightWithCap(pct / 100.0));
+    public Map<String, List<CustomIndexMoverRow>> getCustomIndexMovers(boolean dv20) {
+        List<CustomIndexMoverRow> rows = moversCache.computeIfAbsent(dv20, this::queryTopLiquidMovers);
+        return Map.of("di", rows);
     }
 
-    private List<HourlyBarDto> computeEqualWeightWithCap(double cap) {
-        String sql = """
-            WITH stock_returns AS (
-                SELECT
-                    b.trade_date,
-                    b.open,
-                    b.high,
-                    b.low,
-                    b.close,
-                    b.volume,
-                    LAG(b.close) OVER (PARTITION BY b.symbol ORDER BY b.trade_date ASC) AS prev_close
-                FROM daily_bar b
-                INNER JOIN ticker t ON t.symbol = b.symbol
-                WHERE t.active = true
-                  AND t.primary_exchange IN (:exchanges)
-                  AND t.type IN (:types)
-            ),
-            valid_returns AS (
-                SELECT
-                    trade_date,
-                    GREATEST(-:cap, LEAST(:cap, (open - prev_close) / prev_close)) AS c_open,
-                    GREATEST(-:cap, LEAST(:cap, (high - prev_close) / prev_close)) AS c_high,
-                    GREATEST(-:cap, LEAST(:cap, (low - prev_close) / prev_close)) AS c_low,
-                    GREATEST(-:cap, LEAST(:cap, (close - prev_close) / prev_close)) AS c_close,
-                    (close * volume) AS cur_dv
-                FROM stock_returns
-                WHERE prev_close > 0
-                  AND open > 0 AND high > 0 AND low > 0 AND close > 0
-            )
-            SELECT
-                trade_date,
-                AVG(c_open) AS ew_open,
-                AVG(c_high) AS ew_high,
-                AVG(c_low) AS ew_low,
-                AVG(c_close) AS ew_close,
-                COALESCE(SUM(cur_dv), 0) AS total_dv
-            FROM valid_returns
-            GROUP BY trade_date
-            ORDER BY trade_date ASC
-            """;
-
+    private List<CustomIndexMoverRow> queryTopLiquidMovers(boolean dv20) {
         MapSqlParameterSource params = new MapSqlParameterSource()
             .addValue("exchanges", ScreenerService.DEFAULT_EXCHANGES)
-            .addValue("types", ScreenerService.DEFAULT_TYPES)
-            .addValue("cap", cap);
-
-        List<Object[]> rows = namedJdbcTemplate.query(sql, params, (rs, rowNum) -> new Object[] {
-            rs.getDate("trade_date").toLocalDate(),
-            rs.getDouble("ew_open"), rs.getDouble("ew_high"), rs.getDouble("ew_low"), rs.getDouble("ew_close"),
-            rs.getDouble("total_dv")
-        });
-
-        List<HourlyBarDto> bars = new ArrayList<>(rows.size());
-        double prev = BASE_INDEX;
-        for (Object[] r : rows) {
-            LocalDate d = (LocalDate) r[0];
-            double ro = (double) r[1];
-            double rh = (double) r[2];
-            double rl = (double) r[3];
-            double rc = (double) r[4];
-            double vol = (double) r[5];
-
-            double open = Math.max(0.01, prev * (1.0 + ro));
-            double close = Math.max(0.01, prev * (1.0 + rc));
-            double high = Math.max(Math.max(open, close), prev * (1.0 + rh));
-            double low = Math.max(0.01, Math.min(Math.min(open, close), prev * (1.0 + rl)));
-            prev = close;
-
-            bars.add(new HourlyBarDto(d.atStartOfDay(ZoneOffset.UTC).toEpochSecond(), open, high, low, close, vol));
-        }
-        return bars;
-    }
-
-    public Map<String, List<CustomIndexMoverRow>> getCustomIndexMovers(double capPct, boolean dv20) {
-        double clamped = (!Double.isFinite(capPct) || capPct <= 0) ? 0.0 : Math.round(capPct * 100.0) / 100.0;
-        String key = clamped + ":" + dv20;
-        return moversCache.computeIfAbsent(key, k -> queryCustomIndexMovers(clamped / 100.0, dv20));
-    }
-
-    private Map<String, List<CustomIndexMoverRow>> queryCustomIndexMovers(double capFrac, boolean dv20) {
-        MapSqlParameterSource params = new MapSqlParameterSource()
-            .addValue("exchanges", ScreenerService.DEFAULT_EXCHANGES)
-            .addValue("types", ScreenerService.DEFAULT_TYPES)
-            .addValue("cap", capFrac);
-
-        String jjBaseCte = """
-              WITH stock_returns AS (
-                  SELECT
-                      b.symbol,
-                      b.trade_date,
-                      b.close,
-                      b.volume,
-                      LAG(b.close) OVER (PARTITION BY b.symbol ORDER BY b.trade_date ASC) AS prev_close
-                  FROM daily_bar b
-                  INNER JOIN ticker t ON t.symbol = b.symbol
-                  WHERE t.active = true
-                    AND t.primary_exchange IN (:exchanges)
-                    AND t.type IN (:types)
-              ),
-              ranked AS (
-                  SELECT
-                      symbol,
-                      trade_date,
-                      close,
-                      (close * volume) AS cur_dv,
-                      (close - prev_close) / prev_close AS r_close
-                  FROM stock_returns
-                  WHERE prev_close > 0 AND close > 0
-              )
-              """;
-
-        String jjSql = jjBaseCte + "SELECT trade_date, symbol, r_close * 100.0 AS pct_move, close, cur_dv AS dv, 0.0 AS dv_share_pct FROM ranked WHERE r_close > 5.0 ORDER BY r_close DESC LIMIT 500";
+            .addValue("types", ScreenerService.DEFAULT_TYPES);
 
         String dvWeightExpr = dv20
             ? "AVG(b.close * b.volume) OVER (PARTITION BY b.symbol ORDER BY b.trade_date ASC ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING)"
             : "LAG(b.close * b.volume) OVER (PARTITION BY b.symbol ORDER BY b.trade_date ASC)";
 
-        String jjdvSql = """
+        String sql = """
             WITH stock_returns AS (
                 SELECT
                     b.symbol,
@@ -276,19 +161,14 @@ public class CustomIndexService {
             LIMIT 100
             """.formatted(dvWeightExpr);
 
-        org.springframework.jdbc.core.RowMapper<CustomIndexMoverRow> mapper = (rs, rn) -> new CustomIndexMoverRow(
+        return namedJdbcTemplate.query(sql, params, (rs, rn) -> new CustomIndexMoverRow(
             rs.getDate("trade_date").toLocalDate(),
             rs.getString("symbol"),
             rs.getDouble("pct_move"),
             rs.getDouble("close"),
             rs.getDouble("dv"),
             rs.getDouble("dv_share_pct")
-        );
-
-        List<CustomIndexMoverRow> jjRows = namedJdbcTemplate.query(jjSql, params, mapper);
-        List<CustomIndexMoverRow> jjdvRows = namedJdbcTemplate.query(jjdvSql, params, mapper);
-
-        return Map.of("jj", jjRows, "jjdv", jjdvRows);
+        ));
     }
 
     private Map<String, List<HourlyBarDto>> loadStoredBars() {
@@ -348,10 +228,6 @@ public class CustomIndexService {
                     (high - prev_close) / prev_close AS r_high,
                     (low - prev_close) / prev_close AS r_low,
                     (close - prev_close) / prev_close AS r_close,
-                    GREATEST(-0.50, LEAST(0.50, (open - prev_close) / prev_close)) AS c_open,
-                    GREATEST(-0.50, LEAST(0.50, (high - prev_close) / prev_close)) AS c_high,
-                    GREATEST(-0.50, LEAST(0.50, (low - prev_close) / prev_close)) AS c_low,
-                    GREATEST(-0.50, LEAST(0.50, (close - prev_close) / prev_close)) AS c_close,
                     COALESCE(prev_dv, 0) AS w_dv1,
                     COALESCE(avg_dv_20, 0) AS w_dv20,
                     (close * volume) AS cur_dv
@@ -361,14 +237,6 @@ public class CustomIndexService {
             )
             SELECT
                 trade_date,
-                AVG(r_open) AS ew_open,
-                AVG(r_high) AS ew_high,
-                AVG(r_low) AS ew_low,
-                AVG(r_close) AS ew_close,
-                AVG(c_open) AS ewc_open,
-                AVG(c_high) AS ewc_high,
-                AVG(c_low) AS ewc_low,
-                AVG(c_close) AS ewc_close,
                 SUM(r_open * w_dv1) / NULLIF(SUM(w_dv1), 0) AS dv1_open,
                 SUM(r_high * w_dv1) / NULLIF(SUM(w_dv1), 0) AS dv1_high,
                 SUM(r_low * w_dv1) / NULLIF(SUM(w_dv1), 0) AS dv1_low,
@@ -389,22 +257,20 @@ public class CustomIndexService {
 
         List<Object[]> rows = namedJdbcTemplate.query(sql, params, (rs, rowNum) -> new Object[] {
             rs.getDate("trade_date").toLocalDate(),
-            rs.getDouble("ew_open"), rs.getDouble("ew_high"), rs.getDouble("ew_low"), rs.getDouble("ew_close"),
-            rs.getDouble("ewc_open"), rs.getDouble("ewc_high"), rs.getDouble("ewc_low"), rs.getDouble("ewc_close"),
             rs.getDouble("dv1_open"), rs.getDouble("dv1_high"), rs.getDouble("dv1_low"), rs.getDouble("dv1_close"),
             rs.getDouble("dv20_open"), rs.getDouble("dv20_high"), rs.getDouble("dv20_low"), rs.getDouble("dv20_close"),
             rs.getDouble("total_dv")
         });
 
-        List<Object[]> batch = new ArrayList<>(rows.size() * 4);
-        double[] prev = { BASE_INDEX, BASE_INDEX, BASE_INDEX, BASE_INDEX };
-        String[] syms = { "JJ", "JJ_CAP", "JJDV", "JJDV20" };
+        List<Object[]> batch = new ArrayList<>(rows.size() * 2);
+        double[] prev = { BASE_INDEX, BASE_INDEX };
+        String[] syms = { "DI", "DI20" };
 
         for (Object[] r : rows) {
             LocalDate d = (LocalDate) r[0];
             Date sqlDate = Date.valueOf(d);
-            double vol = (double) r[17];
-            for (int k = 0; k < 4; k++) {
+            double vol = (double) r[9];
+            for (int k = 0; k < 2; k++) {
                 int baseIdx = 1 + k * 4;
                 double ro = (double) r[baseIdx];
                 double rh = (double) r[baseIdx + 1];
@@ -423,7 +289,6 @@ public class CustomIndexService {
         }
 
         jdbcTemplate.update("DELETE FROM custom_index_bar");
-        customCapCache.clear();
         moversCache.clear();
         if (!batch.isEmpty()) {
             jdbcTemplate.batchUpdate(

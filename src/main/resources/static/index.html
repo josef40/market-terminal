@@ -142,8 +142,7 @@
                 </div>
                 <div id="chart-market-signal" class="chart-market-signal hidden">
                     <span class="market-signal-label">Market signal:</span>
-                    <span id="market-signal-dot-jj" class="market-signal-dot"></span>
-                    <span id="market-signal-dot-jjdv" class="market-signal-dot"></span>
+                    <span id="market-signal-dot-di" class="market-signal-dot"></span>
                 </div>
                 <div id="chart-clock" class="chart-clock"></div>
                 <div id="sector-indicator" class="sector-indicator hidden"></div>
@@ -230,14 +229,12 @@
                         </div>
                         <div class="is-section is-section-custom">
                             <div class="is-section-title">Custom US Indices</div>
-                            <div id="is-grid-custom" class="is-grid is-grid-custom"></div>
-                            <div id="is-jj-movers" class="is-movers-panel is-movers-left">
-                                <div class="is-movers-head" id="is-jj-high-title">&gt;500%</div>
-                                <div class="is-movers-body" id="is-jj-high-body"></div>
-                            </div>
-                            <div id="is-jjdv-movers" class="is-movers-panel is-movers-right">
-                                <div class="is-movers-head" id="is-jjdv-movers-title">Top 100 Most Liquid</div>
-                                <div class="is-movers-body" id="is-jjdv-movers-body"></div>
+                            <div class="is-custom-body">
+                                <div id="is-grid-custom" class="is-grid is-grid-custom"></div>
+                                <div id="is-di-movers" class="is-movers-panel">
+                                    <div class="is-movers-head" id="is-di-movers-title">Top 100 Most Liquid</div>
+                                    <div class="is-movers-body" id="is-di-movers-body"></div>
+                                </div>
                             </div>
                         </div>
                         <div class="is-section">
@@ -460,32 +457,32 @@
                             </div>
                             <div class="fetching-section fetching-sync-box">
                                 <div class="fetching-section-header">
-                                    <span>JJ / JJDV · New Fill</span>
+                                    <span>Dinson Index · New Fill</span>
                                     <span id="market-new-missing-badge" class="fetching-section-hint">Up to date</span>
                                 </div>
                                 <div class="fetching-section-body">
                                     <div class="fetching-sync-top">
-                                        <label class="auto-sync-toggle" title="Auto-catch up missing recent US Market daily bars (for JJ / JJDV) after main Auto Sync finishes">
+                                        <label class="auto-sync-toggle" title="Auto-catch up missing recent US Market daily bars (for Dinson Index) after main Auto Sync finishes">
                                             <input type="checkbox" id="toggle-market-auto-sync" />
                                             <span class="toggle-slider"></span>
                                             <span class="toggle-label">Auto Sync</span>
                                         </label>
                                         <div class="fetching-sync-buttons">
-                                            <button id="btn-sync-market-new" class="btn-primary btn-xs" title="Fetch missing recent US Market daily bars for JJ / JJDV">Sync New</button>
+                                            <button id="btn-sync-market-new" class="btn-primary btn-xs" title="Fetch missing recent US Market daily bars for Dinson Index">Sync New</button>
                                         </div>
                                     </div>
                                 </div>
                             </div>
                             <div class="fetching-section fetching-sync-box">
                                 <div class="fetching-section-header">
-                                    <span>JJ / JJDV · Older Fill (Max)</span>
+                                    <span>Dinson Index · Older Fill (Max)</span>
                                     <span class="fetching-section-hint">Manual only · 1 call/day</span>
                                 </div>
                                 <div class="fetching-section-body">
                                     <div class="fetching-sync-top">
                                         <span id="market-progress-eta" class="pane-count">Ready</span>
                                         <div class="fetching-sync-buttons">
-                                            <button id="btn-sync-market" class="btn-primary btn-xs" title="Fetch all available older US Market daily bars for JJ / JJDV (stops at plan limit)">Sync Max</button>
+                                            <button id="btn-sync-market" class="btn-primary btn-xs" title="Fetch all available older US Market daily bars for Dinson Index (stops at plan limit)">Sync Max</button>
                                             <button id="btn-sync-market-stop" class="btn-danger btn-xs hidden">Stop</button>
                                         </div>
                                     </div>

@@ -1857,7 +1857,6 @@ body.non-charting-mode .chart-stage::after {
 
 .is-top-bar + .is-section {
     margin-top: 14px;
-    border-top: 1px solid var(--border);
 }
 
 .is-section-title {
@@ -1869,6 +1868,7 @@ body.non-charting-mode .chart-stage::after {
     text-align: center;
     padding: 6px 10px;
     background: rgba(13, 17, 23, 0.55);
+    border-top: 1px solid var(--border);
     border-left: 1px solid var(--border);
     border-right: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
@@ -1956,6 +1956,15 @@ body.non-charting-mode .chart-stage::after {
     position: relative;
 }
 
+.is-section-custom .is-section-title {
+    margin-left: calc(50% - 300px);
+    width: calc(50% + 300px);
+}
+
+.is-custom-body {
+    position: relative;
+}
+
 .is-movers-panel {
     position: absolute;
     top: 0;
@@ -1981,9 +1990,24 @@ body.non-charting-mode .chart-stage::after {
     border-right: 1px solid var(--border);
 }
 
-@media (max-width: 1350px) {
+#is-di-movers {
+    left: calc(50% + 300px);
+    right: 0;
+    width: auto;
+    border-top: none;
+    border-right: 1px solid var(--border);
+}
+
+@media (max-width: 1020px) {
     .is-movers-panel {
         display: none;
+    }
+
+    .is-section-custom .is-section-title {
+        width: 600px;
+        max-width: 100%;
+        margin-left: auto;
+        margin-right: auto;
     }
 }
 
@@ -2066,7 +2090,10 @@ body.non-charting-mode .chart-stage::after {
 
 .is-grid-custom {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: 1fr;
+    width: 600px;
+    max-width: 100%;
+    margin: 0 auto;
     gap: 0;
 }
 

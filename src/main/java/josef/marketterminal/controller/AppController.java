@@ -123,16 +123,10 @@ public class AppController {
         return result;
     }
 
-    @GetMapping("/custom-indices/jj")
-    public List<HourlyBarDto> getCustomJjWithCap(@RequestParam(defaultValue = "0") double capPct) {
-        return customIndexService.getEqualWeightWithCap(capPct);
-    }
-
     @GetMapping("/custom-indices/movers")
     public Map<String, List<CustomIndexService.CustomIndexMoverRow>> getCustomIndexMovers(
-            @RequestParam(defaultValue = "0") double capPct,
             @RequestParam(defaultValue = "false") boolean dv20) {
-        return customIndexService.getCustomIndexMovers(capPct, dv20);
+        return customIndexService.getCustomIndexMovers(dv20);
     }
 
     @GetMapping("/stocks")
