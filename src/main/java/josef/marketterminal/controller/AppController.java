@@ -26,6 +26,7 @@ import josef.marketterminal.repository.TickerRepository;
 import josef.marketterminal.repository.WatchlistRepository;
 import josef.marketterminal.repository.WatchlistSectionRepository;
 import josef.marketterminal.service.CustomIndexService;
+import josef.marketterminal.service.InsiderService;
 import josef.marketterminal.service.ScreenerBackupService;
 import josef.marketterminal.service.ScreenerService;
 import josef.marketterminal.service.SyncService;
@@ -64,6 +65,7 @@ public class AppController {
     private final ScreenerService screenerService;
     private final ScreenerBackupService screenerBackupService;
     private final CustomIndexService customIndexService;
+    private final InsiderService insiderService;
     private final SyncService syncService;
     private final DailyBarRepository dailyBarRepository;
     private final HourlyBarRepository hourlyBarRepository;
@@ -586,6 +588,16 @@ public class AppController {
         customIndexService.refreshCustomIndices();
         syncService.clearChartCaches();
         return ResponseEntity.ok(status);
+    }
+
+    @GetMapping("/insider/trades")
+    public Map<String, Object> getInsiderTrades() {
+        return Map.of("trades", insiderService.getCachedTrades());
+    }
+
+    @PostMapping("/insider/refresh")
+    public InsiderService.RefreshResult refreshInsiderTrades() {
+        return insiderService.refreshLatestTrades();
     }
 
     @DeleteMapping("/database")

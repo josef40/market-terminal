@@ -14,7 +14,8 @@ public class PageController {
         "/holidays",
         "/holiday",
         "/insider",
-        "/{symbol:^(?!api$|index\\.html$|charting$|indices-sectors$|holidays$|holiday$|insider$)(?!.*\\.(?:css|js|html|svg|png|ico|json|map|txt)$)[A-Za-z0-9.-]{1,12}$}"
+        "/insider-activity",
+        "/{symbol:^(?!api$|index\\.html$|charting$|indices-sectors$|holidays$|holiday$|insider$|insider-activity$)(?!.*\\.(?:css|js|html|svg|png|ico|json|map|txt)$)[A-Za-z0-9.-]{1,12}$}"
     })
     public String symbolPage() {
         return "forward:/index.html";

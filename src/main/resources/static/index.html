@@ -8,10 +8,10 @@
     <title>Market Terminal</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="icon" href="/favicon.png" type="image/png">
-    <link rel="stylesheet" href="/style.css?v=190">
+    <link rel="stylesheet" href="/style.css?v=204">
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
         defer></script>
-    <script src="/script.js?v=154" defer></script>
+    <script src="/script.js?v=164" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -270,9 +270,34 @@
                     <div id="hol-tooltip" class="hol-tooltip hidden"></div>
                 </div>
                 <div id="insider-view" class="insider-view hidden">
-                    <div class="insider-empty-wrap">
-                        <div class="insider-empty-title">Insider Activity</div>
-                        <div class="insider-empty-sub">SEC Form 4 insider buys &amp; sells</div>
+                    <div class="insider-scroll-wrap">
+                        <div class="insider-content">
+                        <div class="insider-top">
+                            <div class="insider-title-row">
+                                <div class="insider-title">Insider Activity</div>
+                                <span id="insider-status-text" class="insider-status-text">Open-market buys (Form 4)</span>
+                            </div>
+                            <button id="btn-insider-refresh" class="btn-primary btn-xs" type="button" title="Fetch latest Form 4 insider buys from SEC EDGAR">Refresh</button>
+                        </div>
+                        <div class="insider-table-wrap">
+                            <table class="insider-table">
+                                <thead>
+                                    <tr>
+                                        <th>Date / Time</th>
+                                        <th>Ticker</th>
+                                        <th>Name</th>
+                                        <th>Title</th>
+                                        <th>Price</th>
+                                        <th>% Owned</th>
+                                        <th>Bought ($)</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="insider-tbody">
+                                    <tr><td colspan="7" class="insider-empty-cell">Click Refresh to load latest Form 4 insider buys</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -293,7 +318,7 @@
                         <button class="module-option active" type="button" data-module="charting" data-desc="Watchlist, Screener, Drawings &amp; Sync">Charting</button>
                         <button class="module-option" type="button" data-module="indices-sectors" data-desc="Major market indices &amp; sector ETFs">Indices &amp; Sectors</button>
                         <button class="module-option" type="button" data-module="holidays" data-desc="Market holidays &amp; early closes">Holidays</button>
-                        <button class="module-option" type="button" data-module="insider" data-desc="SEC Form 4 insider buys &amp; sells">Insider Activity</button>
+                        <button class="module-option" type="button" data-module="insider-activity" data-desc="SEC Form 4 insider buys &amp; sells">Insider Activity</button>
                     </div>
                 </div>
                 <div id="fetching-dropdown" class="fetching-dropdown">
