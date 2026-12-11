@@ -1,16 +1,15 @@
 # 📊 Market Terminal
 
-Market terminal built with Spring Boot and Massive API. Featuring multi-timeframe charting, screening, watchlist management, interactive drawing tools, and more.
+Market terminal built with Spring Boot, Massive API, Nasdaq API, and SEC EDGAR. Featuring multi-timeframe charting, stock screening, custom market indices, insider activity tracking, watchlist management, and interactive drawing tools.
 
 ## ✨ Features
-* Multi-Timeframe Charting `M` `W` `D` `H` `15m` `1m`
-* Tools: Crosshair, Pencil, Measure, Horizontal Line, Trend Line, Box
-* Watchlist
-* Screener
-* Daily Syncing
-* Batch Fetching
-* Sync Logs
-* Drawing History
+* **Multi-Timeframe Charting:** `M` `W` `D` `1h` `15m` `1m`, moving averages (`10`, `20`, `50`, `200`), LOD indicator, zoom lock/stepper, and next earnings indicator
+* **Drawing Tools:** Crosshair, Measure, Freehand Pencil, Horizontal Line, Trend Line, Box, and Text
+* **Screener & Watchlist:** Automated screener (`20d $Vol ≥ $1M`, `20d ADR% ≥ 4%`, above `10` or `20` SMA), watchlist sections, color-tagging, sort by color, and position size calculator
+* **Indices & Sectors:** Custom **Dinson Index (`?DI`)** (dollar-volume weighted, `1d`/`20d` toggle, wick scaling, expandable Top 100 Most Liquid panel), Major Market Indices (`SPY`, `QQQ`, `IWM`), and 11 US Sector ETFs
+* **Holidays:** Interactive US market holidays & early closes calendar
+* **Insider Activity (`/insider-activity`):** Today's SEC EDGAR Form 4 open-market buys with `$ Bought`, `% Owned`, cluster-buy ticker coloring, and one-click chart opening
+* **Syncing & Backups:** Daily & hourly auto-sync, batch fetching, screener backup/restore, and sync logs
 
 ## 🧬 Architecture
 * **Frontend:** HTML, CSS, JavaScript, LightweightCharts 4.2.3
@@ -41,7 +40,7 @@ market-terminal/
 │       │           │   ├── ChartDrawing.java
 │       │           │   ├── DailyBar.java
 │       │           │   ├── HourlyBar.java
-│       │           │   ├── SyncLog.java
+│       │           │   ├── InsiderTrade.java
 │       │           │   ├── SyncLog.java
 │       │           │   ├── SyncState.java
 │       │           │   ├── Ticker.java
@@ -53,7 +52,7 @@ market-terminal/
 │       │           │   ├── ChartDrawingRepository.java
 │       │           │   ├── DailyBarRepository.java
 │       │           │   ├── HourlyBarRepository.java
-│       │           │   ├── SentimentBreadthRepository.java
+│       │           │   ├── InsiderTradeRepository.java
 │       │           │   ├── SyncLogRepository.java
 │       │           │   ├── SyncStateRepository.java
 │       │           │   ├── TickerRepository.java
@@ -62,13 +61,13 @@ market-terminal/
 │       │           ├── service/
 │       │           │   ├── AppService.java
 │       │           │   ├── CustomIndexService.java
+│       │           │   ├── InsiderService.java
 │       │           │   ├── MassiveClient.java
 │       │           │   ├── NasdaqClient.java
 │       │           │   ├── ScreenerBackupService.java
 │       │           │   ├── ScreenerService.java
-│       │           │   ├── SentimentBreadthService.java
-│       │           │   ├── SyncService.java
-│       │           │   └── YahooClient.java
+│       │           │   ├── SecEdgarClient.java
+│       │           │   └── SyncService.java
 │       │           └── App.java
 │       └── resources/
 │           ├── static/
@@ -85,17 +84,11 @@ market-terminal/
 ## ⌨️ Keyboard Shortcuts
 | Shortcut | Action |
 | :--- | :--- |
-| `↑` / `↓` or `J` / `K` | Flip through Screener / Watchlist / US Stocks rows |
-| `Space` / `RShift` | Mark or unmark stock in Watchlist (Screener tab) |
-| `A` `S` `D` `F` `G` | Color-tag selected row (Watchlist tab) |
-| `Enter` | Open symbol search |
-| `1` `2` `3` `4` | Switch timeframe (`D`, `H`, `15m`, `1m`) |
-| `Q` | Crosshair tool (drag drawings to move, right-click to delete) |
-| `W` | Freehand Pencil tool |
-| `E` | Measure tool |
-| `R` | Horizontal Line tool |
-| `T` | Trend Line tool |
-| `Y` | Box tool |
+| `↑` / `↓` | Flip through Screener / Watchlist / US Stocks / Indices & Sectors rows |
+| `Space` / `RShift` | Mark or unmark stock in Watchlist (Screener tab), or toggle active color tag (Watchlist / Indices & Sectors) |
+| `A–Z` | Start typing any ticker symbol directly to look it up (Charting mode) |
+| `1` `2` `3` `4` `5` `6` | Switch timeframe (`D`, `1h`, `15m`, `1m`, `W`, `M`) |
+| `Esc` | Return to Crosshair tool |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / Redo drawing (`Ctrl+Shift+Z` also redoes) |
 
 ## 📝 Instructions
