@@ -736,13 +736,13 @@ const MAX_ZOOM_STEP = 20;
 let currentZoomStep = 0;
 
 function zoomStepToBarSpacing(step) {
-    const raw = DEFAULT_BAR_SPACING / Math.pow(1 + ZOOM_STEP_PCT, step);
+    const raw = DEFAULT_BAR_SPACING * Math.pow(1 + ZOOM_STEP_PCT, step);
     return Math.max(MIN_BAR_SPACING, Math.min(MAX_BAR_SPACING, raw));
 }
 
 function renderZoomStepUi(step = currentZoomStep) {
     if (el.chartZoomStepVal) {
-        el.chartZoomStepVal.textContent = String(step);
+        el.chartZoomStepVal.textContent = step > 0 ? `+${step}` : String(step);
     }
 }
 renderZoomStepUi(0);
@@ -754,7 +754,7 @@ function handleChartWheel(e) {
     const rightPos = ts.scrollPosition();
     const currentSpacing = ts.options().barSpacing || DEFAULT_BAR_SPACING;
 
-    const nextStep = Math.max(MIN_ZOOM_STEP, Math.min(MAX_ZOOM_STEP, currentZoomStep + (e.deltaY > 0 ? 1 : -1)));
+    const nextStep = Math.max(MIN_ZOOM_STEP, Math.min(MAX_ZOOM_STEP, currentZoomStep + (e.deltaY < 0 ? 1 : -1)));
     if (nextStep === currentZoomStep) return;
 
     currentZoomStep = nextStep;
