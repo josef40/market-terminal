@@ -60,21 +60,43 @@ stock-screener/
 │       │           │   └── WatchlistSectionRepository.java
 │       │           ├── service/
 │       │           │   ├── AppService.java
+│       │           │   ├── ChartFetchService.java
 │       │           │   ├── CustomIndexService.java
+│       │           │   ├── IndicesSectorsSyncService.java
 │       │           │   ├── InsiderService.java
+│       │           │   ├── MarketCalendarService.java
 │       │           │   ├── MassiveClient.java
 │       │           │   ├── NasdaqClient.java
 │       │           │   ├── ScreenerBackupService.java
 │       │           │   ├── ScreenerService.java
 │       │           │   ├── SecEdgarClient.java
-│       │           │   └── SyncService.java
+│       │           │   ├── SyncLogService.java
+│       │           │   ├── SyncService.java
+│       │           │   └── UniverseSectorSyncService.java
 │       │           └── App.java
 │       └── resources/
 │           ├── static/
+│           │   ├── css/
+│           │   │   ├── base.css
+│           │   │   ├── chart.css
+│           │   │   ├── panel.css
+│           │   │   └── watchlist.css
+│           │   ├── js/
+│           │   │   ├── chart-controller.js
+│           │   │   ├── chart-core.js
+│           │   │   ├── data-fetch.js
+│           │   │   ├── drawings.js
+│           │   │   ├── fetching.js
+│           │   │   ├── holidays.js
+│           │   │   ├── indices-sectors.js
+│           │   │   ├── insider.js
+│           │   │   ├── list-panel.js
+│           │   │   ├── main.js
+│           │   │   ├── state.js
+│           │   │   └── sync-ui.js
 │           │   ├── favicon.png
 │           │   ├── favicon.svg
 │           │   ├── index.html
-│           │   ├── script.js
 │           │   └── style.css
 │           └── application.properties
 ├── pom.xml
@@ -89,6 +111,7 @@ stock-screener/
 | `A–Z` | Start typing any ticker symbol directly to look it up (Charting mode) |
 | `1` `2` `3` `4` `5` `6` | Switch timeframe (`D`, `1h`, `15m`, `1m`, `W`, `M`) |
 | `Esc` | Return to Crosshair tool |
+| `Ctrl+A` | Select all rows in Watchlist |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / Redo drawing (`Ctrl+Shift+Z` also redoes) |
 
 ## 📝 Instructions
