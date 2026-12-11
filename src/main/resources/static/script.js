@@ -305,7 +305,7 @@ const candleSeries = chart.addCandlestickSeries({
 });
 
 candleSeries.priceScale().applyOptions({
-    scaleMargins: { top: 0.2, bottom: 0.11 },
+    scaleMargins: { top: 0.2, bottom: 0.15 },
 });
 
 const MA_CONFIGS = [
@@ -2292,9 +2292,9 @@ async function fetchChartData(symbol, signal, { prefetch = false } = {}) {
         return cached;
     }
     if ((tf === 'D' || tf === 'W' || tf === 'M')
-            && indicesSectorsRawData
-            && Array.isArray(indicesSectorsRawData[symbol])
-            && indicesSectorsRawData[symbol].length > 0) {
+        && indicesSectorsRawData
+        && Array.isArray(indicesSectorsRawData[symbol])
+        && indicesSectorsRawData[symbol].length > 0) {
         const dailyBars = indicesSectorsRawData[symbol];
         const bars = (tf === 'W' || tf === 'M') ? aggregateDailyBars(dailyBars, tf) : dailyBars;
         const meta = [...MARKET_INDICES, ...MARKET_SECTORS].find(m => m.symbol === symbol);
@@ -5940,13 +5940,13 @@ async function pollSyncStatus() {
             pollAllStocksFetchStatus();
             if (localStorage.getItem('cr_active_module') === 'sentiment') {
                 loadSentimentBreadth();
-    loadIndicesSectors();
+                loadIndicesSectors();
             }
         } else if (isSentimentRunning && (s.dailyDaysFetched ?? 0) !== lastSentimentDaysFetched) {
             lastSentimentDaysFetched = s.dailyDaysFetched ?? 0;
             if (localStorage.getItem('cr_active_module') === 'sentiment') {
                 loadSentimentBreadth();
-    loadIndicesSectors();
+                loadIndicesSectors();
             }
         } else if (hourlyProgressed && state.activeTab !== 'logs' && state.selectedIndex >= 0 && state.activeSymbol) {
             const activeJustFetched = !state.chartCache.has(state.activeSymbol)
