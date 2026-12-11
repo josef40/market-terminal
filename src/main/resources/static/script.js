@@ -154,6 +154,7 @@ const el = {
     btnToolHline: document.getElementById('btn-tool-hline'),
     btnToolTrend: document.getElementById('btn-tool-trend'),
     btnToolBox: document.getElementById('btn-tool-box'),
+    btnToolText: document.getElementById('btn-tool-text'),
     btnToolEye: document.getElementById('btn-tool-eye'),
     btnToolUndo: document.getElementById('btn-tool-undo'),
     btnToolRedo: document.getElementById('btn-tool-redo'),
@@ -854,7 +855,7 @@ function setTool(tool) {
     hlineHoverPrice = null;
     draggingDrawing = null;
     if (el.chartContainer) {
-        el.chartContainer.classList.remove('hline-hover', 'trend-hover');
+        el.chartContainer.classList.remove('hline-hover', 'trend-hover', 'text-hover');
     }
     if (el.drawCanvas) {
         el.drawCanvas.classList.toggle('drawing-mode', tool === 'draw');
@@ -862,6 +863,7 @@ function setTool(tool) {
         el.drawCanvas.classList.toggle('hline-mode', tool === 'hline');
         el.drawCanvas.classList.toggle('trend-mode', tool === 'trend');
         el.drawCanvas.classList.toggle('box-mode', tool === 'box');
+        el.drawCanvas.classList.toggle('text-mode', tool === 'text');
     }
     if (el.btnToolCross) el.btnToolCross.classList.toggle('active', tool === 'cross');
     if (el.btnToolDraw) el.btnToolDraw.classList.toggle('active', tool === 'draw');
@@ -869,6 +871,7 @@ function setTool(tool) {
     if (el.btnToolHline) el.btnToolHline.classList.toggle('active', tool === 'hline');
     if (el.btnToolTrend) el.btnToolTrend.classList.toggle('active', tool === 'trend');
     if (el.btnToolBox) el.btnToolBox.classList.toggle('active', tool === 'box');
+    if (el.btnToolText) el.btnToolText.classList.toggle('active', tool === 'text');
     renderDrawings();
 }
 
@@ -1126,6 +1129,10 @@ function renderDrawings() {
                         drawTrendLine(ctx, stroke, ts, plotW, totalH);
                     } else if (stroke.type === 'box') {
                         drawBox(ctx, stroke, ts, plotW, totalH);
+                    } else if (stroke.type === 'text') {
+                        if (stroke !== editingTextStroke) {
+                            drawTextAnnotation(ctx, stroke, ts, plotW, totalH);
+                        }
                     }
                     continue;
                 }
@@ -1213,20 +1220,188 @@ if (el.btnToolMeasure) el.btnToolMeasure.addEventListener('click', () => setTool
 if (el.btnToolHline) el.btnToolHline.addEventListener('click', () => setTool('hline'));
 if (el.btnToolTrend) el.btnToolTrend.addEventListener('click', () => setTool('trend'));
 if (el.btnToolBox) el.btnToolBox.addEventListener('click', () => setTool('box'));
+if (el.btnToolText) el.btnToolText.addEventListener('click', () => setTool('text'));
 if (el.btnToolEye) el.btnToolEye.addEventListener('click', toggleDrawingsVisibility);
 if (el.btnToolUndo) el.btnToolUndo.addEventListener('click', undoDrawing);
 if (el.btnToolRedo) el.btnToolRedo.addEventListener('click', redoDrawing);
 if (el.btnToolClear) el.btnToolClear.addEventListener('click', clearCurrentDrawings);
 
+function getTextAnnotationBounds(ctx, stroke, ts) {
+    if (!stroke || stroke.type !== 'text' || !stroke.p1 || !stroke.text) return null;
+    const x = ts.logicalToCoordinate(resolveTrendLogical(stroke.p1));
+    const y = candleSeries.priceToCoordinate(stroke.p1.p);
+    if (x === null || y === null) return null;
+    const lines = String(stroke.text).split('\n');
+    const lineHeight = 20;
+    ctx.save();
+    ctx.font = '600 16px Inter, sans-serif';
+    let maxW = 16;
+    for (const line of lines) {
+        const lw = ctx.measureText(line).width;
+        if (lw > maxW) maxW = lw;
+    }
+    ctx.restore();
+    const h = Math.max(lineHeight, lines.length * lineHeight);
+    return { x, y: y - 10, w: maxW, h, lines, lineHeight, textX: x, firstLineY: y + 6 };
+}
+
+function drawTextAnnotation(ctx, stroke, ts, plotW, totalH) {
+    const b = getTextAnnotationBounds(ctx, stroke, ts);
+    if (!b) return;
+    if (b.x + b.w < 0 || b.x > plotW || b.y + b.h < 0 || b.y > totalH) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, plotW, totalH);
+    ctx.clip();
+    ctx.font = '600 16px Inter, sans-serif';
+    ctx.fillStyle = '#f3f4f6';
+    for (let i = 0; i < b.lines.length; i++) {
+        ctx.fillText(b.lines[i], b.textX, b.firstLineY + i * b.lineHeight);
+    }
+    ctx.restore();
+}
+
+let activeTextInput = null;
+let activeTextCommit = null;
+let editingTextStroke = null;
+function openChartTextEditor(x, y, pt, existingStroke) {
+    if (!el.chartContainer || !state.activeSymbol) return;
+    if (activeTextCommit) {
+        activeTextCommit(true);
+    } else if (activeTextInput) {
+        activeTextInput.remove();
+        activeTextInput = null;
+    }
+    editingTextStroke = existingStroke || null;
+    if (editingTextStroke) renderDrawings();
+
+    const stage = el.chartContainer.parentElement || el.chartContainer;
+    const input = document.createElement('textarea');
+    input.className = 'chart-text-input';
+    input.placeholder = 'Type text...';
+    input.rows = 1;
+    input.wrap = 'off';
+    input.spellcheck = false;
+    input.value = existingStroke ? existingStroke.text : '';
+
+    const measureCtx = el.drawCanvas ? el.drawCanvas.getContext('2d') : null;
+    const syncSize = () => {
+        const raw = input.value || input.placeholder || '';
+        const lines = raw.split('\n');
+        let maxW = 50;
+        if (measureCtx) {
+            measureCtx.save();
+            measureCtx.font = '600 16px Inter, sans-serif';
+            for (const line of lines) {
+                const lw = Math.ceil(measureCtx.measureText(line).width) + 14;
+                if (lw > maxW) maxW = lw;
+            }
+            measureCtx.restore();
+        } else {
+            for (const line of lines) {
+                const lw = line.length * 10 + 14;
+                if (lw > maxW) maxW = lw;
+            }
+        }
+        input.style.width = `${maxW}px`;
+        input.style.height = `${Math.max(20, lines.length * 20)}px`;
+    };
+
+    let anchorX = x;
+    let anchorY = y;
+    const targetPt = existingStroke?.p1 || pt;
+    if (targetPt) {
+        const ts = chart.timeScale();
+        const cx = ts.logicalToCoordinate(resolveTrendLogical(targetPt));
+        const cy = candleSeries.priceToCoordinate(targetPt.p);
+        if (cx !== null) anchorX = cx;
+        if (cy !== null) anchorY = cy;
+    }
+
+    input.style.left = `${Math.max(0, anchorX)}px`;
+    input.style.top = `${Math.max(0, Math.min(stage.clientHeight - 28, anchorY - 10))}px`;
+    syncSize();
+    stage.appendChild(input);
+    activeTextInput = input;
+    input.focus();
+    if (existingStroke) {
+        const len = input.value.length;
+        input.setSelectionRange(len, len);
+    }
+
+    let done = false;
+    const commit = (save) => {
+        if (done) return;
+        done = true;
+        const val = input.value.replace(/\r\n/g, '\n').trim();
+        input.remove();
+        if (activeTextInput === input) activeTextInput = null;
+        if (activeTextCommit === commit) activeTextCommit = null;
+        const prevEditing = editingTextStroke;
+        editingTextStroke = null;
+        if (!save || !val) {
+            if (prevEditing) renderDrawings();
+            return;
+        }
+        const sym = state.activeSymbol;
+        if (!sym) return;
+        const strokes = state.drawingsCache.get(sym) || [];
+        if (existingStroke) {
+            existingStroke.text = val;
+        } else {
+            strokes.push({ type: 'text', text: val, p1: pt });
+            state.drawingsCache.set(sym, strokes);
+            state.redoCache.set(sym, []);
+        }
+        if (!drawingsVisible) {
+            drawingsVisible = true;
+            if (el.btnToolEye) el.btnToolEye.classList.remove('eye-hidden');
+        }
+        renderDrawings();
+        saveDrawings(sym, strokes);
+    };
+    activeTextCommit = commit;
+
+    input.addEventListener('input', syncSize);
+    input.addEventListener('keydown', (ev) => {
+        ev.stopPropagation();
+        if (ev.key === 'Enter' && !ev.shiftKey) {
+            ev.preventDefault();
+            commit(true);
+        } else if (ev.key === 'Escape') {
+            ev.preventDefault();
+            commit(false);
+        }
+    });
+    input.addEventListener('blur', () => commit(true));
+}
+
+window.addEventListener('pointerdown', (e) => {
+    if (e.button === 0 && activeTextCommit && e.target !== activeTextInput) {
+        e.preventDefault();
+        e.stopPropagation();
+        activeTextCommit(true);
+    }
+}, { capture: true });
+
 if (el.drawCanvas) {
     el.drawCanvas.addEventListener('pointerdown', (e) => {
         if (e.button !== 0 || !state.activeSymbol) return;
-        if (activeTool !== 'draw' && activeTool !== 'measure' && activeTool !== 'hline' && activeTool !== 'trend' && activeTool !== 'box') return;
+        if (activeTool !== 'draw' && activeTool !== 'measure' && activeTool !== 'hline' && activeTool !== 'trend' && activeTool !== 'box' && activeTool !== 'text') return;
         const rect = el.drawCanvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
         const p = candleSeries.coordinateToPrice(y);
         if (p === null) return;
+
+        if (activeTool === 'text') {
+            const l = chart.timeScale().coordinateToLogical(x);
+            if (l === null) return;
+            e.preventDefault();
+            e.stopPropagation();
+            openChartTextEditor(x, y, { l, p, t: logicalToTimestamp(l) }, null);
+            return;
+        }
 
         if (activeTool === 'hline') {
             const sym = state.activeSymbol;
@@ -1364,7 +1539,7 @@ if (el.drawCanvas) {
         }
     });
     el.drawCanvas.addEventListener('contextmenu', (e) => {
-        if (activeTool === 'draw' || activeTool === 'measure' || activeTool === 'hline' || activeTool === 'trend' || activeTool === 'box') {
+        if (activeTool === 'draw' || activeTool === 'measure' || activeTool === 'hline' || activeTool === 'trend' || activeTool === 'box' || activeTool === 'text') {
             e.preventDefault();
             e.stopPropagation();
             activeStroke = null;
@@ -1463,6 +1638,14 @@ function findHitDrawing(clientX, clientY) {
                 bestDist = dist;
                 best = stroke;
             }
+        } else if (stroke.type === 'text' && stroke.p1 && stroke.text && el.drawCanvas) {
+            const ctx = el.drawCanvas.getContext('2d');
+            const b = getTextAnnotationBounds(ctx, stroke, ts);
+            if (!b) continue;
+            if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
+                bestDist = 0;
+                best = stroke;
+            }
         }
     }
     return best;
@@ -1515,6 +1698,17 @@ if (el.chartContainer) {
                     origP2: hit.p2.p,
                     moved: false,
                 };
+            } else if (hit.type === 'text') {
+                draggingDrawing = {
+                    type: 'text',
+                    sym: state.activeSymbol,
+                    stroke: hit,
+                    startL,
+                    startP,
+                    origL1: resolveTrendLogical(hit.p1),
+                    origP1: hit.p1.p,
+                    moved: false,
+                };
             }
             el.chartContainer.classList.add('trend-hover');
         }
@@ -1531,9 +1725,20 @@ if (el.chartContainer) {
         el.chartContainer.classList.toggle('trend-hover', Boolean(hit) && hit.type !== 'hline');
     });
 
+    el.chartContainer.addEventListener('dblclick', (e) => {
+        if (activeTool !== 'cross' || !state.activeSymbol) return;
+        const hit = findHitDrawing(e.clientX, e.clientY);
+        if (hit && hit.type === 'text') {
+            e.preventDefault();
+            e.stopPropagation();
+            const rect = el.chartContainer.getBoundingClientRect();
+            openChartTextEditor(e.clientX - rect.left, e.clientY - rect.top, hit.p1, hit);
+        }
+    });
+
     el.chartContainer.addEventListener('pointerleave', () => {
         if (!draggingDrawing) {
-            el.chartContainer.classList.remove('hline-hover', 'trend-hover');
+            el.chartContainer.classList.remove('hline-hover', 'trend-hover', 'text-hover');
         }
     });
 }
@@ -1558,6 +1763,9 @@ window.addEventListener('pointermove', (e) => {
             const l2 = draggingDrawing.origL2 + deltaL;
             draggingDrawing.stroke.p1 = { l: l1, p: draggingDrawing.origP1 + deltaP, t: logicalToTimestamp(l1) };
             draggingDrawing.stroke.p2 = { l: l2, p: draggingDrawing.origP2 + deltaP, t: logicalToTimestamp(l2) };
+        } else if (draggingDrawing.type === 'text') {
+            const l1 = draggingDrawing.origL1 + deltaL;
+            draggingDrawing.stroke.p1 = { l: l1, p: draggingDrawing.origP1 + deltaP, t: logicalToTimestamp(l1) };
         } else if (draggingDrawing.type === 'freehand') {
             for (let i = 0; i < draggingDrawing.origPts.length; i++) {
                 const orig = draggingDrawing.origPts[i];
@@ -1579,7 +1787,7 @@ const finishDrawingDrag = () => {
     const drag = draggingDrawing;
     draggingDrawing = null;
     if (el.chartContainer) {
-        el.chartContainer.classList.remove('hline-hover', 'trend-hover');
+        el.chartContainer.classList.remove('hline-hover', 'trend-hover', 'text-hover');
     }
     const changed = drag.type === 'hline' ? drag.stroke.p !== drag.startP : drag.moved;
     if (drag.sym && changed) {
@@ -1682,14 +1890,14 @@ if (chartStageEl) {
 
             const toolItems = [
                 {
-                    id: 'draw',
-                    label: 'Draw (W)',
-                    icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>',
+                    id: 'measure',
+                    label: 'Measure (W)',
+                    icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/></svg>',
                 },
                 {
-                    id: 'measure',
-                    label: 'Measure (E)',
-                    icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/></svg>',
+                    id: 'draw',
+                    label: 'Draw (E)',
+                    icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>',
                 },
                 {
                     id: 'hline',
@@ -1705,6 +1913,11 @@ if (chartStageEl) {
                     id: 'box',
                     label: 'Box (Y)',
                     icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="1"/></svg>',
+                },
+                {
+                    id: 'text',
+                    label: 'Text (U)',
+                    icon: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>',
                 },
             ];
             for (const item of toolItems) {
@@ -5407,10 +5620,10 @@ document.addEventListener('keydown', (e) => {
         setTool('cross');
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'w' || e.key === 'W')) {
         e.preventDefault();
-        setTool('draw');
+        setTool('measure');
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'e' || e.key === 'E')) {
         e.preventDefault();
-        setTool('measure');
+        setTool('draw');
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'r' || e.key === 'R')) {
         e.preventDefault();
         setTool('hline');
@@ -5420,6 +5633,9 @@ document.addEventListener('keydown', (e) => {
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'y' || e.key === 'Y')) {
         e.preventDefault();
         setTool('box');
+    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'u' || e.key === 'U')) {
+        e.preventDefault();
+        setTool('text');
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === '1') {
         e.preventDefault();
         setTimeframe('D');

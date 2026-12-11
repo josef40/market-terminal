@@ -844,6 +844,11 @@ button:disabled {
     cursor: move !important;
 }
 
+.chart-container.text-hover,
+.chart-container.text-hover * {
+    cursor: text !important;
+}
+
 .draw-canvas {
     position: absolute;
     inset: 0;
@@ -864,6 +869,32 @@ button:disabled {
 .draw-canvas.box-mode {
     pointer-events: auto;
     cursor: crosshair;
+}
+
+.draw-canvas.text-mode {
+    pointer-events: auto;
+    cursor: text;
+}
+
+.chart-text-input {
+    position: absolute;
+    z-index: 40;
+    width: 60px;
+    height: 20px;
+    padding: 0;
+    margin: 0;
+    border: none;
+    background: transparent;
+    color: #f3f4f6;
+    font-family: Inter, sans-serif;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 20px;
+    outline: none;
+    box-shadow: none;
+    resize: none;
+    overflow: hidden;
+    white-space: pre;
 }
 
 .chart-draw-toolbar {
