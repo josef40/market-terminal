@@ -3757,7 +3757,6 @@ function renderChart(row, data) {
         series.setData(computeSmaData(bars, period));
     });
     lodSegments = computeLodSegments(bars);
-    renderDrawings();
     volumeSeries.setData(bars.map(b => ({
         time: b.time,
         value: b.volume ?? 0,
@@ -3812,7 +3811,6 @@ function renderChart(row, data) {
     resetChartView({ preservePushLeft: true, preserveZoom: lockChartZoom });
     requestAnimationFrame(syncOverlayRightOffset);
     loadDrawings(row.symbol);
-    updateTimeframeFetchedIndicators();
 }
 
 // --- Watchlist Toggle (Instant Optimistic UI) ---
