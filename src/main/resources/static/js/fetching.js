@@ -586,6 +586,7 @@ export async function pollIndicesSectorsFetchStatus() {
         }
         const toggleIsAuto = document.getElementById('toggle-is-auto-sync');
         if (toggleIsAuto && !isUpdatingIsAuto) toggleIsAuto.checked = Boolean(s.autoSyncEnabled);
+        if (toggleIsAuto) toggleIsAuto.disabled = Boolean(ctx.lastSyncStatus?.autoSyncEnabled);
         const btnIsNew = document.getElementById('btn-sync-is-new');
         if (btnIsNew) btnIsNew.disabled = s.running || isMissing === 0;
 

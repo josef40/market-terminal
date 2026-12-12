@@ -1047,3 +1047,12 @@ button:disabled {
 .chart-notice.hidden {
     display: none;
 }
+
+.auto-sync-toggle:has(input:disabled) {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
+.auto-sync-toggle input:disabled+.toggle-slider {
+    cursor: not-allowed;
+}

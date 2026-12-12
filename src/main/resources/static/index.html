@@ -332,47 +332,138 @@
                     </button>
                     <div id="fetching-dropdown-menu" class="fetching-dropdown-menu hidden">
                         <div class="fetching-col">
-                            <div class="fetching-cat-label">Charting</div>
-                        <div class="fetching-section fetching-sync-box">
-                            <div class="fetching-section-header">
-                                <span>General Sync</span>
-                                <span class="fetching-section-hint">Auto Sync covers Date, Data, Sectors, Daily &amp; Hourly</span>
-                            </div>
-                            <div class="fetching-section-body">
-                                <div class="fetching-sync-top">
-                                    <label class="auto-sync-toggle" title="Automatically sync Date, Data, Screener Daily &amp; Hourly on startup">
-                                        <input type="checkbox" id="toggle-auto-sync" checked />
-                                        <span class="toggle-slider"></span>
-                                        <span class="toggle-label">Auto Sync</span>
-                                    </label>
-                                    <div class="fetching-sync-buttons">
-                                        <button id="btn-sync-check" class="btn-secondary hidden" title="Check Massive for latest trading date">Sync Date</button>
-                                        <button id="btn-sync-tickers" class="btn-secondary hidden" title="Fetch US stock list (exchange &amp; type)">Sync Data</button>
-                                        <button id="btn-sync-sectors" class="btn-secondary hidden" title="Fetch sector &amp; industry from Nasdaq">Sync Sectors</button>
-                                        <button id="btn-sync-stop" class="btn-danger hidden">Stop</button>
+                            <div class="fetching-cat-label">Sync</div>
+
+                            <div class="fetching-section fetching-sync-box fetching-auto-box">
+                                <div class="fetching-section-header">
+                                    <span>Auto Sync</span>
+                                    <span class="fetching-section-hint">Date · Data · Sectors · Daily · Hourly + included fills</span>
+                                </div>
+                                <div class="fetching-section-body">
+                                    <div class="fetching-sync-top fetching-auto-row">
+                                        <label class="auto-sync-toggle" title="Automatically sync Date, Data, Sectors, Screener Daily &amp; Hourly, plus the Dinson Index / Indices &amp; Sectors fills that are included below">
+                                            <input type="checkbox" id="toggle-auto-sync" checked />
+                                            <span class="toggle-slider"></span>
+                                            <span class="toggle-label">Auto Sync</span>
+                                        </label>
+                                        <button id="btn-sync-stop" class="btn-danger btn-xs hidden" title="Stop the running sync">Stop</button>
                                     </div>
                                 </div>
-                                <div id="sync-status-text" class="sync-status-text">Idle</div>
+                            </div>
+
+                            <div class="fetching-section fetching-sync-box">
+                                <div class="fetching-section-header">
+                                    <span>General Sync</span>
+                                    <span class="fetching-section-hint">Date · Data · Sectors</span>
+                                </div>
+                                <div class="fetching-section-body">
+                                    <div class="fetching-sync-top">
+                                        <div class="fetching-sync-buttons">
+                                            <button id="btn-sync-check" class="btn-secondary hidden" title="Check Massive for latest trading date">Sync Date</button>
+                                            <button id="btn-sync-tickers" class="btn-secondary hidden" title="Fetch US stock list (exchange &amp; type)">Sync Data</button>
+                                            <button id="btn-sync-sectors" class="btn-secondary hidden" title="Fetch sector &amp; industry from Nasdaq">Sync Sectors</button>
+                                        </div>
+                                    </div>
+                                    <div id="sync-status-text" class="sync-status-text">Idle</div>
+                                </div>
+                            </div>
+
+                            <div class="fetching-section fetching-sync-box">
+                                <div class="fetching-section-header">
+                                    <span>Screener Sync</span>
+                                    <span id="screener-sync-auto-badge" class="fetching-section-hint">Daily &amp; Hourly</span>
+                                </div>
+                                <div class="fetching-section-body">
+                                    <div class="fetching-sync-top">
+                                        <span class="pane-count">Daily &amp; Hourly</span>
+                                        <div class="fetching-sync-buttons">
+                                            <button id="btn-sync-daily" class="btn-secondary hidden" title="Fetch daily bars for screener">Sync Daily</button>
+                                            <button id="btn-sync-hourly" class="btn-primary hidden" title="Fetch hourly bars for screened stocks">Sync Hourly</button>
+                                        </div>
+                                    </div>
+                                    <div id="screener-sync-status-text" class="sync-status-text"></div>
+                                </div>
+                            </div>
+
+                            <div class="fetching-section fetching-sync-box">
+                                <div class="fetching-section-header">
+                                    <span>Dinson Index</span>
+                                    <span id="market-new-missing-badge" class="fetching-section-hint">Up to date</span>
+                                </div>
+                                <div class="fetching-section-body">
+                                    <div class="fetching-sync-top">
+                                        <label class="auto-sync-toggle" title="Include in Auto Sync: catch up missing recent US Market daily bars (for Dinson Index) after the main sync finishes. Locked while Auto Sync is on.">
+                                            <input type="checkbox" id="toggle-market-auto-sync" />
+                                            <span class="toggle-slider"></span>
+                                            <span class="toggle-label">Include in Auto Sync</span>
+                                        </label>
+                                        <div class="fetching-sync-buttons">
+                                            <button id="btn-sync-market-new" class="btn-primary btn-xs" title="Fetch missing recent US Market daily bars for Dinson Index">Sync New</button>
+                                        </div>
+                                    </div>
+                                    <div class="fetching-sync-top fetching-sync-sub">
+                                        <div class="fetching-sub-info">
+                                            <span class="fetching-sub-label">Older Fill (Max) · Manual · 1 call/day</span>
+                                            <span id="market-progress-eta" class="pane-count">Ready</span>
+                                        </div>
+                                        <div class="fetching-sync-buttons">
+                                            <button id="btn-sync-market" class="btn-primary btn-xs" title="Fetch all available older US Market daily bars for Dinson Index (stops at plan limit)">Sync Max</button>
+                                            <button id="btn-sync-market-stop" class="btn-danger btn-xs hidden">Stop</button>
+                                        </div>
+                                    </div>
+                                    <div class="batch-progress-box">
+                                        <div class="batch-progress-meta">
+                                            <span id="market-sync-status-text" class="batch-call-timer">0 days</span>
+                                            <span id="market-pct-text" class="batch-pct-text">0%</span>
+                                        </div>
+                                        <div class="batch-progress-track">
+                                            <div id="market-progress-fill" class="batch-progress-fill"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="fetching-section fetching-sync-box">
+                                <div class="fetching-section-header">
+                                    <span>Indices &amp; Sectors</span>
+                                    <span id="is-new-missing-badge" class="fetching-section-hint">Up to date</span>
+                                </div>
+                                <div class="fetching-section-body">
+                                    <div class="fetching-sync-top">
+                                        <label class="auto-sync-toggle" title="Include in Auto Sync: catch up missing recent Indices &amp; Sectors days after the main sync finishes. Locked while Auto Sync is on.">
+                                            <input type="checkbox" id="toggle-is-auto-sync" />
+                                            <span class="toggle-slider"></span>
+                                            <span class="toggle-label">Include in Auto Sync</span>
+                                        </label>
+                                        <div class="fetching-sync-buttons">
+                                            <button id="btn-sync-is-new" class="btn-primary btn-xs" title="Fetch missing recent trading days for Indices &amp; Sectors">Sync New</button>
+                                        </div>
+                                    </div>
+                                    <div class="fetching-sync-top fetching-sync-sub">
+                                        <div class="fetching-sub-info">
+                                            <span class="fetching-sub-label">Older Fill (Max) · Manual only</span>
+                                            <span id="is-progress-eta" class="pane-count">Ready</span>
+                                        </div>
+                                        <div class="fetching-sync-buttons">
+                                            <button id="btn-sync-is" class="btn-primary btn-xs" title="Fetch all available trading days of daily bars for Indices &amp; Sectors (stops at plan limit)">Sync Max</button>
+                                            <button id="btn-sync-is-stop" class="btn-danger btn-xs hidden">Stop</button>
+                                        </div>
+                                    </div>
+                                    <div class="batch-progress-box">
+                                        <div class="batch-progress-meta">
+                                            <span id="is-sync-status-text" class="batch-call-timer">0 days</span>
+                                            <span id="is-pct-text" class="batch-pct-text">0%</span>
+                                        </div>
+                                        <div class="batch-progress-track">
+                                            <div id="is-progress-fill" class="batch-progress-fill"></div>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
-                        <div class="fetching-section fetching-sync-box">
-                            <div class="fetching-section-header">
-                                <span>Screener Sync</span>
-                                <span id="screener-sync-auto-badge" class="fetching-section-hint">Daily &amp; Hourly</span>
-                            </div>
-                            <div class="fetching-section-body">
-                                <div class="fetching-sync-top">
-                                    <span class="pane-count">Daily &amp; Hourly</span>
-                                    <div class="fetching-sync-buttons">
-                                        <button id="btn-sync-daily" class="btn-secondary hidden" title="Fetch daily bars for screener">Sync Daily</button>
-                                        <button id="btn-sync-hourly" class="btn-primary hidden" title="Fetch hourly bars for screened stocks">Sync Hourly</button>
-                                    </div>
-                                </div>
-                                <div id="screener-sync-status-text" class="sync-status-text"></div>
-                            </div>
-                        </div>
-
+                        <div class="fetching-col">
+                            <div class="fetching-cat-label">Extras</div>
                         <div class="fetching-section fetching-sync-box">
                             <div class="fetching-section-header">
                                 <span>Screener Backup</span>
@@ -439,94 +530,6 @@
                             </div>
                             <div id="batch-fetch-list" class="batch-fetch-list"></div>
                         </div>
-                        </div>
-
-                        <div class="fetching-col">
-                            <div class="fetching-cat-label">Indices &amp; Sectors</div>
-                            <div class="fetching-section fetching-sync-box">
-                                <div class="fetching-section-header">
-                                    <span>New Fill</span>
-                                    <span id="is-new-missing-badge" class="fetching-section-hint">Up to date</span>
-                                </div>
-                                <div class="fetching-section-body">
-                                    <div class="fetching-sync-top">
-                                        <label class="auto-sync-toggle" title="Auto-catch up missing recent Indices &amp; Sectors days after main Auto Sync finishes">
-                                            <input type="checkbox" id="toggle-is-auto-sync" />
-                                            <span class="toggle-slider"></span>
-                                            <span class="toggle-label">Auto Sync</span>
-                                        </label>
-                                        <div class="fetching-sync-buttons">
-                                            <button id="btn-sync-is-new" class="btn-primary btn-xs" title="Fetch missing recent trading days for Indices &amp; Sectors">Sync New</button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="fetching-section fetching-sync-box">
-                                <div class="fetching-section-header">
-                                    <span>Older Fill (Max)</span>
-                                    <span class="fetching-section-hint">Manual only</span>
-                                </div>
-                                <div class="fetching-section-body">
-                                    <div class="fetching-sync-top">
-                                        <span id="is-progress-eta" class="pane-count">Ready</span>
-                                        <div class="fetching-sync-buttons">
-                                            <button id="btn-sync-is" class="btn-primary btn-xs" title="Fetch all available trading days of daily bars for Indices &amp; Sectors (stops at plan limit)">Sync Max</button>
-                                            <button id="btn-sync-is-stop" class="btn-danger btn-xs hidden">Stop</button>
-                                        </div>
-                                    </div>
-                                    <div class="batch-progress-box">
-                                        <div class="batch-progress-meta">
-                                            <span id="is-sync-status-text" class="batch-call-timer">0 days</span>
-                                            <span id="is-pct-text" class="batch-pct-text">0%</span>
-                                        </div>
-                                        <div class="batch-progress-track">
-                                            <div id="is-progress-fill" class="batch-progress-fill"></div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="fetching-section fetching-sync-box">
-                                <div class="fetching-section-header">
-                                    <span>Dinson Index · New Fill</span>
-                                    <span id="market-new-missing-badge" class="fetching-section-hint">Up to date</span>
-                                </div>
-                                <div class="fetching-section-body">
-                                    <div class="fetching-sync-top">
-                                        <label class="auto-sync-toggle" title="Auto-catch up missing recent US Market daily bars (for Dinson Index) after main Auto Sync finishes">
-                                            <input type="checkbox" id="toggle-market-auto-sync" />
-                                            <span class="toggle-slider"></span>
-                                            <span class="toggle-label">Auto Sync</span>
-                                        </label>
-                                        <div class="fetching-sync-buttons">
-                                            <button id="btn-sync-market-new" class="btn-primary btn-xs" title="Fetch missing recent US Market daily bars for Dinson Index">Sync New</button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="fetching-section fetching-sync-box">
-                                <div class="fetching-section-header">
-                                    <span>Dinson Index · Older Fill (Max)</span>
-                                    <span class="fetching-section-hint">Manual only · 1 call/day</span>
-                                </div>
-                                <div class="fetching-section-body">
-                                    <div class="fetching-sync-top">
-                                        <span id="market-progress-eta" class="pane-count">Ready</span>
-                                        <div class="fetching-sync-buttons">
-                                            <button id="btn-sync-market" class="btn-primary btn-xs" title="Fetch all available older US Market daily bars for Dinson Index (stops at plan limit)">Sync Max</button>
-                                            <button id="btn-sync-market-stop" class="btn-danger btn-xs hidden">Stop</button>
-                                        </div>
-                                    </div>
-                                    <div class="batch-progress-box">
-                                        <div class="batch-progress-meta">
-                                            <span id="market-sync-status-text" class="batch-call-timer">0 days</span>
-                                            <span id="market-pct-text" class="batch-pct-text">0%</span>
-                                        </div>
-                                        <div class="batch-progress-track">
-                                            <div id="market-progress-fill" class="batch-progress-fill"></div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
                         </div>
 
                         <div class="fetching-col fetching-log-col">

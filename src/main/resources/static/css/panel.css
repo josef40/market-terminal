@@ -2840,3 +2840,30 @@ body.non-charting-mode .chart-stage::after {
     opacity: 0.55;
     cursor: default;
 }
+
+.fetching-auto-row {
+    justify-content: flex-start;
+    gap: 12px;
+}
+
+.fetching-auto-box .fetching-section-body {
+    padding-bottom: 8px;
+}
+
+.fetching-sync-sub {
+    border-top: 1px solid var(--border);
+    padding-top: 6px;
+}
+
+.fetching-sub-info {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+
+.fetching-sub-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--text-secondary);
+}

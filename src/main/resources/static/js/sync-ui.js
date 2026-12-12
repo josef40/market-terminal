@@ -679,6 +679,9 @@ export async function pollSyncStatus() {
         }
         const toggleMarketAuto = document.getElementById('toggle-market-auto-sync');
         if (toggleMarketAuto && !ctx.isUpdatingMarketAuto) toggleMarketAuto.checked = Boolean(s.marketAutoSyncEnabled);
+        if (toggleMarketAuto) toggleMarketAuto.disabled = autoOn;
+        const toggleIsAutoLock = document.getElementById('toggle-is-auto-sync');
+        if (toggleIsAutoLock) toggleIsAutoLock.disabled = autoOn;
         const btnMarketNew = document.getElementById('btn-sync-market-new');
         if (btnMarketNew) btnMarketNew.disabled = s.running || marketMissing === 0;
 
@@ -702,6 +705,7 @@ export async function pollSyncStatus() {
             el.btnSyncMarketStop.classList.toggle('hidden', !isMarketRunning);
         }
         el.btnSyncStop.classList.toggle('hidden', autoOn || !s.running);
+        el.btnSyncStop.disabled = false;
         const isWaitingData = s.running && s.phase === 'WAITING_DATA';
         if (el.btnSyncCheck) {
             el.btnSyncCheck.classList.toggle('hidden', autoOn);
