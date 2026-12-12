@@ -105,6 +105,15 @@ public class ScreenerService {
             bySymbol.put(dto.symbol(), dto);
         }
 
+        Set<String> missing = new HashSet<>(watchlist);
+        missing.removeAll(bySymbol.keySet());
+        Map<String, Ticker> tickersBySymbol = new HashMap<>();
+        if (!missing.isEmpty()) {
+            for (Ticker t : tickerRepository.findAllById(missing)) {
+                tickersBySymbol.put(t.getSymbol(), t);
+            }
+        }
+
         List<ScreenerRow> ordered = new ArrayList<>(items.size());
         for (WatchlistItem item : items) {
             ScreenerRow row = bySymbol.get(item.getSymbol());
@@ -116,7 +125,7 @@ public class ScreenerService {
                     row.pctFromSma20(), row.hasHourlyBars(), true, item.getColor()
                 ));
             } else {
-                Ticker t = tickerRepository.findById(item.getSymbol()).orElse(null);
+                Ticker t = tickersBySymbol.get(item.getSymbol());
                 ordered.add(new ScreenerRow(
                     item.getSymbol(),
                     t != null ? t.getName() : item.getSymbol(),
