@@ -225,27 +225,27 @@ function drawBox(ctx, stroke, ts, plotW, totalH) {
 export function renderDrawings() {
     updateUndoRedoButtons();
     if (!el.drawCanvas) return;
-    const ctx = el.drawCanvas.getContext('2d');
+    const g = el.drawCanvas.getContext('2d');
     const dpr = window.devicePixelRatio || 1;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, el.drawCanvas.width, el.drawCanvas.height);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, el.drawCanvas.width, el.drawCanvas.height);
 
     const ts = chart.timeScale();
     const totalW = el.drawCanvas.width / dpr;
     const totalH = el.drawCanvas.height / dpr;
     const plotW = typeof ts.width === 'function' && ts.width() > 0 ? ts.width() : totalW;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     if (ctx.showLodIndicator && ctx.lodSegments.length > 0 && ctx.hasChartData) {
         const volH = el.volumeContainer ? el.volumeContainer.clientHeight : (ts.height() || 28);
         const maxY = totalH - volH;
         const barSpacing = ts.options().barSpacing || 6;
         const halfBar = Math.max(2, barSpacing * 0.4);
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(0, 0, plotW, maxY);
-        ctx.clip();
-        ctx.fillStyle = '#3b82f6';
+        g.save();
+        g.beginPath();
+        g.rect(0, 0, plotW, maxY);
+        g.clip();
+        g.fillStyle = '#3b82f6';
         let prevY = null;
         let prevRight = null;
         for (let i = 0; i < ctx.lodSegments.length; i++) {
@@ -271,16 +271,16 @@ export function renderDrawings() {
                 const vy = Math.min(prevY, y);
                 const vh = Math.abs(y - prevY) + 1;
                 if (vx >= 0 && vx <= plotW) {
-                    ctx.fillRect(vx, vy, 1, vh);
+                    g.fillRect(vx, vy, 1, vh);
                 }
             }
             if (right >= 0 && left <= plotW && y >= 0 && y <= maxY) {
-                ctx.fillRect(left, y, Math.max(1, right - left), 1);
+                g.fillRect(left, y, Math.max(1, right - left), 1);
             }
             prevY = y;
             prevRight = right;
         }
-        ctx.restore();
+        g.restore();
     }
 
     if (drawingsVisible && state.activeSymbol) {
@@ -290,23 +290,23 @@ export function renderDrawings() {
         if (activeTrend) allStrokes.push(activeTrend);
         if (activeBox) allStrokes.push(activeBox);
         if (allStrokes.length > 0) {
-            ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = 2;
-            ctx.lineCap = 'round';
-            ctx.lineJoin = 'round';
+            g.strokeStyle = '#ffffff';
+            g.lineWidth = 2;
+            g.lineCap = 'round';
+            g.lineJoin = 'round';
 
             for (const stroke of allStrokes) {
                 if (!stroke) continue;
                 if (!Array.isArray(stroke)) {
                     if (stroke.type === 'hline' && typeof stroke.p === 'number') {
-                        drawHorizontalLine(ctx, stroke.p, plotW, totalW, totalH, false);
+                        drawHorizontalLine(g, stroke.p, plotW, totalW, totalH, false);
                     } else if (stroke.type === 'trend') {
-                        drawTrendLine(ctx, stroke, ts, plotW, totalH);
+                        drawTrendLine(g, stroke, ts, plotW, totalH);
                     } else if (stroke.type === 'box') {
-                        drawBox(ctx, stroke, ts, plotW, totalH);
+                        drawBox(g, stroke, ts, plotW, totalH);
                     } else if (stroke.type === 'text') {
                         if (stroke !== editingTextStroke) {
-                            drawTextAnnotation(ctx, stroke, ts, plotW, totalH);
+                            drawTextAnnotation(g, stroke, ts, plotW, totalH);
                         }
                     }
                     continue;
@@ -321,33 +321,33 @@ export function renderDrawings() {
                 }
                 if (pts.length === 0) continue;
 
-                ctx.beginPath();
+                g.beginPath();
                 if (pts.length === 1) {
-                    ctx.moveTo(pts[0].x, pts[0].y);
-                    ctx.lineTo(pts[0].x + 0.1, pts[0].y + 0.1);
+                    g.moveTo(pts[0].x, pts[0].y);
+                    g.lineTo(pts[0].x + 0.1, pts[0].y + 0.1);
                 } else if (pts.length === 2) {
-                    ctx.moveTo(pts[0].x, pts[0].y);
-                    ctx.lineTo(pts[1].x, pts[1].y);
+                    g.moveTo(pts[0].x, pts[0].y);
+                    g.lineTo(pts[1].x, pts[1].y);
                 } else {
-                    ctx.moveTo(pts[0].x, pts[0].y);
+                    g.moveTo(pts[0].x, pts[0].y);
                     for (let i = 1; i < pts.length - 1; i++) {
                         const midX = (pts[i].x + pts[i + 1].x) / 2;
                         const midY = (pts[i].y + pts[i + 1].y) / 2;
-                        ctx.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
+                        g.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
                     }
                     const last = pts[pts.length - 1];
-                    ctx.lineTo(last.x, last.y);
+                    g.lineTo(last.x, last.y);
                 }
-                ctx.stroke();
+                g.stroke();
             }
         }
     }
 
     if (ctx.activeTool === 'hline' && hlineHoverPrice !== null && state.activeSymbol) {
-        drawHorizontalLine(ctx, hlineHoverPrice, plotW, totalW, totalH, true);
+        drawHorizontalLine(g, hlineHoverPrice, plotW, totalW, totalH, true);
     }
 
-    drawMeasureOverlay(ctx, ts);
+    drawMeasureOverlay(g, ts);
 }
 
 export async function loadDrawings(symbol) {
