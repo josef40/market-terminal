@@ -77,7 +77,8 @@ public final class ChartDtos {
         long nextSlotFreeEpochMs,
         int marketDaysFetched,
         int marketMissingNewDays,
-        boolean marketAutoSyncEnabled
+        boolean marketAutoSyncEnabled,
+        List<String> upcomingSymbols
     ) {
     }
 
@@ -120,6 +121,7 @@ public final class ChartDtos {
 
     public record AllStocksFetchStatusDto(
         boolean running,
+        String timeframe,
         String message,
         int completed,
         int total,

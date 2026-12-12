@@ -42,6 +42,7 @@ export const state = {
 };
 
 export const el = {
+    chartNotice: document.getElementById('chart-notice'),
     chartContainer: document.getElementById('chart-container'),
     volumeContainer: document.getElementById('volume-container'),
     volumeStats: document.getElementById('volume-stats'),
@@ -99,6 +100,8 @@ export const el = {
     allStocksProgressFill: document.getElementById('all-stocks-progress-fill'),
     btnAllStocksFetchRun: document.getElementById('btn-all-stocks-fetch-run'),
     btnAllStocksFetchStop: document.getElementById('btn-all-stocks-fetch-stop'),
+    btnAllStocksTfD: document.getElementById('btn-all-stocks-tf-d'),
+    btnAllStocksTfH: document.getElementById('btn-all-stocks-tf-h'),
     batchFetchStatus: document.getElementById('batch-fetch-status'),
     batchCallTimer: document.getElementById('batch-call-timer'),
     batchPctText: document.getElementById('batch-pct-text'),

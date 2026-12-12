@@ -9,6 +9,8 @@ import josef.stockscreener.repository.SyncStateRepository;
 import josef.stockscreener.repository.TickerRepository;
 import josef.stockscreener.service.MassiveClient.GroupedBar;
 import josef.stockscreener.service.MassiveClient.GroupedDailyResponse;
+import jakarta.annotation.PostConstruct;
+import josef.stockscreener.service.MassiveClient.HourlyAggsResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -23,11 +25,16 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @Service
@@ -62,6 +69,17 @@ public class SyncService {
     private volatile String message = "Ready";
     private volatile int completed = 0;
     private volatile int total = 0;
+    private volatile List<String> upcomingSymbols = List.of();
+
+    @PostConstruct
+    void registerWithRateLimiter() {
+        massiveClient.addBackgroundBusyCheck(() -> {
+            if (!running.get() || "WAITING_DATA".equals(phase)) {
+                return false;
+            }
+            return isAutoSyncEnabled() || (phase != null && phase.startsWith("MARKET") && isMarketAutoSyncEnabled());
+        });
+    }
 
     private void addLog(String level, String text) {
         syncLogService.addLog(level, text);
@@ -94,10 +112,9 @@ public class SyncService {
                     1_000_000.0, 4.0, "ABOVE_10_OR_20",
                     ScreenerService.DEFAULT_EXCHANGES, ScreenerService.DEFAULT_TYPES);
             hourlyTotal = screened.size();
-            for (ScreenerRow r : screened) {
-                if (r.hasHourlyBars()) {
-                    hourlyFetched++;
-                }
+            if (!screened.isEmpty() && latest != null) {
+                List<String> symbols = screened.stream().map(ScreenerRow::symbol).toList();
+                hourlyFetched = (int) tickerRepository.countBySymbolInAndLastHourlySyncDateGreaterThanEqual(symbols, latest);
             }
         }
 
@@ -147,7 +164,8 @@ public class SyncService {
                 massiveClient.getNextSlotFreeEpochMs(),
                 marketDaysFetched,
                 marketMissingNewDays,
-                marketAutoSync);
+                marketAutoSync,
+                running.get() ? upcomingSymbols : List.of());
     }
 
     public void requestStop() {
@@ -907,24 +925,62 @@ public class SyncService {
         addLog("INFO", pending.size() + " stocks queued for hourly sync (" + alreadySynced + "/" + totalScreened
                 + " done, " + latestTradeDate + ")");
 
-        for (ScreenerRow row : pending) {
-            if (stopRequested.get()) {
-                phase = "STOPPED";
-                message = String.format("Stopped at %d / %d", completed, total);
-                addLog("WARN", "Sync Hourly stopped at " + completed + "/" + total);
-                return;
+        // Fetch ahead: up to one full minute's worth of calls are requested in parallel, so the
+        // API slots are spent immediately while earlier results are still being written to the DB.
+        int lookahead = Math.max(1, massiveClient.getMaxCallsPerMinute());
+        ExecutorService fetchPool = Executors.newFixedThreadPool(lookahead, r -> {
+            Thread t = new Thread(r, "hourly-fetch");
+            t.setDaemon(true);
+            return t;
+        });
+        List<Future<HourlyAggsResponse>> futures = new ArrayList<>(Collections.nCopies(pending.size(), null));
+        int submitted = 0;
+        try {
+            for (int i = 0; i < pending.size(); i++) {
+                if (stopRequested.get()) {
+                    phase = "STOPPED";
+                    message = String.format("Stopped at %d / %d", completed, total);
+                    addLog("WARN", "Sync Hourly stopped at " + completed + "/" + total);
+                    return;
+                }
+                while (submitted < pending.size() && submitted < i + lookahead) {
+                    String sym = pending.get(submitted).symbol();
+                    futures.set(submitted, fetchPool.submit(
+                            () -> chartFetchService.fetchHourlyAggs(sym, latestTradeDate, false)));
+                    submitted++;
+                }
+                upcomingSymbols = pending.subList(i, Math.min(pending.size(), i + lookahead)).stream()
+                        .map(ScreenerRow::symbol)
+                        .toList();
+
+                ScreenerRow row = pending.get(i);
+                message = String.format("%d/%d (%s) fetched", completed, total, row.symbol());
+                try {
+                    HourlyAggsResponse aggs = futures.get(i).get();
+                    chartFetchService.storeHourlyAggs(row.symbol(), latestTradeDate, false, aggs);
+                    completed++;
+                    addLog("OK", row.symbol() + " (" + completed + "/" + total + "): hourly bars synced");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    phase = "STOPPED";
+                    message = String.format("Stopped at %d / %d", completed, total);
+                    addLog("WARN", "Sync Hourly stopped at " + completed + "/" + total);
+                    return;
+                } catch (ExecutionException e) {
+                    completed++;
+                    Throwable cause = e.getCause() != null ? e.getCause() : e;
+                    log.warn("Failed hourly sync for {}: {}", row.symbol(), cause.getMessage());
+                    addLog("ERROR", row.symbol() + " failed: " + cause.getMessage());
+                } catch (Exception e) {
+                    completed++;
+                    log.warn("Failed hourly sync for {}: {}", row.symbol(), e.getMessage());
+                    addLog("ERROR", row.symbol() + " failed: " + e.getMessage());
+                }
+                message = String.format("%d/%d (%s) fetched", completed, total, row.symbol());
             }
-            message = String.format("%d/%d (%s) fetched", completed, total, row.symbol());
-            try {
-                chartFetchService.syncSingleTickerHourlyAndDetails(row.symbol(), latestTradeDate, false);
-                completed++;
-                addLog("OK", row.symbol() + " (" + completed + "/" + total + "): hourly bars synced");
-            } catch (Exception e) {
-                completed++;
-                log.warn("Failed hourly sync for {}: {}", row.symbol(), e.getMessage());
-                addLog("ERROR", row.symbol() + " failed: " + e.getMessage());
-            }
-            message = String.format("%d/%d (%s) fetched", completed, total, row.symbol());
+        } finally {
+            fetchPool.shutdownNow();
+            upcomingSymbols = List.of();
         }
 
         phase = "IDLE";

@@ -477,7 +477,9 @@ export function renderSyncStatusText() {
     el.syncStatusText.classList.remove('running', 'partial', 'complete', 'error', 'warn');
 
     let statusNote = '';
-    if (s.running && s.phase !== 'MARKET_HISTORY') {
+    let runningText = '';
+    const isSyncRunning = s.running && s.phase !== 'MARKET_HISTORY' && s.phase !== 'MARKET_NEW';
+    if (isSyncRunning) {
         const nextWaitSec = (s.nextCallAtEpochMs && s.nextCallAtEpochMs > Date.now())
             ? Math.max(1, Math.ceil((s.nextCallAtEpochMs - Date.now()) / 1000))
             : 0;
@@ -490,12 +492,14 @@ export function renderSyncStatusText() {
         }
 
         const hourlyMatch = s.message ? s.message.match(/^(\d+\/\d+)\s+\(([^)]+)\)\s+fetched$/) : null;
-        let runningText;
         if (hourlyMatch) {
             const [, progress, sym] = hourlyMatch;
+            const symsLabel = Array.isArray(s.upcomingSymbols) && s.upcomingSymbols.length > 0
+                ? s.upcomingSymbols.join(', ')
+                : sym;
             const fetchPart = nextWaitSec > 0
-                ? `Fetching ${sym} in ${nextWaitSec}s`
-                : `Fetching ${sym}`;
+                ? `Fetching ${symsLabel} in ${nextWaitSec}s`
+                : `Fetching ${symsLabel}`;
             runningText = `${progress} fetched${etaPart} · ${fetchPart}`;
         } else {
             runningText = nextWaitSec > 0
@@ -514,17 +518,24 @@ export function renderSyncStatusText() {
     const dailyFull = s.dailyDaysFetched >= s.dailyDaysTarget;
     const hourlyFull = s.hourlyTickersTotal > 0 && s.hourlyTickersFetched >= s.hourlyTickersTotal;
 
-    const dataText = dataOk
-        ? `${s.universePagesFetched || 1}/${s.universePagesFetched || 1}`
-        : `${s.universePagesFetched || 0}/?`;
-    const sectorsText = `${s.sectorsCount ?? 0}/${s.universeCount ?? 0}`;
-    const dailyText = `${Math.min(s.dailyDaysFetched, s.dailyDaysTarget)}/${s.dailyDaysTarget}`;
-    const hourlyText = `${s.hourlyTickersFetched}/${s.hourlyTickersTotal}`;
+    const dataText = (isSyncRunning && s.phase === 'UNIVERSE')
+        ? `<span class="running">${runningText}</span>`
+        : (dataOk
+            ? `${s.universePagesFetched || 1}/${s.universePagesFetched || 1}`
+            : `${s.universePagesFetched || 0}/?`);
+    const sectorsText = (isSyncRunning && s.phase === 'SECTORS')
+        ? `<span class="running">${runningText}</span>`
+        : `${s.sectorsCount ?? 0}/${s.universeCount ?? 0}`;
+    const dailyText = (isSyncRunning && s.phase === 'DAILY')
+        ? `<span class="running">${runningText}</span>`
+        : `${Math.min(s.dailyDaysFetched, s.dailyDaysTarget)}/${s.dailyDaysTarget}`;
+    const hourlyText = (isSyncRunning && s.phase === 'HOURLY')
+        ? `<span class="running">${runningText}</span>`
+        : `${s.hourlyTickersFetched}/${s.hourlyTickersTotal}`;
 
+    const isDatePhase = isSyncRunning && !['UNIVERSE', 'SECTORS', 'DAILY', 'HOURLY'].includes(s.phase);
     let statusValHtml;
-    if (s.running && s.phase !== 'MARKET_HISTORY' && statusNote) {
-        statusValHtml = statusNote.replace('<span class="sep">·</span>', '');
-    } else if (s.phase === 'ERROR' || s.phase === 'NO_NEW_DATA') {
+    if ((isDatePhase || s.phase === 'ERROR' || s.phase === 'NO_NEW_DATA') && statusNote) {
         statusValHtml = statusNote.replace('<span class="sep">·</span>', '');
     } else if (s.lastDailySyncDate) {
         const dateText = s.phase === 'UP_TO_DATE'

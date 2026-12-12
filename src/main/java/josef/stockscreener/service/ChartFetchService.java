@@ -65,6 +65,7 @@ public class ChartFetchService {
     private final AtomicBoolean allStocksRunning = new AtomicBoolean(false);
     private final AtomicBoolean allStocksStopRequested = new AtomicBoolean(false);
     private volatile Thread activeAllStocksThread;
+    private volatile String allStocksTimeframe = "H";
     private volatile String allStocksMessage = "";
     private volatile int allStocksCompleted = 0;
     private volatile int allStocksTotal = 0;
@@ -190,10 +191,12 @@ public class ChartFetchService {
         screenerService.invalidateCache();
     }
 
-    public AllStocksFetchStatusDto getAllStocksFetchStatus() {
+    public AllStocksFetchStatusDto getAllStocksFetchStatus(String timeframe) {
+        String tf = "D".equalsIgnoreCase(timeframe) ? "D" : "H";
         if (allStocksRunning.get()) {
             return new AllStocksFetchStatusDto(
                     true,
+                    allStocksTimeframe,
                     allStocksMessage,
                     allStocksCompleted,
                     allStocksTotal,
@@ -202,11 +205,22 @@ public class ChartFetchService {
         }
         LocalDate latestCompleted = calendarService.getLatestSyncedTradeDate();
         int totalCount = (int) tickerRepository.countByActiveTrue();
-        int doneCount = latestCompleted != null
-                ? (int) tickerRepository.countByActiveTrueAndLastHourlySyncDateGreaterThanEqual(latestCompleted)
-                : 0;
+        int doneCount = 0;
+        if (latestCompleted != null) {
+            if ("D".equals(tf)) {
+                Set<String> cached = new java.util.HashSet<>(cachedSymbolsFor("D", dailyChartCache, latestCompleted));
+                for (Ticker t : tickerRepository.findByActiveTrueOrderBySymbolAsc()) {
+                    if (cached.contains(t.getSymbol())) {
+                        doneCount++;
+                    }
+                }
+            } else {
+                doneCount = (int) tickerRepository.countByActiveTrueAndLastHourlySyncDateGreaterThanEqual(latestCompleted);
+            }
+        }
         return new AllStocksFetchStatusDto(
                 false,
+                tf,
                 allStocksMessage,
                 doneCount,
                 totalCount,
@@ -222,10 +236,13 @@ public class ChartFetchService {
         }
     }
 
-    public boolean startAllStocksFetchAsync() {
+    public boolean startAllStocksFetchAsync(String timeframe) {
         if (!allStocksRunning.compareAndSet(false, true)) {
             return false;
         }
+        String tf = "D".equalsIgnoreCase(timeframe) ? "D" : "H";
+        String tfLabel = "D".equals(tf) ? "daily" : "hourly";
+        allStocksTimeframe = tf;
         allStocksStopRequested.set(false);
         LocalDate latestCompleted = calendarService.getLatestSyncedTradeDate();
         List<Ticker> allTickers = tickerRepository.findByActiveTrueOrderBySymbolAsc();
@@ -238,9 +255,18 @@ public class ChartFetchService {
         }
 
         List<String> pending = new ArrayList<>();
-        for (Ticker t : allTickers) {
-            if (t.getLastHourlySyncDate() == null || t.getLastHourlySyncDate().isBefore(latestCompleted)) {
-                pending.add(t.getSymbol());
+        if ("D".equals(tf)) {
+            Set<String> cached = new java.util.HashSet<>(cachedSymbolsFor("D", dailyChartCache, latestCompleted));
+            for (Ticker t : allTickers) {
+                if (!cached.contains(t.getSymbol())) {
+                    pending.add(t.getSymbol());
+                }
+            }
+        } else {
+            for (Ticker t : allTickers) {
+                if (t.getLastHourlySyncDate() == null || t.getLastHourlySyncDate().isBefore(latestCompleted)) {
+                    pending.add(t.getSymbol());
+                }
             }
         }
 
@@ -252,8 +278,8 @@ public class ChartFetchService {
             return true;
         }
 
-        allStocksMessage = "Starting all US stocks fetch...";
-        syncLogService.addLog("INFO", "Started US Stocks Fetch (" + pending.size() + " pending, " + allStocksCompleted + "/" + allStocksTotal + " done)");
+        allStocksMessage = "Starting all US stocks fetch (" + tfLabel + ")...";
+        syncLogService.addLog("INFO", "Started US Stocks Fetch (" + tfLabel + ", " + pending.size() + " pending, " + allStocksCompleted + "/" + allStocksTotal + " done)");
         CompletableFuture.runAsync(() -> {
             activeAllStocksThread = Thread.currentThread();
             try {
@@ -263,11 +289,15 @@ public class ChartFetchService {
                         syncLogService.addLog("WARN", "US Stocks Fetch stopped at " + allStocksCompleted + "/" + allStocksTotal);
                         return;
                     }
-                    allStocksMessage = String.format("Fetching %s (%d/%d)", sym, allStocksCompleted + 1, allStocksTotal);
+                    allStocksMessage = String.format("Fetching %s (%s) (%d/%d)", sym, tf, allStocksCompleted + 1, allStocksTotal);
                     try {
-                        fetchHourlyForSymbolNow(sym);
+                        if ("D".equals(tf)) {
+                            fetchDailyChartForSymbolNow(sym);
+                        } else {
+                            fetchHourlyForSymbolNow(sym);
+                        }
                         allStocksCompleted++;
-                        syncLogService.addLog("OK", "US Stocks: " + sym + " (" + allStocksCompleted + "/" + allStocksTotal + ") hourly synced");
+                        syncLogService.addLog("OK", "US Stocks: " + sym + " (" + allStocksCompleted + "/" + allStocksTotal + ") " + tfLabel + " synced");
                     } catch (IllegalStateException interrupted) {
                         if (allStocksStopRequested.get() || Thread.currentThread().isInterrupted()) {
                             allStocksMessage = "All US stocks fetch stopped";
@@ -389,13 +419,23 @@ public class ChartFetchService {
     }
 
     public void syncSingleTickerHourlyAndDetails(String symbol, LocalDate targetDate, boolean forceFull) {
+        storeHourlyAggs(symbol, targetDate, forceFull, fetchHourlyAggs(symbol, targetDate, forceFull));
+    }
+
+    /** Network part of the hourly sync (uses one Massive call). Safe to run on a worker thread. */
+    public HourlyAggsResponse fetchHourlyAggs(String symbol, LocalDate targetDate, boolean forceFull) {
         Ticker ticker = tickerRepository.findById(symbol).orElse(null);
 
         LocalDate fromDate = (forceFull || ticker == null || ticker.getLastHourlySyncDate() == null)
                 ? targetDate.minusDays(730)
                 : ticker.getLastHourlySyncDate().minusDays(2);
 
-        HourlyAggsResponse aggs = massiveClient.fetch30MinBars(symbol, fromDate, targetDate);
+        return massiveClient.fetch30MinBars(symbol, fromDate, targetDate);
+    }
+
+    /** Database part of the hourly sync: stores the bars returned by {@link #fetchHourlyAggs}. */
+    public void storeHourlyAggs(String symbol, LocalDate targetDate, boolean forceFull, HourlyAggsResponse aggs) {
+        Ticker ticker = tickerRepository.findById(symbol).orElse(null);
         if (forceFull) {
             jdbcTemplate.update("DELETE FROM hourly_bar WHERE symbol = ?", symbol);
         }

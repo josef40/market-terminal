@@ -1,10 +1,19 @@
 import { ctx, el, state } from './state.js';
 import { renderList } from './list-panel.js';
 import { clearChart, selectIndex, setHeaderFetchStatus, stopFetchWaitTimer, updateHeader } from './chart-controller.js';
-import { customWickScale, ensureIndicesSectorsDataLoaded, scaleCustomWicks } from './indices-sectors.js';
+import { MARKET_INDICES, MARKET_SECTORS, customWickScale, ensureIndicesSectorsDataLoaded, scaleCustomWicks } from './indices-sectors.js';
 import { pollSyncStatus, restoreListScroll } from './sync-ui.js';
 
 // --- Helpers ---
+export class NoCallsError extends Error {
+    constructor(info) {
+        super(info?.message || 'No API calls available');
+        this.name = 'NoCallsError';
+        this.reason = info?.reason || 'RATE_LIMIT';
+        this.retryAtEpochMs = info?.retryAtEpochMs || 0;
+    }
+}
+
 export function getActiveRows() {
     if (state.activeTab === 'watchlist') return state.watchlistRows;
     if (state.activeTab === 'all-stocks') return state.allStocksRows;
@@ -214,6 +223,10 @@ export async function fetchChartData(symbol, signal, { prefetch = false } = {}) 
                 signal,
             });
             stopFetchWaitTimer();
+            if (res.status === 429) {
+                const info = await res.json().catch(() => ({}));
+                throw new NoCallsError(info);
+            }
             if (!res.ok) throw new Error(`${tf} chart fetch failed`);
             const source = res.headers.get('X-Fetch-Source') || 'API';
             const data = await res.json();
@@ -233,7 +246,7 @@ export async function fetchChartData(symbol, signal, { prefetch = false } = {}) 
             return data;
         } catch (err) {
             stopFetchWaitTimer();
-            if (err.name === 'AbortError') {
+            if (err.name === 'AbortError' || err.name === 'NoCallsError') {
                 setHeaderFetchStatus('');
             } else {
                 setHeaderFetchStatus(`Failed to fetch ${symbol}`, 'error');

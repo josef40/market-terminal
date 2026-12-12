@@ -168,6 +168,7 @@
                     <div id="volume-scale-blocker" class="volume-scale-blocker"></div>
                 </div>
                 <canvas id="draw-canvas" class="draw-canvas"></canvas>
+                <div id="chart-notice" class="chart-notice hidden"></div>
                 <div id="hover-time-pill" class="hover-time-pill hidden"></div>
                 <div id="chart-bottom-right-controls" class="chart-bottom-right-controls">
                     <button id="btn-chart-lock-zoom" class="btn-chart-bottom-right" type="button" title="Keep zoom level when switching stocks" aria-label="Keep zoom level when switching stocks" aria-pressed="false">
@@ -391,12 +392,15 @@
                         <div class="fetching-section all-stocks-fetch-section">
                             <div class="fetching-section-header">
                                 <span>US Stocks Fetch</span>
-                                <span class="fetching-section-hint">Hourly</span>
+                                <div class="all-stocks-tf-toggle" role="group" aria-label="US Stocks Fetch timeframe">
+                                    <button id="btn-all-stocks-tf-d" class="btn-all-stocks-tf" type="button" data-tf="D" title="Daily bars">D</button>
+                                    <button id="btn-all-stocks-tf-h" class="btn-all-stocks-tf active" type="button" data-tf="H" title="Hourly bars">1h</button>
+                                </div>
                             </div>
                             <div class="batch-fetch-toolbar">
                                 <span id="all-stocks-fetch-status" class="pane-count">US stocks: 0</span>
                                 <div class="batch-fetch-actions">
-                                    <button id="btn-all-stocks-fetch-run" class="btn-primary btn-xs" title="Fetch hourly bars for all US stocks" disabled>Fetch All</button>
+                                    <button id="btn-all-stocks-fetch-run" class="btn-primary btn-xs" title="Fetch bars for all US stocks" disabled>Fetch All</button>
                                     <button id="btn-all-stocks-fetch-stop" class="btn-danger btn-xs hidden">Stop</button>
                                 </div>
                             </div>

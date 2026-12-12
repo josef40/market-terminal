@@ -6,14 +6,18 @@ import josef.stockscreener.dto.ChartDtos.BatchFetchStatusDto;
 import josef.stockscreener.dto.ChartDtos.ChartResponse;
 import josef.stockscreener.service.ChartFetchService;
 import josef.stockscreener.service.ChartService;
+import josef.stockscreener.service.NoCallsAvailableException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -85,13 +89,17 @@ public class ChartController {
     }
 
     @GetMapping("/all-stocks-fetch/status")
-    public AllStocksFetchStatusDto getAllStocksFetchStatus() {
-        return chartFetchService.getAllStocksFetchStatus();
+    public AllStocksFetchStatusDto getAllStocksFetchStatus(
+        @RequestParam(defaultValue = "H") String timeframe
+    ) {
+        return chartFetchService.getAllStocksFetchStatus(timeframe);
     }
 
     @PostMapping("/all-stocks-fetch/start")
-    public ResponseEntity<Map<String, Object>> startAllStocksFetch() {
-        boolean started = chartFetchService.startAllStocksFetchAsync();
+    public ResponseEntity<Map<String, Object>> startAllStocksFetch(
+        @RequestParam(defaultValue = "H") String timeframe
+    ) {
+        boolean started = chartFetchService.startAllStocksFetchAsync(timeframe);
         return ResponseEntity.ok(Map.of("started", started));
     }
 
@@ -99,6 +107,16 @@ public class ChartController {
     public ResponseEntity<Map<String, Object>> stopAllStocksFetch() {
         chartFetchService.stopAllStocksFetch();
         return ResponseEntity.ok(Map.of("stopped", true));
+    }
+
+    @ExceptionHandler(NoCallsAvailableException.class)
+    public ResponseEntity<Map<String, Object>> handleNoCalls(NoCallsAvailableException e) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(Map.of(
+            "error", "NO_CALLS",
+            "reason", e.getReason().name(),
+            "retryAtEpochMs", e.getRetryAtEpochMs(),
+            "message", e.getMessage()
+        ));
     }
 
     private static ResponseEntity<ChartResponse> toResponse(ChartService.FetchedChart fetched) {

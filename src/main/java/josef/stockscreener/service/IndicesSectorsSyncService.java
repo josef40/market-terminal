@@ -35,6 +35,11 @@ public class IndicesSectorsSyncService {
 
     private static final String STATE_IS_AUTO_SYNC = "IS_NEW_AUTO_SYNC";
 
+    @jakarta.annotation.PostConstruct
+    void registerWithRateLimiter() {
+        massiveClient.addBackgroundBusyCheck(() -> running.get() && isAutoSyncEnabled());
+    }
+
     private final MassiveClient massiveClient;
     private final JdbcTemplate jdbcTemplate;
     private final SyncStateRepository syncStateRepository;

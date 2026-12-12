@@ -1,7 +1,7 @@
 import { ctx, el, state } from './state.js';
 import { candleSeries, computeChartTimeMeta, computeLodSegments, computeSmaData, maSeriesList, resetChartView, syncOverlayRightOffset, updateSizeCalculator, updateVolumeStats, volumeAvgSeries, volumeSeries } from './chart-core.js';
 import { loadDrawings, renderDrawings, updateCandleHlPill } from './drawings.js';
-import { fetchChartData, formatPct, getActiveRows, getCacheForTimeframe, getCustomChartPayload, getFetchEndpoint, prefetchNeighbors } from './data-fetch.js';
+import { NoCallsError, fetchChartData, formatPct, getActiveRows, getCacheForTimeframe, getCustomChartPayload, getFetchEndpoint, prefetchNeighbors } from './data-fetch.js';
 import { renderList, updateNavPosition } from './list-panel.js';
 import { ensureIndicesSectorsDataLoaded } from './indices-sectors.js';
 import { pollSyncStatus, saveListScroll } from './sync-ui.js';
@@ -61,6 +61,41 @@ export function stopFetchWaitTimer() {
         clearInterval(ctx.fetchWaitTimer);
         ctx.fetchWaitTimer = null;
     }
+}
+
+// --- "No calls available" notice shown in the middle of the chart ---
+let chartNoticeTimer = null;
+
+export function hideChartNotice() {
+    if (chartNoticeTimer) {
+        clearInterval(chartNoticeTimer);
+        chartNoticeTimer = null;
+    }
+    if (el.chartNotice) {
+        el.chartNotice.textContent = '';
+        el.chartNotice.classList.add('hidden');
+    }
+}
+
+function buildChartNoticeText(info, symbol) {
+    if (info.reason === 'AUTO_SYNC') {
+        return `Can't fetch ${symbol} right now. Auto sync is using the API calls.`;
+    }
+    const sec = info.retryAtEpochMs > Date.now() ? Math.ceil((info.retryAtEpochMs - Date.now()) / 1000) : 0;
+    return sec > 0
+        ? `No API calls available for ${symbol}. Next call in ${sec}s.`
+        : `No API calls available for ${symbol}. Try again.`;
+}
+
+export function showChartNotice(info, symbol) {
+    if (!el.chartNotice) return;
+    hideChartNotice();
+    const update = () => {
+        el.chartNotice.textContent = buildChartNoticeText(info, symbol);
+    };
+    update();
+    el.chartNotice.classList.remove('hidden');
+    chartNoticeTimer = setInterval(update, 500);
 }
 
 const EXCHANGE_DISPLAY_MAP = {
@@ -262,6 +297,7 @@ if (el.btnTf1m) el.btnTf1m.addEventListener('click', () => setTimeframe('1m'));
 
 export async function loadCustomSymbol(symbol) {
     if (!symbol) return;
+    hideChartNotice();
     if (symbol === '?DI') {
         if (!['D', 'W', 'M'].includes(state.timeframe)) {
             state.timeframe = 'D';
@@ -335,6 +371,10 @@ export async function loadCustomSymbol(symbol) {
             signal: controller.signal,
         });
         stopFetchWaitTimer();
+        if (res.status === 429) {
+            const info = await res.json().catch(() => ({}));
+            throw new NoCallsError(info);
+        }
         if (!res.ok) {
             throw new Error(`HTTP ${res.status}`);
         }
@@ -367,7 +407,18 @@ export async function loadCustomSymbol(symbol) {
         pollSyncStatus();
     } catch (err) {
         stopFetchWaitTimer();
-        if (err.name !== 'AbortError') {
+        if (err.name === 'NoCallsError') {
+            const prevRow = el.tickerList.querySelector('.ticker-row.selected');
+            if (prevRow) prevRow.classList.remove('selected');
+            state.selectedIndex = -1;
+            state.activeSymbol = symbol;
+            persistActiveSymbol(symbol);
+            updateNavPosition();
+            updateHeader({ symbol });
+            setHeaderFetchStatus('');
+            renderChart({ symbol }, { bars: [] });
+            showChartNotice(err, symbol);
+        } else if (err.name !== 'AbortError') {
             console.error(err);
             setHeaderFetchStatus(`Failed to fetch ${symbol}: ${err.message}`, 'error');
         }
@@ -418,6 +469,7 @@ export async function selectIndex(index) {
     const rows = getActiveRows();
     if (index < 0 || index >= rows.length) return;
     setHeaderFetchStatus('');
+    hideChartNotice();
 
     const prevRow = el.tickerList.querySelector('.ticker-row.selected');
     if (prevRow) prevRow.classList.remove('selected');
@@ -466,6 +518,13 @@ export async function selectIndex(index) {
         renderChart(row, data);
         prefetchNeighbors(index);
     } catch (err) {
+        if (err.name === 'NoCallsError') {
+            if (state.activeSymbol === row.symbol) {
+                renderChart(row, { bars: [] });
+                showChartNotice(err, row.symbol);
+            }
+            return;
+        }
         if (err.name !== 'AbortError') {
             console.error(err);
         }
@@ -473,6 +532,7 @@ export async function selectIndex(index) {
 }
 
 export function clearChart() {
+    hideChartNotice();
     if (state.activeFetchController) {
         state.activeFetchController.abort();
         state.activeFetchController = null;
@@ -494,6 +554,7 @@ export function clearChart() {
 }
 
 export function renderChart(row, data) {
+    hideChartNotice();
     updateHeader(row, data);
     ctx.activeChartMarketCap = data?.marketCap ?? row?.marketCap ?? null;
 

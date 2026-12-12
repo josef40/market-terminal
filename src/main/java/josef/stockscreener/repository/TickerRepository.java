@@ -25,4 +25,6 @@ public interface TickerRepository extends JpaRepository<Ticker, String> {
     long countBySectorIsNotNull();
 
     long countByActiveTrueAndLastHourlySyncDateGreaterThanEqual(LocalDate date);
+
+    long countBySymbolInAndLastHourlySyncDateGreaterThanEqual(Collection<String> symbols, LocalDate date);
 }

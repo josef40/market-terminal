@@ -1025,3 +1025,25 @@ button:disabled {
     color: var(--text-secondary);
 }
 
+
+.chart-notice {
+    position: absolute;
+    left: 50%;
+    top: 45%;
+    transform: translate(-50%, -50%);
+    z-index: 12;
+    max-width: 80%;
+    padding: 10px 18px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: rgba(13, 17, 23, 0.9);
+    color: #facc15;
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+    pointer-events: none;
+}
+
+.chart-notice.hidden {
+    display: none;
+}

@@ -24,6 +24,7 @@ import java.util.List;
 public class ChartService {
 
     private final ChartFetchService chartFetchService;
+    private final MassiveClient massiveClient;
     private final TickerRepository tickerRepository;
     private final HourlyBarRepository hourlyBarRepository;
     private final WatchlistRepository watchlistRepository;
@@ -43,18 +44,18 @@ public class ChartService {
     /** Fetches hourly bars now; returns the fetch source and the refreshed chart. */
     public FetchedChart fetchHourlyNow(String symbol) {
         String sym = Symbols.normalize(symbol);
-        String source = chartFetchService.fetchHourlyForSymbolNow(sym);
+        String source = massiveClient.callInteractive(() -> chartFetchService.fetchHourlyForSymbolNow(sym));
         return new FetchedChart(source, getChart(sym));
     }
 
     public FetchedChart fetchDailyNow(String symbol) {
         String sym = Symbols.normalize(symbol);
-        return toFetchedChart(sym, chartFetchService.fetchDailyChartForSymbolNow(sym));
+        return toFetchedChart(sym, massiveClient.callInteractive(() -> chartFetchService.fetchDailyChartForSymbolNow(sym)));
     }
 
     public FetchedChart fetchIntradayNow(String symbol, int minutes) {
         String sym = Symbols.normalize(symbol);
-        return toFetchedChart(sym, chartFetchService.fetchIntradayChartForSymbolNow(sym, minutes));
+        return toFetchedChart(sym, massiveClient.callInteractive(() -> chartFetchService.fetchIntradayChartForSymbolNow(sym, minutes)));
     }
 
     public List<String> getBatchFetchQueue() {

@@ -10,6 +10,9 @@ import org.springframework.web.client.RestClient;
 import java.time.LocalDate;
 import java.util.ArrayDeque;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 @Service
 @Slf4j
@@ -21,35 +24,69 @@ public class MassiveClient {
     private final long minIntervalMs;
 
     private static final long WINDOW_MS = 60_000L;
+    /** Extra hold time so our local window never frees a slot before Massive's does. */
+    private static final long SAFETY_MARGIN_MS = 500L;
+    private static final long HOLD_MS = WINDOW_MS + SAFETY_MARGIN_MS;
+    private static final long RATE_LIMIT_BACKOFF_MS = 62_000L;
     private static final int MAX_CALLS_PER_MINUTE = 5;
 
-    private long lastCallMs = 0L;
-    private volatile long nextAllowedCallEpochMs = 0L;
     private final ArrayDeque<Long> recentCallTimesMs = new ArrayDeque<>();
+    private volatile long backoffUntilEpochMs = 0L;
+    private final List<BooleanSupplier> backgroundBusyChecks = new CopyOnWriteArrayList<>();
+    private static final ThreadLocal<Boolean> INTERACTIVE = new ThreadLocal<>();
 
-    public long getNextAllowedCallEpochMs() {
-        return nextAllowedCallEpochMs;
+    /**
+     * Registers a check that returns true while a background job (e.g. auto sync) wants every
+     * available call for itself. Interactive callers are refused while any check is true.
+     */
+    public void addBackgroundBusyCheck(BooleanSupplier check) {
+        backgroundBusyChecks.add(check);
     }
 
-    public synchronized long getNextSlotFreeEpochMs() {
-        pruneExpiredCalls(System.currentTimeMillis());
-        if (recentCallTimesMs.isEmpty()) {
-            return 0L;
+    /**
+     * Runs the action in "interactive" mode: instead of waiting for a free call slot, the
+     * Massive call fails immediately with {@link NoCallsAvailableException}.
+     */
+    public <T> T callInteractive(Supplier<T> action) {
+        Boolean previous = INTERACTIVE.get();
+        INTERACTIVE.set(Boolean.TRUE);
+        try {
+            return action.get();
+        } finally {
+            if (previous == null) {
+                INTERACTIVE.remove();
+            } else {
+                INTERACTIVE.set(previous);
+            }
         }
-        return recentCallTimesMs.peekFirst() + WINDOW_MS;
     }
 
+    /** Epoch ms when the next call may be made; 0 when a call can be made right now. */
     public synchronized long getNextSlotEpochMs() {
-        pruneExpiredCalls(System.currentTimeMillis());
-        if (recentCallTimesMs.size() < MAX_CALLS_PER_MINUTE) {
-            return nextAllowedCallEpochMs;
+        long now = System.currentTimeMillis();
+        pruneExpiredCalls(now);
+        long t = backoffUntilEpochMs > now ? backoffUntilEpochMs : 0L;
+        if (recentCallTimesMs.size() >= MAX_CALLS_PER_MINUTE) {
+            t = Math.max(t, recentCallTimesMs.peekFirst() + HOLD_MS);
         }
-        return Math.max(nextAllowedCallEpochMs, recentCallTimesMs.peekFirst() + WINDOW_MS);
+        return t;
+    }
+
+    /** Epoch ms when the oldest used slot refills; 0 when no slot is in use. */
+    public synchronized long getNextSlotFreeEpochMs() {
+        long now = System.currentTimeMillis();
+        pruneExpiredCalls(now);
+        long t = recentCallTimesMs.isEmpty() ? 0L : recentCallTimesMs.peekFirst() + HOLD_MS;
+        if (backoffUntilEpochMs > now) {
+            t = Math.max(t, backoffUntilEpochMs);
+        }
+        return t;
     }
 
     public synchronized int getCallsInLastMinute() {
-        pruneExpiredCalls(System.currentTimeMillis());
-        return recentCallTimesMs.size();
+        long now = System.currentTimeMillis();
+        pruneExpiredCalls(now);
+        return backoffUntilEpochMs > now ? MAX_CALLS_PER_MINUTE : recentCallTimesMs.size();
     }
 
     public int getMaxCallsPerMinute() {
@@ -57,7 +94,7 @@ public class MassiveClient {
     }
 
     private void pruneExpiredCalls(long now) {
-        long cutoff = now - WINDOW_MS;
+        long cutoff = now - HOLD_MS;
         while (!recentCallTimesMs.isEmpty() && recentCallTimesMs.peekFirst() <= cutoff) {
             recentCallTimesMs.removeFirst();
         }
@@ -147,9 +184,7 @@ public class MassiveClient {
             } catch (HttpClientErrorException e) {
                 if (e.getStatusCode() == HttpStatus.TOO_MANY_REQUESTS && attempt < 3) {
                     log.warn("Massive 429 rate limit hit (attempt {}), backing off 62s...", attempt);
-                    nextAllowedCallEpochMs = System.currentTimeMillis() + 62_000L;
-                    sleepQuietly(62_000L);
-                    nextAllowedCallEpochMs = 0L;
+                    backoffUntilEpochMs = Math.max(backoffUntilEpochMs, System.currentTimeMillis() + RATE_LIMIT_BACKOFF_MS);
                     continue;
                 }
                 throw e;
@@ -158,35 +193,44 @@ public class MassiveClient {
         throw new IllegalStateException("Failed Massive API call after retries");
     }
 
+    /**
+     * Reserves one call slot. Background callers sleep until a slot is free; interactive callers
+     * get a {@link NoCallsAvailableException} instead of waiting.
+     */
     private void waitForSlot() {
+        boolean interactive = Boolean.TRUE.equals(INTERACTIVE.get());
+        if (interactive) {
+            for (BooleanSupplier busy : backgroundBusyChecks) {
+                if (busy.getAsBoolean()) {
+                    throw new NoCallsAvailableException(NoCallsAvailableException.Reason.AUTO_SYNC, 0L);
+                }
+            }
+        }
         while (true) {
             long waitMs;
             synchronized (this) {
                 long now = System.currentTimeMillis();
                 if (minIntervalMs <= 0) {
-                    lastCallMs = now;
-                    recentCallTimesMs.addLast(lastCallMs);
-                    pruneExpiredCalls(lastCallMs);
+                    recentCallTimesMs.addLast(now);
+                    pruneExpiredCalls(now);
                     return;
                 }
                 pruneExpiredCalls(now);
-                if (recentCallTimesMs.size() < MAX_CALLS_PER_MINUTE) {
-                    nextAllowedCallEpochMs = 0L;
-                    lastCallMs = now;
+                boolean backedOff = backoffUntilEpochMs > now;
+                if (!backedOff && recentCallTimesMs.size() < MAX_CALLS_PER_MINUTE) {
                     recentCallTimesMs.addLast(now);
                     return;
                 }
-                waitMs = (recentCallTimesMs.peekFirst() + WINDOW_MS) - now;
-                if (waitMs <= 0) {
-                    continue;
+                long windowFree = recentCallTimesMs.size() >= MAX_CALLS_PER_MINUTE
+                    ? recentCallTimesMs.peekFirst() + HOLD_MS
+                    : 0L;
+                long until = Math.max(backedOff ? backoffUntilEpochMs : 0L, windowFree);
+                if (interactive) {
+                    throw new NoCallsAvailableException(NoCallsAvailableException.Reason.RATE_LIMIT, until);
                 }
-                nextAllowedCallEpochMs = now + waitMs;
+                waitMs = Math.max(1L, until - now);
             }
-            try {
-                sleepQuietly(waitMs);
-            } finally {
-                nextAllowedCallEpochMs = 0L;
-            }
+            sleepQuietly(waitMs);
         }
     }
 

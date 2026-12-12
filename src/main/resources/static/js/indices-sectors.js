@@ -12,7 +12,7 @@ export const MARKET_INDICES = [
     { symbol: 'IWM', name: 'Russell 2000 ETF', description: 'Tracks 2,000 US small-cap companies.' },
 ];
 
-const MARKET_SECTORS = [
+export const MARKET_SECTORS = [
     { symbol: 'XLK', name: 'Information Technology', description: 'Software, hardware, semiconductors, and IT services.' },
     { symbol: 'XLC', name: 'Communication Services', description: 'Telecom carriers, media, entertainment, and interactive media.' },
     { symbol: 'XLV', name: 'Health Care', description: 'Pharmaceuticals, biotechnology, medical devices, and healthcare providers.' },

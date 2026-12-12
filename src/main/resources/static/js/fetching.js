@@ -2,7 +2,7 @@ import { ctx, el, state } from './state.js';
 import { renderDrawings } from './drawings.js';
 import { fetchChartData, loadAllStocks, loadScreener, loadWatchlist } from './data-fetch.js';
 import { loadWatchlistSections, renderList } from './list-panel.js';
-import { isTimeframeFetched, renderChart, updateHeader, updateTimeframeFetchedIndicators } from './chart-controller.js';
+import { hideChartNotice, isTimeframeFetched, renderChart, showChartNotice, updateHeader, updateTimeframeFetchedIndicators } from './chart-controller.js';
 import { loadIndicesSectors } from './indices-sectors.js';
 import { formatDuration, loadSyncLogs, pollSyncStatus } from './sync-ui.js';
 import { syncUrlFromState } from './main.js';
@@ -25,6 +25,7 @@ export function persistActiveSymbol(symbol) {
 }
 
 export async function openSymbolChart(symbol) {
+    hideChartNotice();
     state.activeSymbol = symbol;
     persistActiveSymbol(symbol);
     if (el.drawingsListView) {
@@ -45,6 +46,13 @@ export async function openSymbolChart(symbol) {
         if (state.activeSymbol !== symbol) return;
         renderChart({ symbol }, data);
     } catch (err) {
+        if (err.name === 'NoCallsError') {
+            if (state.activeSymbol === symbol) {
+                renderChart({ symbol }, { bars: [] });
+                showChartNotice(err, symbol);
+            }
+            return;
+        }
         if (err.name !== 'AbortError') {
             console.error(err);
         }
@@ -429,10 +437,22 @@ if (el.btnBatchFetchClear) el.btnBatchFetchClear.addEventListener('click', clear
 
 let lastAllStocksStatus = null;
 let allStocksPollTimer = null;
+let allStocksTimeframe = localStorage.getItem('cr_all_stocks_tf') === 'D' ? 'D' : 'H';
+
+function applyAllStocksTimeframeUi(tf) {
+    if (el.btnAllStocksTfD) el.btnAllStocksTfD.classList.toggle('active', tf === 'D');
+    if (el.btnAllStocksTfH) el.btnAllStocksTfH.classList.toggle('active', tf === 'H');
+}
+applyAllStocksTimeframeUi(allStocksTimeframe);
 
 export function renderAllStocksFetchStatus() {
     const s = lastAllStocksStatus;
     const running = Boolean(s && s.running);
+    const activeTf = running && s?.timeframe ? (s.timeframe === 'D' ? 'D' : 'H') : allStocksTimeframe;
+    applyAllStocksTimeframeUi(activeTf);
+    if (el.btnAllStocksTfD) el.btnAllStocksTfD.disabled = running;
+    if (el.btnAllStocksTfH) el.btnAllStocksTfH.disabled = running;
+
     const total = s?.total ?? 0;
     const completed = s?.completed ?? 0;
     const pct = total > 0 ? Math.min(100, Math.round((completed / total) * 100)) : 0;
@@ -473,12 +493,16 @@ export function renderAllStocksFetchStatus() {
 
 export async function pollAllStocksFetchStatus() {
     try {
-        const res = await fetch('/api/all-stocks-fetch/status');
+        const res = await fetch(`/api/all-stocks-fetch/status?timeframe=${encodeURIComponent(allStocksTimeframe)}`);
         if (!res.ok) return;
         const s = await res.json();
         const wasRunning = state.allStocksFetchRunning;
         lastAllStocksStatus = s;
         state.allStocksFetchRunning = Boolean(s.running);
+        if (state.allStocksFetchRunning && s.timeframe) {
+            allStocksTimeframe = s.timeframe === 'D' ? 'D' : 'H';
+            localStorage.setItem('cr_all_stocks_tf', allStocksTimeframe);
+        }
 
         renderAllStocksFetchStatus();
         updateFetchingTabHighlight();
@@ -507,7 +531,7 @@ export async function pollAllStocksFetchStatus() {
 async function runAllStocksFetch() {
     if (state.allStocksFetchRunning) return;
     try {
-        const res = await fetch('/api/all-stocks-fetch/start', { method: 'POST' });
+        const res = await fetch(`/api/all-stocks-fetch/start?timeframe=${encodeURIComponent(allStocksTimeframe)}`, { method: 'POST' });
         if (!res.ok) {
             if (el.allStocksFetchStatus) el.allStocksFetchStatus.textContent = `Fetch error: HTTP ${res.status}`;
             return;
@@ -519,6 +543,18 @@ async function runAllStocksFetch() {
     }
 }
 
+function setAllStocksTimeframe(tf) {
+    if (state.allStocksFetchRunning) return;
+    const next = tf === 'D' ? 'D' : 'H';
+    if (allStocksTimeframe === next) return;
+    allStocksTimeframe = next;
+    localStorage.setItem('cr_all_stocks_tf', next);
+    applyAllStocksTimeframeUi(next);
+    pollAllStocksFetchStatus();
+}
+
+if (el.btnAllStocksTfD) el.btnAllStocksTfD.addEventListener('click', () => setAllStocksTimeframe('D'));
+if (el.btnAllStocksTfH) el.btnAllStocksTfH.addEventListener('click', () => setAllStocksTimeframe('H'));
 if (el.btnAllStocksFetchRun) el.btnAllStocksFetchRun.addEventListener('click', runAllStocksFetch);
 if (el.btnAllStocksFetchStop) el.btnAllStocksFetchStop.addEventListener('click', async () => {
     try {
