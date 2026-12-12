@@ -69,9 +69,14 @@ if (el.indicesSectorsCount) {
 const indicesSectorsChartMap = new Map();
 ctx.indicesSectorsRawData = null;
 let syncingIsCrosshair = false;
-let indicesSectorsSyncCross = localStorage.getItem('cr_is_cross_sync') !== 'false';
-ctx.diUse20d = localStorage.getItem('cr_is_di_dv20') === 'true'
-    || (localStorage.getItem('cr_is_di_dv20') == null && localStorage.getItem('cr_is_jj_dv20') === 'true');
+let indicesSectorsSyncCross = localStorage.getItem('cr_is_cross_sync') === 'true';
+ctx.diUse20d = (() => {
+    const saved = localStorage.getItem('cr_is_di_dv20');
+    if (saved != null) return saved === 'true';
+    const legacy = localStorage.getItem('cr_is_jj_dv20');
+    if (legacy != null) return legacy === 'true';
+    return true;
+})();
 const loadWickScale = (sym, fallback) => {
     const raw = localStorage.getItem(`cr_is_wick_${sym}`);
     if (raw == null || raw === '') return fallback;
@@ -93,16 +98,16 @@ const indicesSectorsMaVis = (() => {
         const raw = JSON.parse(localStorage.getItem('cr_is_ma_vis') || 'null');
         if (raw && typeof raw === 'object') {
             return {
-                10: raw[10] !== false,
-                20: raw[20] !== false,
+                10: raw[10] === true,
+                20: raw[20] === true,
                 50: raw[50] !== false,
-                200: raw[200] !== false,
+                200: raw[200] === true,
             };
         }
     } catch {
         // ignore
     }
-    return { 10: true, 20: true, 50: true, 200: true };
+    return { 10: false, 20: false, 50: true, 200: false };
 })();
 let indicesSectorsDrawMode = false;
 const isDrawingsMap = (() => {
